@@ -16,11 +16,11 @@ export const REACTIONS = {
   promo: { name: 'Aggressive Promo', desc: 'Rabatte und Werbung in die Welle hinein – mehr Reichweite, aber mehr Last.', cost: 0.05, boost: 1 }
 };
 // Die drei Live-Impulse eines Launches – abhängig von der Fokus-Verteilung, dem Modell und dem Zufall
-export function launchImpulses(model, a, seed, major) {
+export function launchImpulses(model, a, seed, major, sb = 0) {
   const r = rng(seed), q = a.q / RELEASE.points, s = a.s / RELEASE.points, h = a.h / RELEASE.points, bn = BOTTLENECK[model] || 'Kapazität';
   const pool = [
     { k: 'reviews', good: q + 0.25 * r() > 0.4, gT: 'Erste Reviews: begeistert', bT: 'Erste Reviews: holprig, viele Kinderkrankheiten' },
-    { k: 'spike', good: s + 0.3 * r() > 0.35 + 0.3 * h, gT: `Nutzer-Spike – ${bn} hält`, bT: `Nutzer-Spike – ${bn} am Limit, Wartelisten` },
+    { k: 'spike', good: s + 0.3 * r() + sb > 0.35 + 0.3 * h, gT: `Nutzer-Spike – ${bn} hält`, bT: `Nutzer-Spike – ${bn} am Limit, Wartelisten` },
     { k: 'press', good: h + 0.3 * r() > 0.35, gT: 'Presse und Social Media greifen den Launch auf', bT: 'Kaum Resonanz in den Medien' },
     { k: 'bug', good: q + 0.3 * r() > 0.3, gT: 'Kein kritischer Fehler gemeldet', bT: 'Kritischer Fehler in der Kernfunktion gemeldet' },
     { k: 'jam', good: s + 0.25 * r() > 0.3, gT: 'Lieferung und Betrieb laufen rund', bT: `Engpass: ${bn} bremst die Auslieferung` }
@@ -30,8 +30,8 @@ export function launchImpulses(model, a, seed, major) {
   return pick.map(k => { const p = pool.find(x => x.k === k); return { k, ok: p.good, t: p.good ? p.gT : p.bT, w: major ? 1.5 : 1 }; });
 }
 // Ergebnis eines Launches: Score −1 … +2 → Kunden, Qualität, PMF, Marktanteil zulasten des Ziel-Rivalen
-export function launchResolve(model, a, reacts, seed, major) {
-  const imp = launchImpulses(model, a, seed, major), R = (reacts || []).filter(k => REACTIONS[k]).slice(0, RELEASE.maxReact);
+export function launchResolve(model, a, reacts, seed, major, sb = 0) {
+  const imp = launchImpulses(model, a, seed, major, sb), R = (reacts || []).filter(k => REACTIONS[k]).slice(0, RELEASE.maxReact);
   let score = 0, cost = 0; const lines = [];
   for (const i of imp) { const fixed = !i.ok && R.some(k => (REACTIONS[k].fix || []).includes(i.k)); score += i.ok ? 0.5 : fixed ? 0.15 : -0.4; }
   if (R.includes('promo')) score += imp.some(i => i.k === 'spike' && !i.ok) && !R.includes('capacity') ? -0.2 : 0.35;

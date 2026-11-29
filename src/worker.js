@@ -461,6 +461,15 @@ export class Exchange extends DurableObject {
       else if (t === 'voffice') err = E.vOffice(A);
       else if (t === 'vtask') err = E.vTask(A, { i: n(b.i), extra: !!b.extra, k: b.k === undefined ? undefined : String(b.k) });
       else if (t === 'vokr') err = E.vOkr(A, { i: n(b.i) });
+      else if (t === 'vlead') err = E.vLead(A, { i: n(b.i), op: String(b.op || '') });
+      else if (t === 'vmix') err = E.vMix(A, { paid: n(b.paid), viral: n(b.viral), infl: n(b.infl), store: n(b.store) });
+      else if (t === 'vsite') err = E.vSite(A, { d: n(b.d) });
+      else if (t === 'vorder') err = E.vOrder(A, { q: n(b.q), auto: b.auto === undefined ? undefined : !!b.auto });
+      else if (t === 'vsrv') err = E.vSrv(A, { m: String(b.m || '') });
+      else if (t === 'vmemo') err = E.vMemo(A, { m: String(b.m || '') });
+      else if (t === 'vsec') err = E.vSecondary(A, { p: n(b.p) });
+      else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
+      else if (t === 'vleak') err = E.vLeak(A, { k: String(b.k || '') });
       else if (t === 'vguid') err = E.setGuidance(A, { rev: n(b.rev), eps: n(b.eps) });
       else if (t === 'vbuyback') err = E.buyback(A, n(b.amt));
       else if (t === 'vdiv') err = E.dividend(A, n(b.amt));

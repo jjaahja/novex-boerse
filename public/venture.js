@@ -2,10 +2,13 @@
 // Läuft im Spieltakt automatisch mit (Autopilot), der Spieler steuert über Strategie-Regler, Quartals-Board-Meetings und eine ruhige Entscheidungs-Inbox.
 // Verzahnt mit Börse (Marktanteile kosten gelistete Rivalen Gewinn), Makro (Zinsen, Konsumklima, Zölle) und Neobroker-Depot (Börsengang als echte Aktie).
 import { M, hook, ENV, I, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY } from './engine.js';
-import { PRODUCT_TREE, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS } from './data.js';
+import { PRODUCT_TREE, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS, sensOf } from './data.js';
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
 import { totals, derivValue, weekStart } from './engine.js';
+import { REGIONS, regionOpen, regionCost, LEAKS, ACTIVIST_GAP } from './venture-ops.js';
+import { CRISES, crisisCandidates, boardVote, MOVES, SECONDARY, secondaryQuote } from './venture-ops.js';
+import { PIPE_MODELS, LEAD_OPS, newLead, leadOp, CHANNELS, MIX0, mixCac, fatigueStep, SITES, siteFactor, SUPPLY_CMD, ORDER, SRV } from './venture-ops.js';
 import { TASKS, TB_CAP, TODO, taskPhase, taskDef, taskEffect, capEffect, effectText, okrDeck, okrProgress, okrText, OKR } from './venture-ops.js';
 import { benchmark } from './venture-play.js';
 import { RELEASE, REACTIONS, launchResolve, releaseSeed, exposure, complianceHit, COMPLIANCE, BANDS, bookbuild, OFFICE, archetype, ARCH, SUPPLY, STAKE_MIN, rng as prng } from './venture-play.js';
@@ -31,7 +34,7 @@ const qName = qi => `Q${qi % 4 + 1} J${Math.floor(qi / 4) + 1}`;
 const approvedNow = v => !vm(v).trial || (v.trial && v.trial.phase >= 4);
 function fxOf(v, k) { let f = 1; for (const e of v.fx || []) if (e.k === k && e.until > v.qi) f *= e.m; return f; }
 const ex = (v, role) => v.execs && v.execs[role] ? EXECS[role].a.find(a => a.k === v.execs[role].k).fx : {};
-export function segTAM(v) { const now = sectorRev(v.sector), base = v.tamBase || now; return vm(v).tam * (base > 0 ? clamp(now / base, 0.5, 2) : 1); }
+export function segTAM(v) { const now = sectorRev(v.sector), base = v.tamBase || now; return vm(v).tam * (base > 0 ? clamp(now / base, 0.5, 2) : 1) * (1 + (v.reg2 || []).reduce((s, r) => s + (REGIONS[r] ? REGIONS[r].tam : 0), 0)); }
 export function vShare(v) { return clamp(v.arr / segTAM(v), 0, 0.95); }
 export function unit(v) {
   const m = vm(v), P = priceOf(v), sh = vShare(v), tf = treeFx(v), mac = M.mac || { conf: -8 }, tar = M.mac ? M.mac.tarImp || 0 : 0;
@@ -39,10 +42,10 @@ export function unit(v) {
   const priceF = P.arpu * tf.arpu * fxOf(v, 'arpu') * (1 + 0.25 * m.moat * clamp(v.arr / 5e7, 0, 1)) * (m.sens.cons > 0.5 ? confF : 1), ticket = TICKET[Math.min(v.stage, 3)];
   const arpu = (v.arpuB || m.arpu * ticket) * priceF, arpuNew = m.arpu * ticket * priceF;
   const net = sh > 0.2 ? 1 - Math.min(1, m.net + tf.net) * clamp((sh - 0.2) * 2, 0, 0.5) : 1;                                  // Netzwerkeffekte senken die Akquisekosten
-  const cac = m.cac * ticket * tf.cac * (1 + tbOf(v, 'cac')) * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
+  const cac = m.cac * ticket * tf.cac * (1 + tbOf(v, 'cac')) * (v.model === 'b2c' ? mixCac(v.mix, v.fat, v.pmf) : 1) * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
   const prem = v.hyper && v.hyper.on && !hyperReady(v);
   const churn = clamp(m.churn * P.churn * tf.churn * (ex(v, 'growth').churn || 1) * fxOf(v, 'churn') * (1.5 - 0.8 * v.pmf) * (1.3 - 0.3 * v.quality) * (1 - 0.3 * m.moat * clamp(v.arr / 2e7, 0, 1)) * (prem ? 2.6 : 1), 0.005, 0.6);
-  const gm = clamp(m.gm + tf.gm + 0.02 * synergy(v) - complexity(v) + (ex(v, 'coo').gm || 0) + (m.hyper ? 0 : 0.15 * clamp(v.arr / 5e7, 0, 1)) - m.sens.tar * tar / 100 * 0.5 * (v.tarShield ? 0.2 : 1) - (v.reg && v.reg.until > v.qi ? 0.04 : 0) - ((v.fx || []).some(e => e.k === 'gmcut' && e.until > v.qi) ? 0.1 : 0), 0.05, 0.92);
+  const gm = clamp(m.gm + tf.gm + (m.hyper && v.ops && v.ops.srv ? SRV[v.ops.srv].gm : 0) + 0.02 * synergy(v) - complexity(v) + (ex(v, 'coo').gm || 0) + (m.hyper ? 0 : 0.15 * clamp(v.arr / 5e7, 0, 1)) - m.sens.tar * tar / 100 * 0.5 * (v.tarShield ? 0.2 : 1) - (v.reg && v.reg.until > v.qi ? 0.04 : 0) - ((v.fx || []).some(e => e.k === 'gmcut' && e.until > v.qi) ? 0.1 : 0), 0.05, 0.92);
   return { arpu, arpuNew, priceF, ticket, cac, churn, gm, ltv: arpuNew / 4 * gm / churn, ratio: cac > 0 ? arpuNew / 4 * gm / churn / cac : 0, share: sh, conv: m.conv * P.conv * tf.conv * effOf(v).conv * officeOf(v).conv * Math.min(1, 0.45 + 0.12 * v.qi + 0.3 * v.pmf) };
 }
 // Preisniveau (Regler 0,8–1,3): höherer Preis = mehr Umsatz je Kunde, weniger Abschlüsse, etwas mehr Kündigungen
@@ -62,7 +65,7 @@ export function opexQ(v) {
   let base = (900 * (1 + v.stage) + OPEX_K[Math.min(v.stage, 3)] * v.arr / 4 * unit(v).gm) * (ex(v, 'cfo').opex || 1) * (ex(v, 'coo').opex || 1); // wächst mit dem Geschäft, ohne Sprung beim Phasenwechsel
   for (const r in v.execs || {}) base += EXEC_PAY[Math.min(v.stage, 3)] * EXECS[r].a.find(a => a.k === v.execs[r].k).pay * (v.execs[r].pf || 1) * officeOf(v).talent * (1 + tbOf(v, 'hire')) * (1 - cashMix(v.execs[r]));
   const tf = treeFx(v), integ = (v.clk || []).some(c => c.k === 'int') ? 1.1 : 1; // Tech Debt, Fehlentwicklungen am Markt vorbei und Integrationen kosten laufend
-  return officeOf(v).opex + base * effOf(v).opex * (1 + tbOf(v, 'opex')) * tf.opex * (1 + 0.3 * (v.debt || 0)) * (1 + 0.03 * (v.miss || 0)) * integ + hyperTeam(v) + capOpex(v) + salaryOf(v);
+  return officeOf(v).opex + opsOpex(v) + base * effOf(v).opex * (1 + tbOf(v, 'opex')) * tf.opex * (1 + 0.3 * (v.debt || 0)) * (1 + 0.03 * (v.miss || 0)) * integ + hyperTeam(v) + capOpex(v) + salaryOf(v);
 }
 // Wachstumsbudget: wird beim Board-Meeting (oder bei Strategiewechsel) aus der Kasse festgelegt und dann im Quartal ausgegeben – auch wenn die Kasse schrumpft
 export const budgetRate = v => { const r = ratesOf(v); return Math.min(0.95, (r.s + r.r) * (v.hyper && v.hyper.on ? 3 : 1)); };
@@ -138,6 +141,7 @@ export function vSlider(A, b) {
   const v = A.venture; if (!v || (v.status !== 'private_startup' && v.status !== 'public_listed')) return 'Kein aktives Unternehmen.';
   const num = (x, lo, hi) => x === undefined || x === null || x === '' || !isFinite(Number(x)) ? undefined : clamp(Number(x), lo, hi);
   const sR = num(b.sR, 0, 0.6), rR = num(b.rR, 0, 0.6), eff = num(b.eff, 0, 1), pl = num(b.pl, 0.8, 1.3), sal = num(b.salary, 0, 1e7);
+  if (ceoLocked(v)) return ceoLocked(v); if (sal !== undefined && sal > 0.75 * SAL_MAX[Math.min(v.stage, 3)] && sal > (v.salary || 0)) { const e = voteErr(v, 'salary'); if (e) return e; }
   const r = ratesOf(v), was = { s: r.s, r: r.r, eff: v.eff ?? 0.5, pl: plOf(v), sal: salaryOf(v) }, parts = [];
   if (sR !== undefined || rR !== undefined) { v.sR = sR ?? r.s; v.rR = rR ?? r.r; const t = v.sR + v.rR; v.growth = GN(t); v.rd = t > 0 ? v.rR / t : 0.5; }
   if (eff !== undefined) v.eff = eff;
@@ -201,6 +205,7 @@ function deviationWhy(v, dev) {
 export function setHyper(A, on) {
   const v = own(A); if (!v) return 'Kein Startup.';
   if (on && !vm(v).hyper) return `${vm(v).name} ist nicht hyperscale-fähig: ${vm(v).why}`;
+  if (ceoLocked(v)) return ceoLocked(v); if (on && !(v.hyper && v.hyper.on)) { const e = voteErr(v, 'hyper'); if (e) return e; }
   v.hyper = { on: !!on, since: on ? v.qi : 0 }; setBudget(v); v.plan = planOf(v);
   if (!on) chron(v, 'Hyperscaling gestoppt – das aufgebaute Team kostet noch eine Weile weiter.', '');
   if (on) note(A, hyperReady(v) ? 'Hyperscaling gezündet: Das Marketingbudget verdreifacht sich.' : 'Achtung, Premature Scaling: Product-Market Fit oder Unit Economics reichen noch nicht – Kunden springen schnell wieder ab.', hyperReady(v) ? 'up' : 'dn');
@@ -215,7 +220,7 @@ export function buildCapacity(A) {
   note(A, `Kapazitätsausbau gestartet (${fmtE(cost, 0)}${sub ? ', 30 % Förderung' : ''}) – fertig in ${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'en' : ''}.`, 'up'); ENV.dirty(A); return null;
 }
 export const capCost = v => vm(v).cap ? r2(vm(v).cap.cost * Math.pow(1.9, v.cap.level - 1) * (subsidyActive(v) ? 0.7 : 1) * (1 - 0.1 * synergy(v)) * (v.sb && v.sb.cap ? 0.85 : 1)) : 0;
-export const capacity = v => { const m = vm(v); return m.cap ? v.cap.level * m.cap.unit * (ex(v, 'coo').capU || 1) * treeFx(v).capU * (1 - (v.cap.wear || 0)) * Math.pow(1.6, v.cap.level - 1) : Infinity; };
+export const capacity = v => { const m = vm(v); return m.cap ? v.cap.level * m.cap.unit * (ex(v, 'coo').capU || 1) * treeFx(v).capU * (v.capB || 1) * (1 - (v.cap.wear || 0)) * Math.pow(1.6, v.cap.level - 1) : Infinity; };
 function subsidyActive(v) { const m = vm(v); return !!(m.subsidy && M.mac && M.mac.stim > 0.3); }
 export function hire(A, b) {
   const v = A.venture; if (!v || (v.status !== 'private_startup' && v.status !== 'public_listed')) return 'Kein aktives Unternehmen.';
@@ -345,11 +350,16 @@ function clockDone(A, v, c) {
     if (N.fx.pat) { const D = 120; (v.pat = v.pat || []).push({ k: c.n, n: N.name, d: D, D, v: N.fx.pat * (1 + v.stage) }); if (v.pat.length > 3) v.pat.shift(); }
     if (v.trial) v.pmf = clamp(v.pmf + 0.03, 0, 1);
     v.rel = v.rel || { n: 0, next: (v.age || 0) + 3 }; v.rel.major = c.n; v.rel.next = Math.min(v.rel.next, (v.age || 0) + 1); // fertiger Knoten → großer Launch im nächsten Release-Fenster
-    for (const id of v.rivals) { const x = I(id); if (x && archetype(rivalProfile(x).k) === 'follower') { (v.cp = v.cp || []).push({ r: id, at: (v.age || 0) + 21 + Math.floor(Math.random() * 8), n: c.n }); if (v.cp.length > 3) v.cp.shift(); } }
+    for (const id of v.rivals) { const x = I(id); if (x && archetype(rivalProfile(x).k) === 'follower') { (v.cp = v.cp || []).push({ r: id, at: (v.age || 0) + 21 + Math.floor(Math.random() * 8) - ((v.reg2 || []).includes('asia') ? 7 : 0), n: c.n }); if (v.cp.length > 3) v.cp.shift(); } }
     if (0) addInbox(v, { k: 'launch', title: `${N.name} ist fertig – wie launchen?`, text: `Die Entwicklung ist abgeschlossen${hit ? ' und trifft ein aktuelles Marktsignal (PMF +5)' : ' – sie trifft gerade kein Marktsignal, das kostet laufend etwas Fixkosten'}.`, opts: [{ k: 'silent', label: 'Silent Beta' }, { k: 'keynote', label: 'Keynote-Launch' }], def: 0, data: { n: c.n } });
     note(A, `${N.name} fertig${N.fx.pat ? ` – Patent angemeldet (${fmtE(N.fx.pat * (1 + v.stage), 0)}, 120 Tage)` : ''}.`, 'up');
   } else if (c.k === 'cap') { v.cap.level++; v.cap.building = 0; v.cap.wear = 0; note(A, `${v.name}: Neue Kapazität ist in Betrieb (Stufe ${v.cap.level}).`, 'up'); }
   else if (c.k === 'int') chron(v, `Integration abgeschlossen – die Organisation läuft wieder normal.`, 'up');
+  else if (c.k === 'reg') { const R0 = REGIONS[c.r]; (v.reg2 = v.reg2 || []).push(c.r); if (c.r === 'eu') v.reg = { until: v.qi + 1 };
+    const x = M.ids.map(id => M.inst[id]).find(y => y && y.cls === 'stock' && !y.delisted && y.fin && y.sector === v.sector && !v.rivals.includes(y.id) && COMPANY_SENS_HOME(y) === R0.home);
+    if (x) { v.rivals.push(x.id); v.w[x.id] = 0.15; }
+    addNews(`${v.name} startet in ${R0.name}`, 1, x ? [x.id] : [], { cat: 'company', sub: `Das Startup expandiert – ${x ? `${x.name} bekommt einen neuen Gegner.` : 'neue Kunden warten.'}` });
+    note(A, `Expansion nach ${R0.name} abgeschlossen: Marktvolumen +${fmt(R0.tam * 100, 0)} %${x ? `, neuer Rivale ${x.name}` : ''}. ${R0.risk}`, 'tier'); }
   else if (c.k === 'atk' || c.k === 'audit') sprintDone(A, v, { k: c.k === 'atk' ? 'attack' : 'audit', sub: c.sub, r: c.r, p: c.p });
 }
 // Sofortige taktische Züge mit Fokus-Punkten (eine Aktion, keine Wartezeit)
@@ -366,7 +376,7 @@ export function focusQuote(v, b) {
   return { err: 'Unbekannter Zug.' };
 }
 export function vFocus(A, b) {
-  const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v);
+  const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v); if (ceoLocked(v)) return ceoLocked(v);
   const q = focusQuote(v, b); if (q.err) return q.err;
   if ((v.focus || 0) < q.f) return `Dafür brauchst du ${q.f} Fokus – du hast ${v.focus}. Fokus lädt sich jeden Handelstag auf.`;
   if (q.cost && v.cash < q.cost) return `Das kostet ${fmtE(q.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
@@ -474,6 +484,7 @@ function play(A, v) {
     if (moat) { chron(v, `${x.name} scheitert beim Kopieren – euer Burggraben hält.`, 'up'); continue; }
     v.pmf = clamp(v.pmf - 0.06, 0, 1); addNews(`${x.name} bringt Kopie des neuen ${v.name}-Produkts`, 0, [x.id], { cat: 'company', sub: 'Fast-Follower bauen erfolgreiche Funktionen in Wochen nach.' }); note(A, `${x.name} hat euer Produkt kopiert – PMF −6. Patente oder saubere Architektur mit hoher Qualität schützen.`, 'dn');
   }
+  if (v.crisis && v.crisis.at !== null && age(v) >= v.crisis.at) { v.crisis.at = null; crisisInbox(A, v, v.crisis.k, v.crisis.st); }
   // Vertuschte Sicherheitslücke: der Whistleblower meldet sich
   if (v.bomb && age(v) >= v.bomb.at) { const leak = Math.random() < 0.7; v.bomb = null;
     if (leak) { v.down = (v.down || 1) * 0.7; v.board = clamp(v.board - 20, 0, 100); v.fx.push({ k: 'churn', m: 1.4, until: v.qi + 1 }); addNews(`Whistleblower: ${v.name} hat Sicherheitslücke vertuscht`, -1, [], { cat: 'company', sub: 'Interne Dokumente belegen, dass die Lücke bekannt war. Investoren und Kunden sind alarmiert.' }); note(A, 'Der Whistleblower-Leak ist da: Bewertung −30 %, Board −20, Kunden kündigen.', 'dn'); }
@@ -482,6 +493,7 @@ function play(A, v) {
   if (v.inbox.filter(i => i.opts).length < 4 && Math.random() < 0.22) deck(A, v);
 }
 function deck(A, v) {
+  if (!v.crisis && !v.inbox.some(i => i.k === 'crisis') && Math.random() < 0.3) { const cand = crisisCandidates(v); if (cand.length) { const k = pick(cand); v.crisis = { k, st: 0, at: null }; crisisInbox(A, v, k, 0); return; } }
   const has = k => v.inbox.some(i => i.k === k), cash = Math.max(0, v.cash), c = [];
   if (!has('bomb') && !v.bomb && v.customers > 1) c.push(() => addInbox(v, { k: 'bomb', title: 'Sicherheitslücke entdeckt', text: 'Ein Entwickler findet eine Lücke, über die Kundendaten abfließen könnten. Sofort beheben kostet Geld und bremst die Entwicklung – vertuschen hält das Wachstum hoch.', opts: [{ k: 'fix', label: `Sofort beheben (~${fmtE(Math.max(300, cash * 0.08), 0)})` }, { k: 'cover', label: 'Stillschweigend weitermachen' }], def: 0, data: { c: r2(Math.max(300, cash * 0.08)) } }));
   if (!has('talent') && Object.keys(v.execs || {}).length + (v.stage >= 1 ? 1 : 0) > 0) c.push(() => addInbox(v, { k: 'talent', title: 'Lead-Entwicklerin will mehr Anteile', text: `Sie hat ein Angebot von ${I(v.rivals[0]) ? I(v.rivals[0]).name : 'einem Rivalen'}. Ohne zusätzliche Mitarbeiteranteile geht sie – und die Entwicklung wird drei Wochen langsamer.`, opts: [{ k: 'esop', label: '0,6 % ESOP geben' }, { k: 'let', label: 'Gehen lassen' }], def: 1, data: {} }));
@@ -496,9 +508,9 @@ export function vLaunch(A, b) {
   return launch(A, v, it, a, Array.isArray(b.r) ? b.r.map(String) : [], false);
 }
 function launch(A, v, it, a, reacts, auto) {
-  const res = launchResolve(v.model, a, reacts, releaseSeed(v, it.id), !!it.data.major), x = I(it.data.r), cost = r2(res.cost * Math.max(0, v.cash));
+  const res = launchResolve(v.model, a, reacts, releaseSeed(v, it.id), !!it.data.major, srvBonus(v)), x = I(it.data.r), cost = r2(res.cost * Math.max(0, v.cash));
   const ix = v.inbox.indexOf(it); if (ix >= 0) v.inbox.splice(ix, 1); v.cash -= cost; v.cur.mkt += cost;
-  const add = v.customers * res.cust; v.customers = Math.min(capacity(v), v.customers + add);
+  const add = addCust(v, v.customers * res.cust);
   v.fx.push({ k: 'conv', m: 1 + 0.25 * Math.max(-0.6, res.score), until: v.qi + 1 }); v.quality = clamp(v.quality + res.quality, 0.3, 1.15); v.pmf = clamp(v.pmf + res.pmf, 0, 1);
   if (x && res.hit > 0) { const em = earnMult(x); res.hit *= em; hurt(v, x, res.hit); x.padj = (x.padj || 0) - res.hit; const j = -res.hit * 2; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Launch von ${v.name}`, j); recomputeDerived(); v.lost[x.id] = (v.lost[x.id] || 0) + res.hit * 0.5; }
   v.rel.n++; v.rel.next = age(v) + RELEASE.every[0] + Math.floor(Math.random() * (RELEASE.every[1] - RELEASE.every[0] + 1));
@@ -511,6 +523,7 @@ function launch(A, v, it, a, reacts, auto) {
 export function vOffice(A) {
   const v = own(A); if (!v) return 'Kein laufendes Startup.'; const n = (v.off || 0) + 1, O = OFFICE[n]; if (!O) return 'Größer geht es nicht.';
   if (v.stage < O.stage) return `${O.name} lohnt sich erst ab der Phase „${VENTURE_STAGES[O.stage].name}“.`;
+  if (n === 3) { const e = voteErr(v, 'campus'); if (e) return e; }
   if (v.cash < O.cost) return `${O.name} kostet ${fmtE(O.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
   v.cash -= O.cost; v.cur.capex += O.cost; v.off = n; v.plan = planOf(v);
   note(A, `Umzug ins ${O.name}: Entwicklung ${fmt((O.speed - 1) * 100, 0)} % schneller, Abschlüsse +${fmt((O.conv - 1) * 100, 0)} %, Fixkosten +${fmtE(O.opex, 0)} je Quartal.`, 'up'); ENV.dirty(A); return null;
@@ -529,12 +542,14 @@ ENV.ventRival = (x, verdict, j) => {
 // Dauerhafte Kleinst-Boni aus dem Gründer-Alltag (gedeckelt)
 export const tbOf = (v, k) => (v.tb && v.tb[k]) || 0;
 function daily5(A, v) {
+  ops5(A, v); rumors5(A, v);
+  if (v.ceoOff && v.ceoOff <= age(v)) { v.ceoOff = 0; v.auth = Math.max(v.auth ?? 0, 30); v.missM = 0; note(A, 'Du bist zurück als CEO. Das Board gibt dir eine zweite Chance.', 'up'); }
   const a = age(v), d = v.td;
   if (d && d.d !== a && d.n > 0) chron(v, `${d.n} Aufgaben erledigt${d.x ? ` (+${d.x} Extra-Schichten)` : ''}${d.pmf ? ` · PMF +${fmt(d.pmf * 100, 1)}` : ''}${d.c ? ` · +${fmt(d.c, d.c < 10 ? 1 : 0)} Kunden` : ''}${d.f ? ` · +${d.f} Fokus` : ''}.`, 'up');
   if (!d || d.d !== a) v.td = { d: a, n: 0, x: 0, f: 0, pmf: 0, q: 0, c: 0, px: 0, tb: 0 };
   // Aufgaben-Queue nachfüllen (ältere als 2 Tage verfallen)
   const T = TASKS[taskPhase(v)]; v.todo = (v.todo || []).filter(t => a - t.d < TODO.keep && T.some(z => z.k === t.k));
-  while (v.todo.length < TODO.slots) { const cnt = k => v.todo.filter(t => t.k === k).length, opts = T.filter(z => cnt(z.k) < 3); if (!opts.length) break; v.todo.push({ i: v.seq++, k: pick(opts).k, d: a }); }
+  while (v.todo.length < TODO.slots) { const cnt = k => v.todo.filter(t => t.k === k).length, m = Math.min(...T.map(z => cnt(z.k))), opts = T.filter(z => cnt(z.k) === m); if (!opts.length) break; v.todo.push({ i: v.seq++, k: pick(opts).k, d: a }); }
   v.share = Math.round(vShare(v) * 1e5) / 1e5;
   { const bm = benchmark(v.bm); if (bm && totals(A).total >= 2 * bm) ENV.event(A, 'beatmkt'); } // Erfolg: doppelt so gut wie der Index
   // Wochen-Agenda: Auswertung der alten Woche, neue Karten
@@ -562,9 +577,9 @@ export function vTask(A, b) {
   const e = capEffect(taskEffect(v, k, extra), v.td, v.customers), d = v.td;
   if (e.pmf) { v.pmf = clamp(v.pmf + e.pmf, 0, 1); d.pmf += e.pmf; }
   if (e.quality) { v.quality = clamp(v.quality + e.quality, 0.3, 1.15); d.q += e.quality; }
-  if (e.cust) { const add = Math.min(e.cust, Math.max(0, capacity(v) - v.customers)); v.customers += add; d.c += add; }
+  if (e.cust) d.c += addCust(v, e.cust);
   if (e.auth) v.auth = clamp((v.auth ?? 50) + e.auth, 0, 100); if (e.moral) v.moral = clamp((v.moral ?? 0.9) + e.moral, 0.1, 1);
-  if (e.lead) v.leadB = clamp((v.leadB || 0) + e.lead, 0, 0.3); if (e.regPush) v.regP = clamp((v.regP || 0) + e.regPush, 0, 3);
+  if (e.lead) v.leadB = clamp((v.leadB || 0) + e.lead, 0, 0.3); if (e.regPush) { const rc = (v.clk || []).find(z => z.k === 'reg'); if (rc) rc.s = Math.min(rc.S - 1, rc.s + e.regPush); }
   if (e.px && v.status === 'public_listed') { const x = I(v.listedId); if (x) { x.f *= Math.exp(e.px); x.price = x.f * Math.exp(x.tr); d.px += e.px; } }
   if (e.tb) { v.tb = v.tb || {}; for (const key in e.tb) { const cap = TB_CAP[key], nv = (v.tb[key] || 0) + e.tb[key]; v.tb[key] = Math.round((cap < 0 ? Math.max(cap, nv) : Math.min(cap, nv)) * 1e4) / 1e4; d.tb += Math.abs(e.tb[key]); } }
   d.n++; v.tdone = (v.tdone || 0) + 1;
@@ -580,6 +595,147 @@ export function vOkr(A, b) {
   chron(v, `Wochenziel gesetzt: ${okrText(o.c[i])}.`, ''); ENV.dirty(A); return null;
 }
 
+/* ---------- Etappe 2: Wachstums-Engine je Modell (Pipeline, Kanäle, Studienzentren) und Betrieb (Bauteile, Server) ---------- */
+// Neue Kunden außerhalb des Autopiloten (Deals, Launches, Aufgaben): begrenzt durch Kapazität und – bei Hardware – durch Bauteile
+export function addCust(v, n) { let add = Math.max(0, Math.min(n, capacity(v) - v.customers)); if (needsParts(v)) { add = Math.min(add, Math.max(0, v.ops.inv)); v.ops.inv -= add; } v.customers += add; return add; }
+export const needsParts = v => !!(SUPPLY_CMD[v.model] && v.ops && v.ops.inv !== undefined);
+export const srvBonus = v => vm(v).hyper && v.ops && v.ops.srv ? SRV[v.ops.srv].spike : 0;
+export const cmdFactor = v => { const x = I(SUPPLY_CMD[v.model]); return x && v.ops && v.ops.p0 ? clamp(x.price / v.ops.p0, 0.5, 2.5) : 1; };
+// Preis je Bauteil-Einheit (eine Einheit = ein Kunde): 10 % des Jahresumsatzes je Neukunde × Rohstoffpreis × Zoll
+export function partCost(v) { const m = vm(v), tar = M.mac ? M.mac.tarImp || 0 : 0, pr = v.ops && v.ops.prem && v.ops.prem.until > age(v) ? v.ops.prem.m : 1; return r2(m.arpu * TICKET[Math.min(v.stage, 3)] * 0.1 * cmdFactor(v) * pr * (1 + tar / 100 * m.sens.tar * 0.5 * (v.tarShield ? 0.2 : 1))); }
+function opsOpex(v) { let o = 0; if (needsParts(v)) o += Math.max(0, v.ops.inv) * partCost(v) * ORDER.hold * 13; if (v.sites > 1) o += (v.sites - 1) * SITES.opex * (1 + v.stage); return o; }
+// Erstausstattung und Altstände
+function migrate5(v) {
+  if (PIPE_MODELS.includes(v.model) && !v.pipe) v.pipe = [];
+  if (v.model === 'b2c' && !v.mix) { v.mix = Object.assign({}, MIX0); v.fat = {}; }
+  if (v.model === 'biotech' && !v.sites) v.sites = 1;
+  if (!v.ops) { v.ops = {}; if (vm(v).hyper) v.ops.srv = 'od'; if (SUPPLY_CMD[v.model]) { const x = I(SUPPLY_CMD[v.model]); Object.assign(v.ops, { inv: 12, ord: [], auto: 1, p0: x ? x.price : 1 }); } }
+}
+// Bedarf an Bauteilen je Woche (aus den letzten Tagen geschätzt)
+const weekDemand = v => Math.max(2, (v.cur.days ? v.cur.newC / v.cur.days : 0.5) * 7);
+function ops5(A, v) {
+  migrate5(v); const a = age(v);
+  // B2B-Pipeline: alle 4 Tage ein neuer Lead (max. 5), fällige Deals entscheiden
+  if (v.pipe) {
+    if (v.pipe.length < 5 && a % 4 === 0) { const u = unit(v); v.pipe.push(Object.assign({ i: v.seq++ }, newLead(v, Math.random, u.arpuNew * 1.4))); }
+    for (const L of [...v.pipe]) if (a >= L.due) closeLead(A, v, L);
+  }
+  if (v.mix) v.fat = fatigueStep(v.mix, v.fat);
+  // Bauteile: Lieferungen kommen an, Autobestellung bei knappem Lager
+  if (needsParts(v)) {
+    for (const o of [...v.ops.ord]) if (a >= o.at) { v.ops.ord.splice(v.ops.ord.indexOf(o), 1); v.ops.inv += o.q; chron(v, `Lieferung eingetroffen: ${fmt(o.q, 0)} Einheiten Bauteile.`, ''); }
+    const pipeQ = v.ops.ord.reduce((s, o) => s + o.q, 0);
+    if (v.ops.auto && v.ops.inv + pipeQ < weekDemand(v) * 2) order(A, v, Math.ceil(weekDemand(v) * 3), true);
+  }
+}
+function order(A, v, q, auto) {
+  q = Math.max(1, Math.round(q)); const cost = r2(q * partCost(v) * (auto ? ORDER.auto : 1)); if (v.cash < cost && !auto) return `Die Bestellung kostet ${fmtE(cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
+  v.cash -= cost; v.cur.capex += cost; (v.ops.ord = v.ops.ord || []).push({ q, at: age(v) + ORDER.lead[v.model] }); if (v.ops.ord.length > 3) v.ops.ord.shift();
+  if (!auto) chron(v, `${fmt(q, 0)} Einheiten Bauteile bestellt (${fmtE(cost, 0)}), Lieferung in ${ORDER.lead[v.model]} Tagen.`, ''); return null;
+}
+function closeLead(A, v, L) {
+  v.pipe.splice(v.pipe.indexOf(L), 1); const win = Math.random() < L.c;
+  if (win) { const u = unit(v), base = v.arpuB || u.arpuNew / u.priceF, c0 = v.customers, n = addCust(v, L.q); v.arpuB = (c0 * base + n * base * 1.4 * (1 - (L.d || 0))) / Math.max(1e-9, c0 + n); v.arr = v.customers * v.arpuB * u.priceF;
+    note(A, `Vertrag mit ${L.n} unterschrieben: +${fmtE(L.arr * (1 - (L.d || 0)), 0)} ARR (${fmt(n, n < 10 ? 1 : 0)} Kunden).`, 'up'); }
+  else { const x = v.rivals.map(id => I(id)).find(y => y && archetype(rivalProfile(y).k) === 'disruptor') || I(v.rivals[0]); chron(v, `${L.n} hat sich gegen euch entschieden${x ? ` – ${x.name} hat unterboten` : ''}.`, 'dn'); }
+}
+export function vLead(A, b) {
+  const v = live(A); if (!v || !v.pipe) return 'Keine Vertriebs-Pipeline in diesem Geschäftsmodell.'; const L = v.pipe.find(z => z.i === Number(b.i)); if (!L) return 'Dieser Lead ist nicht mehr offen.';
+  const op = String(b.op), O = LEAD_OPS[op]; if (!O) return 'Unbekannter Zug.'; if ((v.focus || 0) < O.focus) return `Das kostet ${O.focus} Fokus.`;
+  if (op === 'close') { v.focus -= O.focus; closeLead(A, v, L); ENV.dirty(A); return null; }
+  if (op === 'pilot') { const c = r2(L.arr * O.cash); if (v.cash < c) return `Der Pilot kostet ${fmtE(c, 0)}.`; v.cash -= c; v.cur.mkt += c; }
+  v.focus -= O.focus; Object.assign(L, leadOp(L, op, { pmf: v.pmf, cto: !!(v.execs && v.execs.cto), age: age(v) })); ENV.dirty(A); return null;
+}
+export function vMix(A, b) {
+  const v = live(A); if (!v || !v.mix) return 'Kanal-Mix gibt es nur für Consumer-Plattformen.'; const m = {}; let s = 0;
+  for (const k in CHANNELS) { const x = Math.max(0, Number(b[k]) || 0); m[k] = x; s += x; } if (!(s > 0)) return 'Mindestens ein Kanal braucht Budget.';
+  for (const k in m) m[k] = Math.round(m[k] / s * 100) / 100; v.mix = m; chron(v, `Kanal-Mix: ${Object.keys(m).map(k => `${CHANNELS[k].name} ${Math.round(m[k] * 100)} %`).join(', ')}.`, ''); ENV.dirty(A); return null;
+}
+export function vSite(A, b) {
+  const v = live(A); if (!v || v.model !== 'biotech') return 'Studienzentren gibt es nur in Biotech.'; const d = Number(b.d) > 0 ? 1 : -1, n = clamp((v.sites || 1) + d, 1, SITES.max); if (n === v.sites) return d > 0 ? 'Mehr Studienzentren sind nicht sinnvoll.' : 'Mindestens ein Studienzentrum.';
+  if (d > 0) { const c = r2(SITES.cost * (1 + v.stage)); if (v.cash < c) return `Ein neues Zentrum kostet ${fmtE(c, 0)}.`; v.cash -= c; v.cur.rd += c; }
+  v.sites = n; chron(v, `${n} Studienzentren – Rekrutierung ${d > 0 ? 'schneller' : 'langsamer'}, Fixkosten ${d > 0 ? 'höher' : 'niedriger'}.`, ''); v.plan = planOf(v); ENV.dirty(A); return null;
+}
+export function vOrder(A, b) {
+  const v = live(A); if (!v || !needsParts(v)) return 'Bauteile bestellt nur Hardware und CleanTech.';
+  if (b.auto !== undefined) { v.ops.auto = b.auto ? 1 : 0; ENV.dirty(A); return null; }
+  const e = order(A, v, Number(b.q) || 0, false); if (!e) ENV.dirty(A); return e;
+}
+export function vSrv(A, b) {
+  const v = live(A); if (!v || !vm(v).hyper) return 'Server-Verträge gibt es nur bei digitalen Modellen.'; const m = b.m === 'res' ? 'res' : 'od';
+  if (v.ops.srv === m) return null; if ((v.ops.lock || 0) > age(v)) return `Der Reservierungs-Vertrag läuft noch ${v.ops.lock - age(v)} Tage.`;
+  v.ops.srv = m; if (m === 'res') v.ops.lock = age(v) + 21; chron(v, m === 'res' ? 'Server reserviert (21 Tage Laufzeit): bessere Marge, aber weniger Puffer für Launch-Spikes.' : 'Zurück zu On-Demand-Servern: flexibel, etwas teurer.', ''); ENV.dirty(A); return null;
+}
+
+/* ---------- Etappe 3: Krisen-Ketten, Board-Abstimmungen, Secondary ---------- */
+function crisisInbox(A, v, k, st) { const C = CRISES[k], S0 = C.st[st]; addInbox(v, { k: 'crisis', title: S0.t, text: `${C.name}: ${S0.x}`, opts: S0.o.map(o => ({ k: o.k, label: o.l })), def: 0, data: { c: k, st } }); if (st > 0) note(A, `${C.name} eskaliert: ${S0.t}`, 'dn'); }
+function applyCfx(A, v, fx) {
+  if (!fx) return; const cash = Math.max(0, v.cash), U = v.qi + 1;
+  if (fx.gamble) { if (Math.random() < fx.gamble[0]) applyCfx(A, v, fx.gamble[1]); else chron(v, 'Glück gehabt – das Risiko ist nicht eingetreten.', 'up'); }
+  if (fx.cash) { const c = r2(cash * -fx.cash); v.cash -= c; v.cur.opex += c; }
+  if (fx.fineArr) { const c = r2(Math.max(1000, v.arr * fx.fineArr)); v.cash -= c; v.cur.opex += c; }
+  if (fx.churn) v.fx.push({ k: 'churn', m: fx.churn, until: U }); if (fx.conv) v.fx.push({ k: 'conv', m: fx.conv, until: U }); if (fx.arpu) v.fx.push({ k: 'arpu', m: fx.arpu, until: U });
+  if (fx.quality) v.quality = clamp(v.quality + fx.quality, 0.3, 1.15); if (fx.down) v.down = (v.down || 1) * fx.down; if (fx.reg) v.reg = { until: v.qi + fx.reg };
+  if (fx.cust) addCust(v, v.customers * fx.cust);
+  if (fx.capUp) v.capB = (v.capB || 1) * (1 + fx.capUp);
+  if (fx.partPrem && v.ops) v.ops.prem = { m: 1 + fx.partPrem, until: age(v) + 21 };
+  if (fx.stock && needsParts(v)) { const q = Math.ceil(weekDemand(v) * fx.stock), c = r2(q * partCost(v) * 1.2); v.cash -= c; v.cur.capex += c; v.ops.inv += q; }
+  if (fx.delay && v.ops && v.ops.ord) for (const o of v.ops.ord) o.at += fx.delay;
+  if (fx.prog && v.trial) v.trial.prog = clamp(v.trial.prog + fx.prog, 0, 1.2); if (fx.progSet !== undefined && v.trial) v.trial.prog = Math.min(v.trial.prog, fx.progSet);
+}
+export const ceoLocked = v => (v.ceoOff || 0) > age(v) ? `Du bist noch ${v.ceoOff - age(v)} Tage als CEO abberufen – der Interims-CEO entscheidet.` : null;
+function voteErr(v, move) { const r = boardVote(v, move, age(v)); return r.ok ? null : `Das Board stimmt gegen „${MOVES[move].name}“ (${fmt(r.yes * 100, 0)} : ${fmt(r.no * 100, 0)} Stimmen). Ein Board-Memo (1 Fokus) kann es umstimmen.`; }
+export function vMemo(A, b) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const m = String(b.m); if (!MOVES[m]) return 'Unbekanntes Thema.'; if ((v.focus || 0) < 1) return 'Ein Board-Memo kostet 1 Fokus.';
+  v.focus -= 1; (v.memo = v.memo || {})[m] = age(v) + 7; chron(v, `Board-Memo zu „${MOVES[m].name}“ verschickt – eine Woche lang mehr Zustimmung.`, ''); ENV.dirty(A); return null;
+}
+export function vSecondary(A, b) {
+  const v = own(A); if (!v) return 'Secondary-Verkäufe gibt es nur vor dem Börsengang.'; if (!v.secWin || v.secWin.until < age(v)) return 'Ein Secondary ist nur kurz nach einer Finanzierungsrunde möglich.';
+  const q = secondaryQuote(v, Number(b.p)); if (!q || !(q.share > 0)) return 'Bitte einen Anteil wählen (bis 10 % deiner Anteile).';
+  { const e = voteErr(v, 'secondary'); if (e) return e; }
+  v.capt.founder -= q.share; v.capt.inv[v.capt.inv.length - 1].pct += q.share; const cash = r2(q.cash); A.cash += cash; book(A, 'venture', cash, `Secondary-Verkauf ${v.name}`);
+  v.auth = clamp((v.auth ?? 50) + SECONDARY.auth, 0, 100); v.secWin = null;
+  note(A, `Secondary: ${fmt(q.share * 100, 1)} % von ${v.name} für ${fmtE(cash, 0)} verkauft – das Geld liegt auf deinem Konto. Autorität ${SECONDARY.auth}.`, 'up'); ENV.dirty(A); return null;
+}
+
+/* ---------- Etappe 4: Expansion, Gerüchteküche, CEO-Ereignisse nach dem Börsengang ---------- */
+const COMPANY_SENS_HOME = x => sensOf(x).home;
+export function vExpand(A, b) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const r = String(b.r), R0 = REGIONS[r]; if (!R0) return 'Unbekannte Region.';
+  if (!regionOpen(v)) return 'Expansion lohnt sich erst ab dem Scale-Up oder nach Stufe 3 im Produktbaum.'; if ((v.reg2 || []).includes(r)) return `${R0.name} ist schon erschlossen.`;
+  if ((v.clk || []).some(c => c.k === 'reg')) return 'Es läuft bereits eine Expansion.'; if ((v.focus || 0) < 2) return 'Eine Expansion kostet 2 Fokus.';
+  const cost = r2(regionCost(v)); if (v.cash < cost) return `Die Expansion kostet ${fmtE(cost, 0)}.`;
+  v.focus -= 2; v.cash -= cost; v.cur.mkt += cost; clockAdd(v, { k: 'reg', r, s: 0, S: R0.days }); chron(v, `Expansion nach ${R0.name} gestartet (${fmtE(cost, 0)}, ${R0.days} Tage).`, 'up'); ENV.dirty(A); return null;
+}
+export function vLeak(A, b) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const k = String(b.k); if (k === 'deny') return vDeny(A, v); const L = LEAKS[k]; if (!L) return 'Unbekanntes Gerücht.';
+  if ((v.focus || 0) < 1) return 'Ein Gerücht zu streuen kostet 1 Fokus.'; if ((v.leakD || -9) >= age(v) - 3) return 'Zu viele Gerüchte fallen auf – warte ein paar Tage.';
+  v.focus -= 1; v.leakD = age(v); const caught = Math.random() < L.p;
+  if (k === 'round') { v.tb = v.tb || {}; v.tb.pitch = Math.min(0.1, (v.tb.pitch || 0) + 0.05); addNews(`Gerücht: Top-Investoren wollen bei ${v.name} einsteigen`, 1, [], { cat: 'company', rumor: true, p: 0.5 }); }
+  else { const x = I(v.target2 || v.rivals[0]); if (x) { watch(A, v, x.id); const j = -0.015; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Gerüchte über Probleme`, j); recomputeDerived(); hurt(v, x, 0.005); x.padj = (x.padj || 0) - 0.005; addNews(`Gerücht: Probleme bei ${x.name}`, -1, [x.id], { cat: 'company', rumor: true, p: 0.4 }); compliance(A, v, true); } }
+  if (caught) { v.auth = clamp((v.auth ?? 50) - 10, 0, 100); v.cpl = Math.min(99, (v.cpl || 0) + (k === 'rival' ? 35 : 30)); note(A, 'Die Quelle des Gerüchts ist aufgeflogen: Autorität −10, die Finanzaufsicht schaut genauer hin.', 'dn'); }
+  else chron(v, `Gerücht platziert: ${L.name}.`, '');
+  ENV.dirty(A); return null;
+}
+function vDeny(A, v) {
+  if (!v.rum || v.rum.until < age(v)) return 'Es kursiert gerade kein Gerücht über euch.'; if ((v.focus || 0) < 1) return 'Ein Dementi kostet 1 Fokus.';
+  v.focus -= 1; const ok = Math.random() < 0.7; if (ok) { v.rum = null; v.fx = v.fx.filter(e => e.k !== 'rumconv'); chron(v, 'Dementi überzeugt – das Gerücht ist vom Tisch.', 'up'); } else chron(v, 'Das Dementi wirkt halbherzig – das Gerücht hält sich.', 'dn'); ENV.dirty(A); return null;
+}
+// Gerüchte über das eigene Unternehmen (passiv) und CEO-Ereignisse nach dem IPO
+function rumors5(A, v) {
+  if ((!v.rum || v.rum.until < age(v)) && Math.random() < 0.04) {
+    const neg = Math.random() < 0.5 || v.quality < 0.85; v.rum = { neg: neg ? 1 : 0, until: age(v) + 6 };
+    addNews(neg ? `Gerücht: Ärger bei ${v.name} – Kunden unzufrieden?` : `Gerücht: ${v.name} vor großem Deal`, neg ? -1 : 1, v.listedId ? [v.listedId] : [], { cat: 'company', rumor: true, p: 0.5 });
+    if (neg) { v.fx.push({ k: 'conv', m: 0.93, until: v.qi + 1 }); chron(v, 'Ein negatives Gerücht kursiert – Abschlüsse leiden. Ein Dementi (1 Fokus) kann helfen.', 'dn'); }
+  }
+  if (v.status !== 'public_listed') return; const x = I(v.listedId), ix = M.inst.WELTIX; if (!x || !ix) return;
+  if (!v.ipoIx) v.ipoIx = ix.price;
+  const gap = (x.price / (v.ipoP || x.price)) / (ix.price / v.ipoIx) - 1, has = k => v.inbox.some(i => i.k === k);
+  if (gap < -ACTIVIST_GAP && !has('activist') && (v.actD || -99) < age(v) - 30) { v.actD = age(v); addInbox(v, { k: 'activist', title: 'Aktivistischer Investor steigt ein', text: `Die Aktie liegt ${fmt(-gap * 100, 0)} % hinter dem WELTIX. Ein Hedgefonds fordert öffentlich Veränderungen.`, opts: [{ k: 'div', label: 'Sonderdividende (3 % der Kasse)' }, { k: 'cut', label: 'Sparprogramm (Effizienz hoch)' }, { k: 'fight', label: 'Dagegenhalten' }], def: 0, data: { id: x.id } }); addNews(`Aktivist attackiert Management von ${v.name}`, -1, [x.id], { cat: 'company', sub: 'Der Investor fordert Ausschüttungen oder einen Strategiewechsel.' }); }
+  if (x.fin && x.fin.next && x.fin.next - M.t < 20 * DAY && x.fin.next - M.t > 10 * DAY && !has('analyst') && v.anlQ !== v.qi) { v.anlQ = v.qi; addInbox(v, { k: 'analyst', title: 'Analyst Day vor den Quartalszahlen', text: 'Analysten wollen wissen, was sie erwarten dürfen. Ambitionierte Ansagen heben den Kurs jetzt – und die Messlatte später.', opts: [{ k: 'bold', label: 'Ambitioniert (+3 % Kurs, Erwartung +6 %)' }, { k: 'cons', label: 'Vorsichtig (−1 % Kurs, Erwartung −5 %)' }, { k: 'skip', label: 'Absagen' }], def: 2, data: { id: x.id } }); }
+  if (v.lockUntil && M.t >= v.lockUntil && !v.luDone) { v.luDone = 1; addInbox(v, { k: 'lockup', title: 'Lock-up endet: Mitarbeiter wollen verkaufen', text: 'Mit dem Ende der Haltefrist dürfen Mitarbeiter ihre ESOP-Aktien verkaufen. Ohne Plan drückt das den Kurs.', opts: [{ k: 'hold', label: 'Halteprogramm (1 % der Kasse)' }, { k: 'orderly', label: 'Geordnete Platzierung (−3 %)' }, { k: 'none', label: 'Nichts tun (−8 %)' }], def: 2, data: { id: x.id } }); }
+}
+
 /* ---------- Tagesgeschäft (Autopilot) ---------- */
 function dayStep(A, v) {
   const m = vm(v), u = unit(v), f = 1 / qDays(v), sh = v.shk || { n: 1, c: 1 };
@@ -589,7 +745,7 @@ function dayStep(A, v) {
   const opex = (opexQ(v) - salaryOf(v)) * f; // Gründergehalt separat (nur wenn Geld da ist)
   // F&E: Product-Market Fit und Qualität (bei Biotech: Studienfortschritt)
   v.rdSum += rdS;
-  if (m.trial) { const T = TRIAL[Math.min(v.trial.phase, 3)]; if (v.trial.phase < 4) v.trial.prog = Math.min(1.2, v.trial.prog + Math.min(rdS / T.cost * (ex(v, 'cto').pmf || 1), f / T.minQ)); v.pmf = clamp(v.pmf + f * 0.04 * (v.trial.phase >= 4 ? 1 : 0.3), 0, 1); }
+  if (m.trial) { const T = TRIAL[Math.min(v.trial.phase, 3)]; if (v.trial.phase < 4) v.trial.prog = Math.min(1.2, v.trial.prog + Math.min(rdS / T.cost * (ex(v, 'cto').pmf || 1), f / (T.minQ * siteFactor(v.sites)))); v.pmf = clamp(v.pmf + f * 0.04 * (v.trial.phase >= 4 ? 1 : 0.3), 0, 1); }
   else { const pT = 0.25 + 0.75 * (1 - Math.exp(-v.rdSum / (RD_NEED[v.model] * Math.pow(1 + v.arr / 2e6, 0.35)))); v.pmf = clamp(v.pmf + f * 0.35 * (ex(v, 'cto').pmf || 1) * (Math.min(pT, pmfCap(v)) * (0.6 + 0.4 * v.quality) - v.pmf) , 0.05, 1); }
   const stress = v.hyper && v.hyper.on ? 0.07 * (ex(v, 'cto').stress || 1) : 0;
   if (stress && !v._sim && v.hypQ !== v.qi && v.quality < 0.95) { v.hypQ = v.qi; chron(v, `Hyperscaling erhöht die Serverlast – Produktqualität ${fmt(v.quality * 100, 0)} %.`, 'dn'); }
@@ -597,13 +753,14 @@ function dayStep(A, v) {
   // Kunden: bezahlt + organisch (Mundpropaganda, Netzwerkeffekt) − Abwanderung, begrenzt durch Kapazität und Zulassung
   const approved = !m.trial || v.trial.phase >= 4;
   let newC = mktS / u.cac * u.conv * fxOf(v, 'conv');
-  if (v.stage < 2 && v.status === 'private_startup') newC += f * HUSTLE[v.model] * (1 + 2 * v.pmf) * (v.stage === 0 ? 1 : 0.5) * (approvedNow(v) ? 1 : 0.4);
+  if (v.stage < 2 && v.status === 'private_startup') newC += f * HUSTLE[v.model] * (PIPE_MODELS.includes(v.model) ? 0.7 : 1) * (1 + 2 * v.pmf) * (v.stage === 0 ? 1 : 0.5) * (approvedNow(v) ? 1 : 0.4);
   const nt = Math.min(1, m.net + treeFx(v).net); newC += v.customers * f * (0.05 * v.pmf * v.pmf * (0.4 + nt) + (u.share > 0.2 ? 0.12 * nt * (u.share - 0.2) : 0)) * (v.growthPen && v.growthPen > v.qi ? 0.7 : 1);
   if (!approved) newC = Math.min(newC, Math.max(0, 2 + v.trial.phase - v.customers)); // vor der Zulassung nur Lizenz- und Forschungspartner
   if (m.trial && approved) newC += v.customers * f * 0.3; // Markteinführung: Ärzte und Kliniken verschreiben das zugelassene Produkt weiter
   newC *= Math.pow(Math.max(0, 1 - u.share), 1.6) * sh.n; // Sättigung + Quartals-Schwankung (Werbekosten, Deals, Konjunktur)
   const churnC = v.customers * u.churn * f * sh.c;
-  const c0 = v.customers, c1 = Math.max(0, Math.min(capacity(v), c0 + newC - churnC)), added = Math.max(0, c1 - (c0 - churnC));
+  const inv = needsParts(v) ? Math.max(0, v.ops.inv) : Infinity, c0 = v.customers, c1 = Math.max(0, Math.min(capacity(v), c0 - churnC + Math.min(newC, inv), c0 + newC - churnC)), added = Math.max(0, c1 - (c0 - churnC));
+  if (needsParts(v) && !v._sim) { v.ops.inv = Math.round((v.ops.inv - added) * 100) / 100; if (newC > inv + 1e-9 && v.ops.short !== v.qi) { v.ops.short = v.qi; chron(v, 'Bauteile fehlen – Kunden müssen warten. Rechtzeitig nachbestellen!', 'dn'); } }
   v.arpuB = c1 > 0 ? ((c0 - churnC > 0 ? (c0 - churnC) * (v.arpuB || u.arpuNew / u.priceF) : 0) + added * u.arpuNew / u.priceF) / Math.max(1e-9, Math.max(0, c0 - churnC) + added) : (v.arpuB || 0);
   v.customers = c1;
   v.arr = v.customers * (v.arpuB || 0) * u.priceF * (approved ? 1 : 0.6);
@@ -634,7 +791,7 @@ function board(A, v) {
   // Board-Zufriedenheit: Wachstum, Runway, Ziele der Investoren
   let mood = (g === null ? 0 : clamp(g * 40, -15, 15)) + (runway(v) < 6 ? -8 : 2) + (v.pmf > 0.7 ? 3 : 0) - (v.hyper.on && !hyperReady(v) ? 6 : 0);
   migrate(v);
-  if (v.mand && v.qi >= v.mand.q) { if (v.arr >= v.mand.arr) { mood += 10; v.auth = clamp((v.auth ?? 50) + 15, 0, 100); chron(v, `Board-Mandat erfüllt (${fmtE(v.mand.arr, 0)} ARR) – Autorität +15.`, 'up'); } else { mood -= 15; v.auth = clamp((v.auth ?? 50) - 20, 0, 100); v.down = (v.down || 1) * 0.8; if (v.mand.pen && v.capt.inv.length) { const p = Math.min(v.mand.pen, v.capt.founder - 0.05); v.capt.founder -= p; v.capt.inv[v.capt.inv.length - 1].pct += p; chron(v, `Covenant verfehlt: Der Shark-VC erhält ${fmt(p * 100, 1)} % Straf-Verwässerung.`, 'dn'); } addInbox(v, { k: 'info', title: 'Board-Mandat verfehlt', text: `Das vereinbarte ARR-Ziel von ${fmtE(v.mand.arr, 0)} wurde verpasst. Autorität −20, die nächste Finanzierungsrunde wird mit Abschlag bewertet (Down Round).` }); } v.mand = null; }
+  if (v.mand && v.qi >= v.mand.q) { if (v.arr >= v.mand.arr) { mood += 10; v.auth = clamp((v.auth ?? 50) + 15, 0, 100); chron(v, `Board-Mandat erfüllt (${fmtE(v.mand.arr, 0)} ARR) – Autorität +15.`, 'up'); } else { mood -= 15; v.auth = clamp((v.auth ?? 50) - 20, 0, 100); v.down = (v.down || 1) * 0.8; v.missM = (v.missM || 0) + 1; if (v.mand.pen && v.capt.inv.length) { const p = Math.min(v.mand.pen, v.capt.founder - 0.05); v.capt.founder -= p; v.capt.inv[v.capt.inv.length - 1].pct += p; chron(v, `Covenant verfehlt: Der Shark-VC erhält ${fmt(p * 100, 1)} % Straf-Verwässerung.`, 'dn'); } addInbox(v, { k: 'info', title: 'Board-Mandat verfehlt', text: `Das vereinbarte ARR-Ziel von ${fmtE(v.mand.arr, 0)} wurde verpasst. Autorität −20, die nächste Finanzierungsrunde wird mit Abschlag bewertet (Down Round).` }); } v.mand = null; }
   v.board = clamp(v.board + mood, 0, 100);
   const P = v.plan, dev = P && P.base > 0 ? v.arr / P.base - 1 : 0, why = P && Math.abs(dev) >= 0.05 ? deviationWhy(v, dev) : '';
   if (P && Math.abs(dev) >= 0.05) chron(v, `ARR ${dev > 0 ? '+' : ''}${fmt(dev * 100, 0)} % ${dev > 0 ? 'über' : 'unter'} Plan: ${why}.`, dev > 0 ? 'up' : 'dn');
@@ -649,6 +806,7 @@ function board(A, v) {
   if (v.cap && v.model === 'deeptech') v.cap.wear = Math.min(0.2, (v.cap.wear || 0) + 0.02); // Verschleiß der Anlagen, ein neuer Ausbau setzt ihn zurück
   v.hq = v.hyper && v.hyper.on ? (v.hq || 0) + 1 : 0; v.moral = clamp((v.moral ?? 0.9) + (v.hq >= 2 ? -0.12 : 0.08), 0.1, 1); // Dauer-Hyperscaling zehrt am Team
   v.radar = radarNow();
+  if (!v.ceoOff && v.capt.founder < 0.3 && (v.auth ?? 50) < 20 && (v.missM || 0) >= 2) { v.ceoOff = age(v) + 14; v.sR = 0.1; v.rR = 0.08; v.eff = 0.75; if (v.hyper && v.hyper.on) v.hyper = { on: false, since: 0 }; setBudget(v); note(A, 'Das Board hat dich als CEO abberufen – ein Interims-CEO führt zwei Wochen lang vorsichtig. Danach bekommst du eine zweite Chance.', 'dn'); addNews(`${v.name}: Gründer als CEO abberufen`, -1, [], { cat: 'company', sub: 'Nach verfehlten Zielen übernimmt vorübergehend ein Interims-CEO.' }); }
   if (v.trial && v.trial.phase < 4 && v.trial.prog >= 1) trialReadout(A, v);
   setBudget(v); // Budget für das neue Quartal
   // Phase
@@ -705,7 +863,7 @@ function duel(A, v, u) {
 function rivalAI(A, v, u) {
   for (const id of v.rivals) {
     const x = I(id); if (!x || x.delisted) continue; const pr = rivalProfile(x), ar = archetype(pr.k), calm = v.sb && v.sb.calm.includes(id) ? 0.5 : 1; // Beteiligung am Rivalen dämpft seine Angriffe
-    const p = (0.03 + 1.6 * u.share + (v.lost[id] || 0) * 2) * pr.aggr * calm; if (Math.random() > p) continue;
+    const p = (0.03 + 1.6 * u.share + (v.lost[id] || 0) * 2) * pr.aggr * calm * ((v.reg2 || []).includes('us') && ar === 'legacy' ? 1.4 : 1); if (Math.random() > p) continue;
     const r = Math.random(), V = valuation(v), has = k => v.inbox.some(i => i.k === k);
     if (V > 3e6 && u.share > 0.01 && pr.cash >= 0.5 && r < 0.15 && !has('buyout')) {
       const price = r2(V * (1.2 + Math.random() * 0.4) * (ex(v, 'cfo').val || 1) * (1 + ((v.auth ?? 50) - 50) / 500));
@@ -782,7 +940,7 @@ export function decide(A, id, opt, extra = {}) {
     if (!st.ok) { v.board = clamp(v.board - 3, 0, 100); note(A, `Verhandlung gescheitert: ${st.why || 'kein Abschluss'} (${it.title}).`, 'dn'); ENV.dirty(A); return null; }
     const T = negTermsOf(it.k, st, it.data);
     if (it.k === 'vc') { applyRound(A, v, it.data, T.pre, T.dil); v.mand = { arr: T.tgt, q: v.qi + 4 }; note(A, `${it.data.name} verhandelt: ${fmtE(T.pre, 0)} vor Geld, ${fmt(T.dil * 100, 1)} % abgegeben, Mandat ${fmtE(T.tgt, 0)} ARR.`, 'tier'); }
-    else { const n = Math.min(T.n, Math.max(0, capacity(v) - v.customers)); v.customers += n; v.fx.push({ k: 'arpu', m: 1 - T.disc * n / Math.max(1, v.customers), until: v.qi + 4 }); if (T.lock) v.fx.push({ k: 'churn', m: 0.9, until: v.qi + 4 }); note(A, `Großdeal verhandelt: +${fmt(n, 0)} Kunden mit ${fmt(T.disc * 100, 0)} % Rabatt${T.lock ? ', lange Bindung' : ''}.`, 'up'); }
+    else { const n = addCust(v, T.n); v.fx.push({ k: 'arpu', m: 1 - T.disc * n / Math.max(1, v.customers), until: v.qi + 4 }); if (T.lock) v.fx.push({ k: 'churn', m: 0.9, until: v.qi + 4 }); note(A, `Großdeal verhandelt: +${fmt(n, 0)} Kunden mit ${fmt(T.disc * 100, 0)} % Rabatt${T.lock ? ', lange Bindung' : ''}.`, 'up'); }
     v.plan = planOf(v); ENV.dirty(A); return null;
   }
   if (opt === 'neg' && it.k === 'vc') {
@@ -800,16 +958,22 @@ function decideItem(A, v, it, k, auto) {
   if (!['vc', 'grant', 'bridge', 'buyout'].includes(it.k) || o === 'no' || o === 'reject') chron(v, `${auto ? 'Automatisch entschieden' : 'Entscheidung'}: ${it.title} → ${it.opts[k].label}`, auto ? 'dn' : '');
   if (it.k === 'vc' && o !== 'no') {
     const pre = o === 'hi' ? d.hiPre : d.loPre, dil = o === 'hi' ? d.dHi : d.dLo, raise = r2(pre * dil / (1 - dil));
-    applyRound(A, v, d, pre, dil); v.mand = { arr: o === 'hi' ? d.tgt : r2(d.tgt * 0.75), q: v.qi + 4, pen: o === 'hi' ? 0.05 : 0 }; // Kapital gegen Quartalsziel
-    if (o === 'lo') { v.customers = Math.min(capacity(v), v.customers * 1.08); v.fx.push({ k: 'cac', m: 0.9, until: v.qi + 2 }); } // Smart Money: Kunden und Kontakte aus dem Netzwerk
+    d.pref = o === 'hi' ? 'growth' : 'eff'; applyRound(A, v, d, pre, dil); v.mand = { arr: o === 'hi' ? d.tgt : r2(d.tgt * 0.75), q: v.qi + 4, pen: o === 'hi' ? 0.05 : 0 }; // Kapital gegen Quartalsziel
+    if (o === 'lo') { addCust(v, v.customers * 0.08); v.fx.push({ k: 'cac', m: 0.9, until: v.qi + 2 }); } // Smart Money: Kunden und Kontakte aus dem Netzwerk
   } else if (it.k === 'vc') note(A, auto ? 'Das Term Sheet ist verfallen.' : 'Finanzierungsrunde abgelehnt – du behältst alle Anteile.', '');
   if (it.k === 'buyout' && o === 'accept') return exit(A, v, d.price, x);
   if (it.k === 'pricewar') { if (o === 'match') v.fx.push({ k: 'arpu', m: 0.9, until: v.qi + 3 }); else if (o === 'hold') { v.customers *= 0.92; v.fx.push({ k: 'churn', m: 0.85, until: v.qi + 3 }); } else { const c = r2(Math.max(1000, Math.max(0, v.cash) * 0.08)); v.cash -= c; v.pmf = clamp(v.pmf + 0.04 + (v.execs && v.execs.cto ? 0.03 : 0), 0, 1); v.quality = clamp(v.quality + 0.03, 0.3, 1.15); } }
   if (it.k === 'lobby') { if (o === 'counter') v.cash -= r2(Math.max(0, v.cash) * 0.05); else if (Math.random() < 0.5) { v.reg = { until: v.qi + 4 }; addNews(`Neue Auflagen für ${vm(v).sub}`, -1, x ? [x.id] : [], { cat: 'politics', sub: `Die Lobbyarbeit hat gewirkt – ${v.name} muss strengere Regeln erfüllen. Das kostet Marge.` }); } }
   if (it.k === 'antitrust') { if (o === 'concede') { v.growthPen = v.qi + 4; v.fx.push({ k: 'arpu', m: 0.95, until: v.qi + 4 }); v.reg = { until: v.qi + 4 }; } else { v.cash -= r2(Math.max(0, v.cash) * 0.05); if (Math.random() < 0.45) { const fine = r2(v.arr * 0.1); v.cash -= fine; v.fx.push({ k: 'arpu', m: 0.9, until: v.qi + 4 }); addNews(`Strafe gegen ${v.name}: ${fmtE(fine, 0)}`, -1, [], { cat: 'politics', sub: 'Das Gericht sieht Marktmissbrauch. Dazu kommen Auflagen für die Preisgestaltung.' }); } else addNews(`${v.name} gewinnt vor Gericht`, 1, [], { cat: 'politics', sub: 'Die Vorwürfe wurden fallen gelassen.' }); } }
   if (it.k === 'grant') { v.grantQ = v.qi; if (o === 'yes') { v.cash += d.g; v.grants = (v.grants || 0) + 1; v.grantBase = v.rdSum + (v.capexSum || 0); addNews(`Förderung: ${v.name} erhält ${fmtE(d.g, 0)}`, 1, [], { cat: 'politics', sub: 'Die Förderbank unterstützt Investitionen in Schlüsseltechnologien.' }); note(A, `Zuschuss über ${fmtE(d.g, 0)} erhalten.`, 'up'); } }
-  if (it.k === 'bridge') { v.bridgeQ = v.qi; if (o === 'yes') { for (const key of ['founder', 'esop']) v.capt[key] *= 1 - d.dil; for (const i of v.capt.inv) i.pct *= 1 - d.dil; const lead = v.capt.inv[v.capt.inv.length - 1]; lead.pct += d.dil; v.cash += d.amt; v.down = (v.down || 1) * 0.85; v.board = clamp(v.board - 5, 0, 100); addNews(`${v.name} erhält Brückenfinanzierung`, -1, [], { cat: 'ma', sub: `Die Investoren schießen ${fmtE(d.amt, 0)} nach. Die Bewertung leidet.` }); note(A, `Brückenfinanzierung: +${fmtE(d.amt, 0)}, Verwässerung ${fmt(d.dil * 100, 1)} %.`, 'dn'); } }
+  if (it.k === 'bridge') { v.bridgeQ = v.qi; if (o === 'yes') { for (const key of ['founder', 'esop']) v.capt[key] *= 1 - d.dil; for (const i of v.capt.inv) i.pct *= 1 - d.dil; const lead = v.capt.inv[v.capt.inv.length - 1]; lead.pct += d.dil; lead.pref = 'eff'; v.cash += d.amt; v.down = (v.down || 1) * 0.85; v.board = clamp(v.board - 5, 0, 100); addNews(`${v.name} erhält Brückenfinanzierung`, -1, [], { cat: 'ma', sub: `Die Investoren schießen ${fmtE(d.amt, 0)} nach. Die Bewertung leidet.` }); note(A, `Brückenfinanzierung: +${fmtE(d.amt, 0)}, Verwässerung ${fmt(d.dil * 100, 1)} %.`, 'dn'); } }
   if (it.k === 'release') return launch(A, v, it, { q: 2, s: 2, h: 2 }, [], true);
+  if (it.k === 'activist' || it.k === 'analyst' || it.k === 'lockup') { const x = I(d.id); let j = 0;
+    if (it.k === 'activist') { if (o === 'div') { const c = r2(Math.max(0, v.cash) * 0.03); if (x && c > 0) { v.cash -= c; payDividend(x, c / x.shares, 'Sonderdividende'); } j = 0.04; } else if (o === 'cut') { v.eff = Math.max(v.eff ?? 0.5, 0.85); setBudget(v); j = 0.03; } else { const r = boardVote(v, 'secondary', age(v)); j = r.ok && (v.auth ?? 50) >= 50 ? 0.01 : -0.05; chron(v, j > 0 ? 'Der Aktivist zieht sich zurück – das Board steht hinter dir.' : 'Der Aktivist mobilisiert Aktionäre – der Kurs leidet.', j > 0 ? 'up' : 'dn'); } }
+    if (it.k === 'analyst') { if (o === 'bold') { j = 0.03; v.anl = 0.06; } else if (o === 'cons') { j = -0.01; v.anl = -0.05; } else v.anl = 0; }
+    if (it.k === 'lockup') { if (o === 'hold') { const c = r2(Math.max(0, v.cash) * 0.01); v.cash -= c; } else j = o === 'orderly' ? -0.03 : -0.08; }
+    if (x && j) { x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – ${it.title}`, j); recomputeDerived(); } }
+  if (it.k === 'crisis') { const C = CRISES[d.c], S0 = C && C.st[d.st], O = S0 && S0.o.find(z => z.k === o); if (O) { applyCfx(A, v, O.fx); const nx = O.next; if (nx && Math.random() < nx[2]) { v.crisis = { k: d.c, st: nx[0], at: age(v) + nx[1] }; chron(v, `${C.name}: „${O.l}“ – die Sache ist noch nicht ausgestanden.`, 'dn'); } else { v.crisis = null; chron(v, `${C.name} überstanden: ${O.l}.`, 'up'); } } }
   if (it.k === 'short') { const x = I(d.id); if (x) { const j = o === 'facts' ? (v.quality > 0.8 ? 0.05 : -0.02) : o === 'buy' ? 0.03 : -0.04; if (o === 'facts') v.focus = Math.max(0, (v.focus || 0) - 1); if (o === 'buy') { const c = r2(Math.max(0, v.cash) * 0.03); v.cash -= c; x.shares -= c / x.price; }
     x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Antwort auf den Short-Seller`, j); recomputeDerived(); chron(v, o === 'facts' ? (j > 0 ? 'Transparenz-Offensive überzeugt – die Aktie erholt sich.' : 'Die Fakten überzeugen nicht ganz – die Qualität ist zu schwach.') : o === 'buy' ? 'Der Rückkauf stützt die Aktie.' : 'Aussitzen kostet weiter Kurs.', j > 0 ? 'up' : 'dn'); } }
   if (it.k === 'bomb') { if (o === 'fix') { v.cash -= d.c; v.cur.rd += d.c; for (const c of v.clk || []) if (c.k === 'node') c.s = Math.max(0, c.s - 2); chron(v, 'Sicherheitslücke geschlossen – teuer, aber sauber.', 'up'); } else { v.bomb = { at: age(v) + 30 + Math.floor(Math.random() * 20) }; chron(v, 'Die Lücke bleibt offen. Niemand soll davon erfahren …', 'dn'); } }
@@ -821,14 +985,15 @@ function decideItem(A, v, it, k, auto) {
     if (o === 'keynote') { if (Math.random() < 0.8 * (v.debt || 0)) { v.fx.push({ k: 'churn', m: 1.3, until: v.qi + 1 }); v.pmf = clamp(v.pmf - 0.05, 0, 1); chron(v, `Keynote zu ${N.name} geht schief: Bugs live auf der Bühne – Shitstorm, Abwanderung steigt.`, 'dn'); }
       else { v.fx.push({ k: 'conv', m: v.quality > 0.9 ? 1.3 : 1.15, until: v.qi + 1 }); chron(v, `Keynote-Launch von ${N.name}: Medien und Kunden ziehen mit – ${v.quality > 0.9 ? '+30' : '+15'} % Abschlüsse bis zum Board-Meeting.`, 'up'); } }
     else { v.fx.push({ k: 'conv', m: 1.08, until: v.qi + 1 }); chron(v, `${N.name} startet leise als Beta – +8 % Abschlüsse, kein Risiko.`, ''); } }
-  if (it.k === 'deal' && o === 'yes') { v.customers += d.n; v.fx.push({ k: 'arpu', m: 0.93, until: v.qi + 4 }); }
+  if (it.k === 'deal' && o === 'yes') { addCust(v, d.n); v.fx.push({ k: 'arpu', m: 0.93, until: v.qi + 4 }); }
   if (it.k === 'tariff') { v.tarDone = 1; if (o === 'move') { const c = r2(Math.max(2000, v.arr * 0.15)); v.cash -= c; v.tarShield = 1; } else v.fx.push({ k: 'conv', m: 0.85, until: v.qi + 3 }); }
   ENV.dirty(A); return null;
 }
 function applyRound(A, v, d, pre, dil) {
   const raise = r2(pre * dil / (1 - dil));
   for (const key of ['founder', 'esop']) v.capt[key] *= 1 - dil; for (const i of v.capt.inv) i.pct *= 1 - dil;
-  v.capt.inv.push({ name: d.inv, round: d.name, pct: dil }); v.cash += raise; v.rounds.push(d.round); v.down = 1;
+  v.capt.inv.push({ name: d.inv, round: d.name, pct: dil, pref: d.pref || 'growth' }); v.cash += raise; v.rounds.push(d.round); v.down = 1;
+  v.secWin = { until: age(v) + SECONDARY.days, pre: r2(pre) }; // Fenster für einen Secondary-Verkauf an den neuen Investor
   addNews(`${v.name} sammelt ${fmtE(raise, 0)} ein (${d.name})`, 1, [], { cat: 'ma', sub: `${d.inv} führt die Runde an, Bewertung nach der Runde: ${fmtE(pre + raise, 0)}.` });
   note(A, `${d.name} abgeschlossen: +${fmtE(raise, 0)} in die Firmenkasse, Verwässerung ${fmt(dil * 100, 0)} %.`, 'tier');
 }
@@ -859,6 +1024,7 @@ export function vIpo(A, b) {
   const v = own(A); if (!v) return 'Kein Startup.';
   if (!M.isOpen) return 'Die Börsenglocke läutet nur zu Börsenzeiten.';
   if (v.stage < 3) return `Noch nicht börsenreif: nötig sind ${fmtE(VENTURE_STAGES[3].min, 0)} ARR und ${IPO_MIN_QUARTERS} abgeschlossene Quartale.`;
+  if (b.band === 'aggr') { const e = voteErr(v, 'ipoAggr'); if (e) return e; }
   const band = BANDS[b.band] ? b.band : null, disc = band ? BANDS[band].disc : clamp(Number(b.disc), 0, 0.2), float = clamp(Number(b.float), 0.15, 0.4), lock = [30, 60, 90].includes(Number(b.lock)) ? Number(b.lock) : 60;
   const q = vIpoQuote(v, disc, float), m = vm(v), sens = Object.assign({}, SECTOR_SENS[m.sector], { rate: m.sens.rate, home: 'eu', exp: 0.4, sc: m.sens.tar * 0.6 });
   const last4 = v.q.slice(-4), ebitA = last4.reduce((s, r) => s + r.ebit, 0) * (4 / Math.max(1, last4.length));
@@ -867,7 +1033,7 @@ export function vIpo(A, b) {
   const gQ = last4.length > 1 && last4[0].arr > 0 ? Math.pow(v.arr / last4[0].arr, 1 / (last4.length - 1)) - 1 : 0.1;
   x.fin = { g: clamp(gQ * 4, -0.2, 1.2), fy: 0, rev: v.arr / 4, eps: ebitA * 0.75 / 4 / q.shares, hist, next: 0, nq: 0, fv: 1 };
   scheduleReport(x); M.idsV = (M.idsV || 0) + 1; recomputeDerived();
-  v.cash += q.raise; v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
+  v.cash += q.raise; v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.ipoIx = M.inst.WELTIX ? M.inst.WELTIX.price : 0; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
   A.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
   book(A, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`);
   setWhy(x, `Börsengang zu ${fmt(q.P, 2)} €`, 0);
@@ -886,7 +1052,7 @@ ENV.ventReport = x => {
   let A = null; for (const B of ENV.accounts()) if (B.uid === x.player) { A = B; break; }
   const v = A && A.venture; if (!v || v.listedId !== x.id) return null;
   const c = v.cur, ebit = c.gross - c.opex - c.mkt - c.rd - c.capex, rev = c.rev, eps = ebit * 0.75 / x.shares + Math.abs(ebit * 0.75 / x.shares) * 0.5 * tbOf(v, 'ir'); // gute Investor Relations: weniger Überraschungen
-  const revE = v.guid ? v.guid.rev : x.fin.rev * (1 + x.fin.g / 4), epsE = v.guid ? v.guid.eps : (x.fin.eps || eps * 0.95);
+  const revE = v.guid ? v.guid.rev : x.fin.rev * (1 + x.fin.g / 4), epsE = (v.guid ? v.guid.eps : (x.fin.eps || eps * 0.95)) * (1 + (v.anl || 0) * Math.sign(x.fin.eps || 1)); v.anl = 0; // Analyst Day verschiebt die Messlatte
   v.q.push({ q: qLabel(M.t - 45 * DAY), t: M.t, rev, gross: c.gross, ebit, arr: v.arr, cust: v.customers, newC: c.newC, churnC: c.churnC, cash: v.cash, gm: unit(v).gm, cac: unit(v).cac, ltv: unit(v).ltv, churn: unit(v).churn, pmf: v.pmf, share: vShare(v), board: v.board, val: x.price * x.shares, guid: v.guid || null });
   if (v.q.length > 12) v.q.shift();
   if (v.cash > 2 * v.arr && v.cash > 1e6) { const o = r2(v.cash * 0.005); v.cash -= o; chron(v, `Verwaltungsaufwand für hohe Barbestände: −${fmtE(o, 0)}.`, ''); } // aufgeblähte Kasse kostet

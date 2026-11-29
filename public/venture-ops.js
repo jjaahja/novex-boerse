@@ -8,19 +8,19 @@ import { clamp } from './engine.js';
 export const TASKS = {
   0: [
     { k: 'interview', name: 'Kundeninterview', desc: 'Mit einem Kunden über seine Probleme sprechen.', fx: { pmf: 0.003 } },
-    { k: 'cold', name: 'Kaltakquise', desc: 'Zehn potenzielle Kunden direkt anschreiben.', fx: { cust: 0.006, min: 0.3 } },
+    { k: 'cold', name: 'Kaltakquise', desc: 'Zehn potenzielle Kunden direkt anschreiben.', fx: { cust: 0.006, min: 0.1 } },
     { k: 'bugfix', name: 'Bug fixen', desc: 'Einen nervigen Fehler selbst beheben.', fx: { quality: 0.006 } },
     { k: 'pitch', name: 'Pitch-Deck schärfen', desc: 'Zahlen und Story für die nächste Finanzierungsrunde polieren.', fx: { tb: { pitch: 0.005 } } }
   ],
   1: [
     { k: 'tickets', name: 'Support-Tickets', desc: 'Offene Kundenanfragen abarbeiten.', fx: { quality: 0.004, pmf: 0.001 } },
-    { k: 'sales', name: 'Vertriebsgespräch', desc: 'Einen heißen Interessenten anrufen.', fx: { cust: 0.004, min: 0.3, lead: 0.03 } },
+    { k: 'sales', name: 'Vertriebsgespräch', desc: 'Einen heißen Interessenten anrufen.', fx: { cust: 0.004, min: 0.1, lead: 0.03 } },
     { k: 'hire', name: 'Bewerbungsgespräch', desc: 'Gute Leute kennen, bevor man sie braucht.', fx: { tb: { hire: -0.01 } } },
     { k: 'onboard', name: 'Onboarding verbessern', desc: 'Die ersten Minuten im Produkt glätten.', fx: { tb: { cac: -0.002 } } }
   ],
   2: [
     { k: 'process', name: 'Prozess optimieren', desc: 'Einen teuren Ablauf automatisieren.', fx: { tb: { opex: -0.002 } } },
-    { k: 'partner', name: 'Partner-Meeting', desc: 'Einen Vertriebspartner pflegen.', fx: { cust: 0.003, min: 0.5 } },
+    { k: 'partner', name: 'Partner-Meeting', desc: 'Einen Vertriebspartner pflegen.', fx: { cust: 0.003, min: 0.15 } },
     { k: 'supply', name: 'Einkauf verhandeln', desc: 'Lieferanten bzw. Cloud-Anbieter nachverhandeln.', fx: { tb: { ops: -0.003 } } },
     { k: 'expand', name: 'Expansion vorbereiten', desc: 'Rechtliches und Personal für neue Märkte klären.', fx: { regPush: 0.2 } }
   ],
@@ -38,8 +38,8 @@ export const TASKS = {
   ]
 };
 export const TB_CAP = { pitch: 0.05, hire: -0.15, cac: -0.06, opex: -0.08, ops: -0.1, road: 0.2, ir: 0.15 };
-export const DAY_CAP = { pmf: 0.015, cust: 0.015, quality: 0.03, px: 0.01, tb: 0.01 };
-export const TODO = { slots: 8, keep: 2, perFocus: 3, maxFocus: 2, extraDecay: 0.7, extraMoral: 0.02 };
+export const DAY_CAP = { pmf: 0.005, cust: 0.003, quality: 0.008, px: 0.01, tb: 0.006 };
+export const TODO = { slots: 8, keep: 2, perFocus: 6, maxFocus: 1, extraDecay: 0.7, extraMoral: 0.02 };
 export const taskPhase = v => v.status === 'public_listed' ? 'ipo' : Math.min(3, v.stage || 0);
 export const taskDef = (v, k) => (TASKS[taskPhase(v)] || TASKS[0]).find(t => t.k === k) || null;
 // Effekt einer Erledigung (vor Tagesdeckel); extra = Index der Extra-Schicht am Tag (0 = normale Aufgabe)
@@ -55,7 +55,7 @@ export function capEffect(o, day, cust) {
   const r = Object.assign({}, o), d = day || {};
   if (r.pmf) r.pmf = Math.max(0, Math.min(r.pmf, DAY_CAP.pmf - (d.pmf || 0)));
   if (r.quality) r.quality = Math.max(0, Math.min(r.quality, DAY_CAP.quality - (d.q || 0)));
-  if (r.cust) r.cust = Math.max(0, Math.min(r.cust, Math.max(1, cust * DAY_CAP.cust) - (d.c || 0)));
+  if (r.cust) r.cust = Math.max(0, Math.min(r.cust, Math.max(0.25, cust * DAY_CAP.cust) - (d.c || 0)));
   if (r.px) r.px = Math.max(0, Math.min(r.px, DAY_CAP.px - (d.px || 0)));
   if (r.tb) { const used = d.tb || 0, left = Math.max(0, DAY_CAP.tb - used); let s = 0; for (const k in r.tb) s += Math.abs(r.tb[k]); const f = s > left ? left / s : 1; for (const k in r.tb) r.tb[k] *= f; }
   return r;
@@ -102,3 +102,99 @@ export function okrProgress(v, card, b) {
   return 0;
 }
 export const okrText = c => c.k === 'cust' ? `+${c.t} % Kunden` : c.k === 'pmf' ? `PMF +${c.t} Pkt.` : c.k === 'quality' ? `Qualität ≥ ${c.t} %` : c.k === 'burn' ? `Kasse sinkt um höchstens ${c.t.toLocaleString('de-DE')} €` : c.k === 'share' ? `Marktanteil +${String(c.t).replace('.', ',')} Pkt.` : `${c.t} Aufgaben erledigen`;
+
+/* ---------- A2: Wachstums-Engine je Modell ---------- */
+// B2B-Pipeline: benannte Großkunden (frei erfunden) mit Stufe Lead → Pilot → Vertrag
+export const LEAD_NAMES = ['Bauhaus Logistik', 'Nordwerk Maschinenbau', 'Hanse Versicherung', 'Alpenland Kliniken', 'Rheinmetall Systeme', 'Spree Energie', 'Elbtal Chemie', 'Bodensee Pharma', 'Stadtwerke Mitte', 'Kontor Handel', 'Isar Automotive', 'Main Finanz', 'Weser Werften', 'Schwarzwald Präzision', 'Harz Bergbau', 'Ostsee Logistik', 'Mosel Agrar', 'Taunus Telekom'];
+export const PIPE_MODELS = ['saas', 'fintech', 'deeptech', 'cleantech'];
+export const LEAD_STAGES = ['Lead', 'Pilot', 'Vertrag'];
+export const LEAD_OPS = {
+  demo: { name: 'Demo', focus: 1, desc: 'Produktdemo beim Kunden – wirkt mit hohem PMF und CTO am stärksten.' },
+  pilot: { name: 'Pilot starten', focus: 0, cash: 0.05, desc: 'Kostenloser Pilot: kostet etwa 5 % des Deal-Werts, erhöht die Chance deutlich.' },
+  disc: { name: 'Rabatt', focus: 0, desc: '15 % Rabatt auf den Vertrag: höhere Chance, weniger Umsatz.' },
+  close: { name: 'Jetzt abschließen', focus: 1, desc: 'Abschluss sofort versuchen – mit der aktuellen Chance.' }
+};
+export function newLead(v, rnd, ticketArr) {
+  const n = Math.max(1, Math.round(Math.max(1, (v.customers || 0) * (0.03 + 0.04 * rnd())) * 10) / 10);
+  return { n: LEAD_NAMES[Math.floor(rnd() * LEAD_NAMES.length)], s: 0, c: Math.round(clamp(0.25 + 0.3 * (v.pmf || 0) + (v.leadB || 0), 0.1, 0.8) * 100) / 100, q: n, d: 0, due: (v.age || 0) + 7 + Math.floor(rnd() * 6), arr: Math.round(n * ticketArr) };
+}
+export function leadOp(lead, op, ctx) {
+  const L = Object.assign({}, lead);
+  if (op === 'demo') { L.c = clamp(L.c + 0.1 + 0.12 * ctx.pmf + (ctx.cto ? 0.05 : 0), 0, 0.95); L.s = Math.max(L.s, 1); }
+  if (op === 'pilot') { L.c = clamp(L.c + 0.15, 0, 0.95); L.s = 2; L.due = Math.max((ctx.age || 0) + 2, L.due - 2); }
+  if (op === 'disc') { L.c = clamp(L.c + 0.18, 0, 0.95); L.d = Math.min(0.3, (L.d || 0) + 0.15); }
+  return L;
+}
+// B2C-Kanal-Mix: CAC je Kanal mit Ermüdung (wer immer denselben Kanal nutzt, zahlt mehr)
+export const CHANNELS = { paid: { name: 'Paid Ads', base: 1.0, desc: 'Planbar, aber teuer – ermüdet schnell.' }, viral: { name: 'Viral & Referral', base: 0.7, desc: 'Günstig, wirkt nur mit hohem PMF.' }, infl: { name: 'Influencer', base: 0.85, desc: 'Starke Wellen, schnelle Ermüdung.' }, store: { name: 'App-Store-Optimierung', base: 0.95, desc: 'Langsam, aber stabil.' } };
+export const MIX0 = { paid: 0.4, viral: 0.2, infl: 0.2, store: 0.2 };
+export function chanCac(k, fat, pmf) { const C = CHANNELS[k]; return C.base * (1 + (fat || 0)) * (k === 'viral' ? 1.5 - 0.9 * (pmf || 0) : 1); }
+export function mixCac(mix, fat, pmf) { let s = 0, w = 0; for (const k in CHANNELS) { const x = (mix && mix[k]) ?? MIX0[k]; s += x * chanCac(k, fat && fat[k], pmf); w += x; } return w > 0 ? Math.max(0.82, s / w) : 1; }
+export function fatigueStep(mix, fat) { const o = {}; for (const k in CHANNELS) { const w = (mix && mix[k]) ?? MIX0[k], rate = k === 'infl' ? 0.06 : k === 'paid' ? 0.04 : k === 'store' ? 0.015 : 0.02; o[k] = Math.round(clamp((fat && fat[k] || 0) + rate * w * 4 - 0.04 * (1 - w), 0, 0.8) * 1000) / 1000; } return o; }
+// Biotech: Studienzentren beschleunigen die Rekrutierung (Mindestdauer der Studienphase sinkt)
+export const SITES = { max: 6, cost: 2500, opex: 1200 };
+export const siteFactor = n => 1.15 - 0.06 * clamp(n || 1, 1, SITES.max);
+
+/* ---------- A3: Betrieb – Lieferkette (CapEx) bzw. Server-Vertrag (Hyperscale) ---------- */
+export const SUPPLY_CMD = { deeptech: 'COPR', cleantech: 'COPR' };
+export const ORDER = { lead: { deeptech: 7, cleantech: 9 }, auto: 1.05, hold: 0.02 };
+export const SRV = { od: { name: 'On-Demand', desc: 'Flexibel: hält jeden Ansturm aus, kostet aber mehr Marge.', gm: -0.02, spike: 0.1 }, res: { name: 'Reserviert', desc: 'Günstige Fixkapazität: bessere Marge, aber bei Launch-Spikes am Limit.', gm: 0.03, spike: -0.15 } };
+
+/* ---------- C2: Krisen-Ketten (mehrstufige Storylines mit Fristen) ---------- */
+// Jede Stufe: Titel, Text, Optionen {k, label, fx, next: [Stufe, Tage, Wahrscheinlichkeit]}. fx wird in venture.js angewendet.
+export const CRISES = {
+  leak: { name: 'Datenleck', ok: v => v.customers > 10, st: [
+    { t: 'Datenleck bei einem Dienstleister', x: 'Kundendaten sind über einen externen Dienstleister abgeflossen. Noch weiß es niemand.', o: [{ k: 'tell', l: 'Offen informieren (5 % der Kasse)', fx: { cash: -0.05, churn: 1.1 } }, { k: 'hush', l: 'Stillschweigend beheben', fx: {}, next: [1, 7, 0.6] }] },
+    { t: 'Datenschutzbehörde ermittelt', x: 'Die Behörde hat vom Leck erfahren und fordert Unterlagen an.', o: [{ k: 'coop', l: 'Kooperieren (Bußgeld)', fx: { fineArr: 0.04, reg: 2 } }, { k: 'fight', l: 'Juristisch wehren (2 % der Kasse)', fx: { cash: -0.02 }, next: [2, 10, 0.5] }] },
+    { t: 'Sammelklage der Kunden', x: 'Betroffene Kunden schließen sich zusammen. Ein Vergleich ist teuer, ein Prozess ein Risiko.', o: [{ k: 'settle', l: 'Vergleich (8 % der Kasse)', fx: { cash: -0.08 } }, { k: 'court', l: 'Vor Gericht', fx: { gamble: [0.5, { cash: -0.2, down: 0.85 }] } }] }
+  ] },
+  supplier: { name: 'Lieferantenausfall', ok: v => v.model === 'deeptech' || v.model === 'cleantech', st: [
+    { t: 'Hauptlieferant meldet Insolvenz', x: 'Euer wichtigster Bauteil-Lieferant fällt aus. Offene Bestellungen verspäten sich.', o: [{ k: 'switch', l: 'Sofort zu Ersatzlieferant (+30 % Preis, 3 Wochen)', fx: { partPrem: 0.3 } }, { k: 'stock', l: 'Restbestände aufkaufen (4 Wochen Vorrat, +20 %)', fx: { stock: 4 } }, { k: 'wait', l: 'Abwarten', fx: { delay: 7 }, next: [1, 6, 0.5] }] },
+    { t: 'Engpass verschärft sich', x: 'Ohne Bauteile stehen die Bänder still. Kunden werden ungeduldig.', o: [{ k: 'build', l: 'Eigenfertigung aufbauen (15 % der Kasse, Kapazität +10 %)', fx: { cash: -0.15, capUp: 0.1 } }, { k: 'accept', l: 'Kunden warten lassen', fx: { conv: 0.8 } }] }
+  ] },
+  viral: { name: 'Viraler Hit', ok: v => v.model === 'b2c', st: [
+    { t: 'Eure App geht viral', x: 'Ein Video macht die Runde – Millionen Aufrufe, die Server ächzen.', o: [{ k: 'scale', l: 'Sofort Kapazität zukaufen (6 % der Kasse)', fx: { cash: -0.06, cust: 0.1 } }, { k: 'ride', l: 'Welle reiten', fx: { cust: 0.15 }, next: [1, 3, 0.7] }] },
+    { t: 'Server-Kollaps', x: 'Die Plattform ist stundenlang nicht erreichbar. Neue Nutzer beschweren sich lautstark.', o: [{ k: 'emerg', l: 'Notfall-Team (8 % der Kasse)', fx: { cash: -0.08 } }, { k: 'sorry', l: 'Entschuldigen und abwarten', fx: { churn: 1.3, quality: -0.05 } }] }
+  ] },
+  outage: { name: 'Großer Ausfall', ok: v => v.model === 'saas' || v.model === 'fintech', st: [
+    { t: 'Großer Ausfall im Rechenzentrum', x: 'Kritische Kunden sind seit Stunden ohne Service.', o: [{ k: 'hot', l: 'Alle Mann an Deck (3 % der Kasse)', fx: { cash: -0.03 } }, { k: 'sla', l: 'Gutschriften gewähren (−5 % Umsatz je Kunde)', fx: { arpu: 0.95 }, next: [1, 8, 0.4] }] },
+    { t: 'Kunden fordern ein Sicherheits-Audit', x: 'Großkunden verlangen einen externen Prüfbericht, sonst kündigen sie.', o: [{ k: 'audit', l: 'Audit beauftragen (4 % der Kasse, Qualität +5)', fx: { cash: -0.04, quality: 0.05 } }, { k: 'refuse', l: 'Ablehnen', fx: { churn: 1.25 } }] }
+  ] },
+  trial: { name: 'Studienpanne', ok: v => v.model === 'biotech' && v.trial && v.trial.phase < 4, st: [
+    { t: 'Unerwartete Nebenwirkung', x: 'Bei mehreren Patienten treten Nebenwirkungen auf.', o: [{ k: 'pause', l: 'Studie pausieren und prüfen', fx: { prog: -0.15 } }, { k: 'go', l: 'Weiterlaufen lassen', fx: {}, next: [1, 7, 0.4] }] },
+    { t: 'Ethikkommission stoppt die Studie', x: 'Die Kommission verlangt eine Überarbeitung des Studiendesigns.', o: [{ k: 'appeal', l: 'Widerspruch (6 % der Kasse)', fx: { cash: -0.06, gamble: [0.5, { prog: -0.4 }] } }, { k: 'redesign', l: 'Design überarbeiten', fx: { progSet: 0.2 } }] }
+  ] }
+};
+export const crisisCandidates = v => Object.keys(CRISES).filter(k => CRISES[k].ok(v));
+
+/* ---------- C1: Board-Abstimmungen ---------- */
+// Investoren stimmen nach Präferenz: „growth“ (Shark) mag Tempo, „eff“ (Smart Money) mag Disziplin
+export const MOVES = { hyper: { name: 'Hyperscaling zünden', growth: 0.85, eff: 0.25 }, campus: { name: 'Umzug auf den Campus', growth: 0.6, eff: 0.2 }, ipoAggr: { name: 'Aggressiver Börsengang', growth: 0.8, eff: 0.3 }, salary: { name: 'Gründergehalt über Marktniveau', growth: 0.2, eff: 0.1 }, secondary: { name: 'Gründer verkauft Anteile', growth: 0.3, eff: 0.4 } };
+export function boardVote(v, move, age) {
+  const M0 = MOVES[move], capt = v.capt || { founder: 1, inv: [] }, memo = v.memo && v.memo[move] && v.memo[move] >= age ? 0.15 : 0;
+  let yes = capt.founder * (0.6 + clamp((v.auth ?? 50) / 200, 0, 0.5)), no = 0; // Gründerstimmen zählen mit Autorität
+  for (const i of capt.inv || []) { const s = clamp((M0[i.pref || 'growth'] ?? 0.5) + memo, 0, 1); yes += i.pct * s; no += i.pct * (1 - s); }
+  return { yes, no, ok: !(capt.inv || []).length || yes >= no, need: no - yes };
+}
+
+/* ---------- B3: Secondary-Verkauf ---------- */
+export const SECONDARY = { max: 0.1, disc: 0.2, days: 14, auth: -5 };
+export function secondaryQuote(v, pctOfFounder) { const w = v.secWin; if (!w) return null; const p = clamp(pctOfFounder, 0, SECONDARY.max), share = (v.capt.founder || 0) * p; return { share, cash: share * w.pre * (1 - SECONDARY.disc) }; }
+
+/* ---------- A4: Expansion in neue Märkte ---------- */
+export const REGIONS = {
+  eu: { name: 'EU', home: 'eu', tam: 0.35, days: 10, risk: 'Datenschutz-Auflagen: ein Quartal −4 Pkt. Marge.' },
+  us: { name: 'USA', home: 'us', tam: 0.5, days: 12, risk: 'Klagefreudige Platzhirsche: Legacy-Rivalen greifen öfter an.' },
+  asia: { name: 'Asien', home: 'asia', tam: 0.4, days: 14, risk: 'Fast-Follower kopieren eine Woche schneller.' }
+};
+export const regionOpen = v => (v.stage || 0) >= 2 || !!(v.tree && v.tree[2] && v.tree[2].d);
+export const regionCost = v => Math.max(5000, Math.max(0, v.cash) * 0.12);
+
+/* ---------- B2: Gerüchteküche ---------- */
+export const LEAKS = {
+  round: { name: 'Finanzierungsgerücht streuen', desc: 'Lässt durchsickern, dass Top-Investoren Schlange stehen.', fx: 'Nächste Finanzierungsrunde +5 % Bewertung. Risiko 25 %: Die Quelle fliegt auf – Autorität −10, Compliance +30.', p: 0.25 },
+  rival: { name: 'Schwächen des Rivalen streuen', desc: 'Ein Hintergrundgespräch über Probleme beim Ziel-Rivalen.', fx: 'Kurs des Rivalen −1,5 %, er verliert Kunden. Risiko 30 %: Marktmanipulations-Verdacht – Autorität −10, Compliance +35.', p: 0.3 }
+};
+
+/* ---------- C3: Aktivisten, Analyst Day, Lock-up-Ende ---------- */
+export const ACTIVIST_GAP = 0.2;
