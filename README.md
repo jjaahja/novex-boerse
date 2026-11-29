@@ -49,6 +49,14 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
     - Rivalen-Archetypen: Legacy-Konzern (Klagen ab 15 % Marktanteil), Cash-Burn-Disruptor (Rabattschlachten, Abwerbung), Fast-Follower (kopiert neue Produkte nach 3–4 Wochen ohne Burggraben).
     - Ereignis-Deck mit 1–2 Entscheidungen pro Woche: vertuschbare Sicherheitslücken (Whistleblower-Risiko), Talent-/ESOP-Dilemmata, Vertriebspartner. VC-Archetypen Shark (Covenant mit Straf-Verwässerung) und Smart Money (Kunden-Boost).
     - IPO-Bookbuilding (konservativ, marktgerecht, aggressiv) mit Überzeichnung, First-Day-Pop oder Broken IPO; Büro-Stufen von WG bis Campus; Kennzahl „Gründer vs. Markt“ gegen ein passives Indexinvestment.
+  - Startup 5.0 – mehr zu tun in jeder Phase, gleiches Tempo (Vielspieler höchstens ca. eine Woche schneller):
+    - Gründer-Alltag: täglich bis zu 8 Ein-Klick-Aufgaben passend zur Phase (Interviews, Bugfixes, Vertrieb, Roadshow, Investor Relations nach dem IPO) plus Extra-Schichten mit abnehmendem Nutzen und Moral-Kosten. Tagesdeckel für PMF, Qualität und Kunden; je 6 Aufgaben +1 Fokus (höchstens 1 am Tag).
+    - Wochen-Agenda: jede Woche drei Ziel-Karten, eine wählen (1 Fokus), Auswertung nach 7 Tagen.
+    - Asymmetrische Wachstums-Engine: B2B mit Vertriebs-Pipeline (Demo, Pilot, Rabatt, Abschluss), B2C mit Kanal-Mix und Ermüdung, Biotech mit Studienzentren. Hardware bestellt Bauteile zum Rohstoffpreis (Lager, Lieferzeit, Autobestellung), Software wählt On-Demand- oder reservierte Server.
+    - Earnings-Duell: Angriffe und Launches wirken in den 7 Tagen vor den Quartalszahlen eines Rivalen ×1,3, die Kursreaktion landet im Firmen-Ticker.
+    - Krisen-Ketten über mehrere Stufen (Datenleck, Lieferantenausfall, viraler Hit, Ausfall, Studienpanne), Board mit Stimmrecht und Investoren-Präferenzen (Board-Memo, Abberufung als CEO möglich), Secondary-Verkauf eigener Anteile in Finanzierungsrunden.
+    - Expansion nach EU, USA und Asien (größerer Markt, neue Rivalen, regionale Risiken), Gerüchteküche (gezielt durchstechen oder dementieren).
+    - Nach dem Börsengang geht es weiter: Releases, Ereignisse, Short-Seller, aktivistische Investoren, Analyst Day, Lock-up-Ende; Erfolg „Besser als der Markt“.
   - Schutzregeln: Kartellgrenze 40 % je Sektor, Solvenzsperre für Ausschüttungen, kein Relisting vor zwei Quartalen und nicht über Übernahmepreis × Wachstum, CEO-Aktionen ab 25 % Eigenanteil, Integrationsstress nach Übernahmen.
   - Unterschiedlich lange Wege zur Börse: B2C und Fintech schnell (ca. 3–4 Monate), SaaS mittel, DeepTech und CleanTech länger (Fabriken, Anlagen), Biotech lang und riskant (Studien mit Mindestdauer, Wirkstoffe können scheitern).
   - Pleite durch Fehlentscheidungen möglich: verfrühtes Hyperscaling, aggressives Tempo ohne Unit Economics, zu früher Kapazitätsausbau (laufende Anlagenkosten), ignorierte Inbox. Bestandsinvestoren bieten notfalls eine teure Brückenfinanzierung an.
@@ -196,7 +204,7 @@ Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seiten
 - `public/credit.js`: Wertpapierkredit, Margin Call, Unternehmenskredit.
 - `public/ma.js`: Beteiligungen, Übernahmen, eigene Unternehmen, Börsengang.
 - `public/company.js`: gemeinsames Unternehmens-Fundament (Sektor-Umsätze, Peer-Multiples, Rivalen-Profile, Index-Bereinigung).
-- `public/venture.js`: Startup-Simulation (Ventures).
+- `public/venture.js`: Startup-Simulation (Ventures); `public/venture-play.js` und `public/venture-ops.js`: reine Spielregeln (Launches, Gründer-Alltag, Betrieb, Krisen, Board).
 - `docs/ARCHITEKTUR.md`: Architektur und Umsetzungsplan.
 - Diese Module laufen im Browser (Vorschauen) und im Worker (verbindliche Ausführung) identisch.
 - `public/app.js`, `public/ui/`: Oberfläche (eine Datei je Ansicht), `public/index.html`: Gestaltung.

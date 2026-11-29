@@ -21,7 +21,10 @@ export function render() {
   return `<div id="v-head"></div>
     <div class="vtabs" role="tablist">${[['cockpit', 'Cockpit & Produkt'], ['market', 'Markt & Rivalen'], ['team', 'Team, Cap Table & Finanzen']].map(([k, l]) => `<button role="tab" data-a="vtab" data-v="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
     ${T('cockpit', `<div class="grid2"><div class="stack" style="gap:0">
-      <section class="sec" style="border-top:0"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
+      <section class="sec" style="border-top:0"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
+      <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
+      <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
+      <section class="sec"><h2>Betrieb & Wachstum ${info('ops')}</h2><div id="v-ops"></div></section>
       <section class="sec"><h2>Laufende Maßnahmen ${info('sprint')}</h2><div id="v-clk"></div></section>
       <section class="sec"><h2>Produktbaum ${info('ptree')}</h2><div id="v-tree"></div></section>
       <section class="sec"><h2>Strategy War Room ${info('fcconf')}</h2><div class="vwar" id="v-war"></div></section>
@@ -34,7 +37,7 @@ export function render() {
     </aside></div>`)}
     ${T('market', `<div class="grid2"><div class="stack" style="gap:0">
       <section class="sec" style="border-top:0"><h2>Markt-Duell ${info('segment')}</h2><div id="v-duel"></div></section>
-    </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Taktische Züge ${info('focus')}</h2><div id="v-spr"></div></section><section class="sec"><h2>Strategische Beteiligungen ${info('stake')}</h2><div id="v-stake"></div></section></aside></div>`)}
+    </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Taktische Züge ${info('focus')}</h2><div id="v-spr"></div></section><section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section><section class="sec"><h2>Gerüchteküche ${info('rumor')}</h2><div id="v-leak"></div></section><section class="sec"><h2>Strategische Beteiligungen ${info('stake')}</h2><div id="v-stake"></div></section></aside></div>`)}
     ${T('team', `<div class="grid2"><div class="stack" style="gap:0">
       <section class="sec" style="border-top:0"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section>
       <section class="sec"><h2>Führungsteam</h2><div id="v-exec"></div></section>
@@ -100,7 +103,7 @@ export function update() {
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
     ${v.cash < 0 ? `<div class="alert" style="margin-top:14px"><div class="t"><b>Die Kasse ist leer</b>Lege Kapital ein, nimm eine Finanzierung an oder senke im War Room die Ausgaben – nach drei Quartalen im Minus ist ${esc(v.name)} insolvent.</div></div>` : rw < 6 ? `<div class="alert amb" style="margin-top:14px"><div class="t"><b>Runway unter 6 Monaten</b>Plane die nächste Finanzierung oder senke im War Room das Tempo.</div></div>` : ''}`;
-  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); stakeUpdate(v); officeUpdate(v);
+  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
   const ltvTone = u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn';
   $('#v-unit').innerHTML = `<div><span>Kunden</span><b class="num">${fmt(v.customers, v.customers < 100 ? 1 : 0)}</b></div>
     <div><span>Kundenakquisekosten (CAC) ${info('cac')}</span><b class="num">${fmtE(u.cac, 0)}</b></div>
@@ -223,10 +226,10 @@ function relUpdate(v) {
 actions.vrelopen = el => {
   const v = S.A.venture, it = v.inbox.find(i => i.id === +el.dataset.id); if (!it) return;
   const L = { a: { q: 2, s: 2, h: 2 }, r: [], step: 0, shown: 0 }, P = E.RELEASE.points, seed = E.releaseSeed(v, it.id), major = !!it.data.major, x = E.I(it.data.r);
-  const used = () => L.a.q + L.a.s + L.a.h, res = () => E.launchResolve(v.model, L.a, L.r, seed, major);
+  const sb = E.srvBonus(v), used = () => L.a.q + L.a.s + L.a.h, res = () => E.launchResolve(v.model, L.a, L.r, seed, major, sb);
   const body = () => { if (L.step === 0) return `<p class="note" style="margin:0 0 8px">Engpass in deiner Branche: <b>${esc(E.BOTTLENECK[v.model])}</b>. Noch <b>${P - used()}</b> von ${P} Punkten frei.</p>${E.ALLOC.map(([k, n, d]) => `<div class="nb" style="grid-template-columns:130px 1fr auto"><span>${n} ${tip(n, d, '')}</span><span class="bar"><i style="width:${(L.a[k] / P * 100).toFixed(0)}%;background:var(--fg)"></i></span><span style="display:flex;gap:4px;align-items:center"><button class="btn sm ghost" data-a="lpt" data-k="${k}" data-d="-1" ${L.a[k] ? '' : 'disabled'}>−</button><b style="min-width:16px;text-align:center">${L.a[k]}</b><button class="btn sm ghost" data-a="lpt" data-k="${k}" data-d="1" ${used() < P ? '' : 'disabled'}>+</button></span></div>`).join('')}
       <div class="vbtns"><button class="btn sm" data-a="lgo">Launch-Tag starten</button></div>`;
-    const imp = E.launchImpulses(v.model, L.a, seed, major);
+    const imp = E.launchImpulses(v.model, L.a, seed, major, sb);
     return `<div class="vtick" style="list-style:none">${imp.slice(0, L.shown).map((i, n) => `<div class="vclk"><div class="t"><b style="font-weight:500" class="${i.ok ? 'up' : 'dn'}">${n + 1}. ${esc(i.t)}</b><small>${i.ok ? 'positiv' : 'Problem'}</small></div></div>`).join('')}${L.shown < 3 ? '<p class="note">Signale laufen ein …</p>' : ''}</div>
       ${L.shown >= 1 ? `<p class="small fg2" style="margin:8px 0 4px">Reagiere (höchstens ${E.RELEASE.maxReact}):</p><div class="mv">${Object.entries(E.REACTIONS).map(([k, R]) => `<button class="btn sm ${L.r.includes(k) ? '' : 'ghost'}" data-a="lrx" data-v="${k}" ${!L.r.includes(k) && L.r.length >= E.RELEASE.maxReact ? 'disabled' : ''} title="${esc(R.desc)}">${esc(R.name)} · ${fmt(R.cost * 100, 0)} % Kasse</button>`).join('')}</div>` : ''}`; };
   const lines = () => { if (L.step === 0) return [['Wirkung', major ? 'Major-Launch (×1,5)' : 'Feature-Release'], ['Ziel-Rivale', x ? esc(x.name) : '–']]; const r = res(); return [['Launch-Ergebnis', r.score >= 1 ? 'voller Erfolg' : r.score > 0.2 ? 'gelungen' : r.score > -0.3 ? 'durchwachsen' : 'Fehlstart'], ['Neue Kunden', `+${fmt(r.cust * 100, 1)} % sofort, Abschlüsse ${r.score >= 0 ? '+' : ''}${fmt(25 * Math.max(-0.6, r.score), 0)} % bis zum Board`], ['Kosten der Reaktionen', fmtE(r.cost * Math.max(0, v.cash), 0)], ['Rivale verliert', x && r.hit > 0 ? `${esc(x.name)}: Gewinn −${fmt(r.hit * 100, 1)} %, Kurs ≈ −${fmt(r.hit * 200, 1)} %` : '–']]; };
@@ -253,6 +256,68 @@ function officeUpdate(v) {
     ${nx ? `<div class="vbtns" style="justify-content:flex-start"><button class="btn sm ${v.stage >= nx.stage && v.cash >= nx.cost ? '' : 'ghost'}" data-a="voff" ${v.stage >= nx.stage && v.cash >= nx.cost ? '' : 'disabled'}>${v.stage < nx.stage ? `ab Phase „${esc(E.VENTURE_STAGES[nx.stage].name)}“` : `Umziehen · ${fmtE(nx.cost, 0)}`}</button></div>` : ''}`;
 }
 actions.voff = el => { el.disabled = true; act({ type: 'voffice' }); };
+/* ---------- Betrieb & Wachstum: je Geschäftsmodell eigene Steuerung ---------- */
+function opsUpdate(v) {
+  const box = $('#v-ops'); if (!box) return; const parts = [], ag = v.age || 0, f = v.focus || 0;
+  if (v.pipe) parts.push(`<p class="small fg2" style="margin:0 0 6px">Vertriebs-Pipeline ${tip('Vertriebs-Pipeline', 'Benannte Großkunden durchlaufen Lead → Pilot → Vertrag. Am Stichtag entscheidet die Chance; der Cash-Burn-Disruptor unterbietet gern.', 'Demo (1 Fokus) und Pilot (Kosten) erhöhen die Chance, Rabatt kostet Umsatz.')}: alle 4 Tage ein neuer Lead.</p>` + (v.pipe.length ? v.pipe.map(L => `<div class="vclk"><div class="t"><b style="font-weight:500">${esc(L.n)} <span class="pill n">${E.LEAD_STAGES[L.s]}</span></b><small>${kE(L.arr * (1 - (L.d || 0)))} ARR · Entscheidung in ${Math.max(0, L.due - ag)} T.</small></div><div class="bar"><i class="${L.c >= 0.6 ? 'ok' : L.c >= 0.35 ? 'warn' : 'crit'}" style="width:${(L.c * 100).toFixed(0)}%"></i></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="fx">Chance ${fmt(L.c * 100, 0)} %${L.d ? ` · ${fmt(L.d * 100, 0)} % Rabatt` : ''}</span>${Object.entries(E.LEAD_OPS).map(([k, O]) => `<button class="btn sm ghost" data-a="vlead" data-i="${L.i}" data-v="${k}" ${O.focus ? `data-fc="${O.focus}"` : ''} ${f < O.focus ? 'disabled' : ''} title="${esc(O.desc)}">${O.name}${O.focus ? ` · ${O.focus} F` : O.cash ? ` · ${kE(L.arr * O.cash)}` : ''}</button>`).join('')}</div></div>`).join('') : '<p class="note" style="margin:0">Noch keine Leads – der nächste kommt in wenigen Tagen.</p>'));
+  if (v.mix) { const d = S.UI.vMixD || v.mix;
+    parts.push(`<p class="small fg2" style="margin:0 0 6px">Kanal-Mix ${tip('Kanal-Mix', 'Jeder Kanal hat eigene Kundenkosten. Wer einen Kanal stark nutzt, ermüdet ihn – die Kosten steigen. Pausierte Kanäle erholen sich.', 'Rotieren lohnt sich. Viral wirkt nur mit hohem PMF.')}: Kundenkosten jetzt ×${fmt(E.mixCac(v.mix, v.fat, v.pmf), 2)}</p>${Object.entries(E.CHANNELS).map(([k, C]) => `<label class="vsl"><span>${C.name} <small class="fg2">×${fmt(E.chanCac(k, (v.fat || {})[k], v.pmf), 2)}</small></span><input type="range" id="vmix-${k}" min="0" max="100" step="5" value="${Math.round((d[k] || 0) * 100)}"><b>${Math.round((d[k] || 0) * 100)}</b></label>`).join('')}<div class="vbtns"><button class="btn sm" data-a="vmixset">Mix setzen</button></div>`); }
+  if (v.model === 'biotech') parts.push(`<div class="lines"><div><span>Studienzentren ${tip('Studienzentren', 'Mehr Zentren rekrutieren schneller Patienten: Die Mindestdauer jeder Studienphase sinkt.', 'Jedes Zentrum kostet einmalig und laufend.')}</span><b>${v.sites || 1} von ${E.SITES.max} · Tempo ×${fmt(1 / E.siteFactor(v.sites), 2)}</b></div></div><div class="vbtns" style="justify-content:flex-start"><button class="btn sm ghost" data-a="vsite" data-v="-1">− Zentrum</button><button class="btn sm" data-a="vsite" data-v="1">+ Zentrum · ${kE(E.SITES.cost * (1 + v.stage))}</button></div>`);
+  if (E.needsParts(v)) { const o = v.ops, cmd = E.I(E.SUPPLY_CMD[v.model]), wd = Math.max(2, (v.cur.days ? v.cur.newC / v.cur.days : 0.5) * 7), pc = E.partCost(v), onWay = (o.ord || []).reduce((s, z) => s + z.q, 0);
+    parts.push(`<div class="lines"><div><span>Bauteile-Lager ${tip('Bauteile', 'Jeder neue Kunde braucht eine Einheit Bauteile. Fehlen sie, müssen Kunden warten. Der Preis hängt am Kupferpreis an der Börse und an Importzöllen.', 'Long im Rohstoff im Depot sichert dich gegen steigende Bauteilkosten ab.')}</span><b class="${o.inv < wd ? 'dn' : ''}">${fmt(o.inv, 0)} Einheiten · reicht ~${fmt(o.inv / wd * 7, 0)} Tage</b></div>
+      <div><span>Unterwegs</span><b>${onWay ? (o.ord || []).map(z => `${fmt(z.q, 0)} in ${Math.max(0, z.at - ag)} T.`).join(', ') : '–'}</b></div>
+      <div><span>Preis je Einheit</span><b>${fmtE(pc, 0)}${cmd ? ` <button class="link" data-go="i-${cmd.id}" style="font-size:12px">${esc(cmd.name)} ${pctS(E.chg(cmd))}</button>` : ''}</b></div></div>
+      <div class="vbtns" style="justify-content:flex-start;flex-wrap:wrap"><button class="btn sm" data-a="vorder" data-v="${Math.ceil(wd * 2)}">2 Wochen bestellen · ${kE(Math.ceil(wd * 2) * pc)}</button><button class="btn sm ghost" data-a="vorder" data-v="${Math.ceil(wd * 4)}">4 Wochen · ${kE(Math.ceil(wd * 4) * pc)}</button><label class="small" style="display:flex;gap:6px;align-items:center">Autobestellung (+5 %) <button class="toggle ${o.auto ? 'on' : ''}" data-a="vauto" aria-pressed="${!!o.auto}" aria-label="Autobestellung"></button></label></div>`); }
+  if (E.vm(v).hyper && v.ops) parts.push(`<div><span class="label">Server-Vertrag ${tip('Server-Vertrag', 'Reserviert ist günstiger (Marge +3 Pkt.), läuft 21 Tage und verkraftet Launch-Spikes schlechter. On-Demand hält jeden Ansturm aus.', '')}</span><div class="seg" style="margin-top:6px">${Object.entries(E.SRV).map(([k, R]) => `<button data-a="vsrv" data-v="${k}" class="${v.ops.srv === k ? 'on' : ''}">${R.name}</button>`).join('')}</div>${(v.ops.lock || 0) > ag ? `<small class="fg2" style="display:block;margin-top:4px">Gebunden noch ${v.ops.lock - ag} Tage</small>` : ''}</div>`);
+  box.innerHTML = parts.join('<div style="height:10px"></div>') || '<p class="note" style="margin:0">–</p>';
+}
+actions.vlead = el => { el.disabled = true; act({ type: 'vlead', i: +el.dataset.i, op: el.dataset.v }); };
+for (const k of ['paid', 'viral', 'infl', 'store']) inputs['vmix-' + k] = el => { S.UI.vMixD = Object.assign({}, S.UI.vMixD || S.A.venture.mix, { [k]: +el.value / 100 }); el.nextElementSibling.textContent = el.value; };
+actions.vmixset = () => { const d = S.UI.vMixD || S.A.venture.mix; S.UI.vMixD = null; act(Object.assign({ type: 'vmix' }, d)); };
+actions.vsite = el => act({ type: 'vsite', d: +el.dataset.v });
+actions.vorder = el => { el.disabled = true; act({ type: 'vorder', q: +el.dataset.v }); };
+actions.vauto = () => act({ type: 'vorder', auto: !S.A.venture.ops.auto });
+actions.vsrv = el => act({ type: 'vsrv', m: el.dataset.v });
+/* ---------- Expansion & Gerüchteküche ---------- */
+function expUpdate(v) {
+  const box = $('#v-exp'); if (!box) return; const open = E.regionOpen(v), run = (v.clk || []).find(c => c.k === 'reg'), done = v.reg2 || [], cost = E.regionCost(v);
+  box.innerHTML = `<div class="vspr" style="grid-template-columns:1fr">${Object.entries(E.REGIONS).map(([k, R]) => { const d = done.includes(k), r = run && run.r === k, dis = !open || d || !!run || (v.focus || 0) < 2 || v.cash < cost;
+    return `<div><b style="font-size:14px;padding-right:22px">${esc(R.name)}</b>${tip(R.name, `Marktvolumen +${fmt(R.tam * 100, 0)} %, dazu ein neuer Rivale aus der Region.`, R.risk)}<span class="num">${d ? 'erschlossen' : r ? `läuft – noch ${Math.ceil(run.S - run.s)} Tage` : `2 Fokus · ${kE(cost)} · ${R.days} Tage`}</span><small>${esc(R.risk)}</small>${d || r ? '' : `<button class="btn sm ${dis ? 'ghost' : ''}" style="margin-top:6px" data-a="vexp" data-v="${k}" data-fc="2" ${dis ? 'disabled' : ''}>${open ? 'Expandieren' : 'ab Scale-Up oder Baumstufe 3'}</button>`}</div>`; }).join('')}</div>`;
+}
+actions.vexp = el => { el.disabled = true; act({ type: 'vexpand', r: el.dataset.v }); };
+function leakUpdate(v) {
+  const box = $('#v-leak'); if (!box) return; const cool = (v.leakD ?? -9) >= (v.age || 0) - 3, neg = v.rum && v.rum.neg && v.rum.until >= (v.age || 0);
+  box.innerHTML = `${neg ? `<div class="alert amb" style="margin-bottom:8px"><div class="t"><b>Negatives Gerücht über euch</b>Abschlüsse leiden. <button class="link" data-a="vleak" data-v="deny" data-fc="1">Dementieren · 1 Fokus</button></div></div>` : ''}<div class="vspr" style="grid-template-columns:1fr">${Object.entries(E.LEAKS).map(([k, L]) => `<div><b style="font-size:14px;padding-right:22px">${esc(L.name)}</b>${tip(L.name, L.desc, L.fx)}<span class="num">1 Fokus · Risiko ${fmt(L.p * 100, 0)} %</span><small>${esc(L.fx)}</small><button class="btn sm ghost" style="margin-top:6px" data-a="vleak" data-v="${k}" data-fc="1" ${cool || (v.focus || 0) < 1 ? 'disabled' : ''}>${cool ? 'Erst in ein paar Tagen wieder' : 'Streuen'}</button></div>`).join('')}</div>`;
+}
+actions.vleak = el => { el.disabled = true; act({ type: 'vleak', k: el.dataset.v }); };
+/* ---------- Gründer-Alltag: immer etwas zu tun ---------- */
+function todoUpdate(v) {
+  const box = $('#v-todo'); if (!box) return; const d = v.td && v.td.d === (v.age || 0) ? v.td : { n: 0, x: 0, f: 0, pmf: 0, c: 0 }, T = v.todo || [];
+  const row = t => { const D = E.taskDef(v, t.k); if (!D) return ''; const e = E.capEffect(E.taskEffect(v, t.k), d, v.customers);
+    return `<div class="vclk" style="padding:8px 0"><div class="t"><span><b style="font-weight:500">${esc(D.name)}</b> ${tip(D.name, D.desc, E.effectText(e))}<small style="display:block;color:var(--fg2)">${esc(E.effectText(e))}</small></span><button class="btn sm ghost" data-a="vtask" data-v="${t.i}">Erledigen</button></div></div>`; };
+  const kinds = (E.TASKS[E.taskPhase(v)] || []), nx = Math.pow(E.TODO.extraDecay, d.x + 1);
+  box.innerHTML = `<div class="vamb" style="margin-bottom:6px"><span><b>${d.n}</b> erledigt heute · noch ${T.length} offen</span><span>Fokus durch Aufgaben heute: <b>${d.f} / ${E.TODO.maxFocus}</b> <span class="meter" style="width:60px;display:inline-block;vertical-align:middle"><i style="width:${(Math.min(1, ((d.n % E.TODO.perFocus) / E.TODO.perFocus)) * 100).toFixed(0)}%"></i></span></span></div>
+    ${T.length ? T.map(row).join('') : '<p class="note" style="margin:4px 0">Alles erledigt – morgen kommen neue Aufgaben. Wer weitermachen will: Extra-Schicht.</p>'}
+    <div class="vamb" style="margin-top:8px;align-items:center"><span>Extra-Schicht ${tip('Extra-Schicht', 'Unbegrenzt möglich, aber jede weitere Schicht am selben Tag wirkt schwächer und kostet etwas Team-Moral.', `Nächste Schicht wirkt noch zu ${Math.round(nx * 100)} %, Moral −2 Pkt.`)}: wirkt zu ${Math.round(nx * 100)} %</span><span style="display:flex;gap:6px;flex-wrap:wrap">${kinds.map(k => `<button class="btn sm ghost" data-a="vextra" data-v="${k.k}">${esc(k.name)}</button>`).join('')}</span></div>
+    <p class="small fg2" style="margin:6px 0 0">Tagesdeckel: PMF ${fmt((d.pmf || 0) * 100, 1)} / ${fmt(E.DAY_CAP.pmf * 100, 1)} Pkt. · Kunden +${fmt(d.c || 0, (d.c || 0) < 10 ? 1 : 0)}. Je ${E.TODO.perFocus} Aufgaben +1 Fokus (höchstens ${E.TODO.maxFocus} am Tag).</p>`;
+}
+actions.vtask = el => { el.disabled = true; act({ type: 'vtask', i: +el.dataset.v }); };
+actions.vextra = el => { el.disabled = true; act({ type: 'vtask', extra: 1, k: el.dataset.v }).then(() => { el.disabled = false; }); };
+/* ---------- Wochen-Agenda ---------- */
+function okrUpdate(v) {
+  const box = $('#v-okr'); if (!box) return; const o = v.okr; if (!o) { box.innerHTML = '<p class="note" style="margin:0">Die erste Agenda kommt zum nächsten Handelstag.</p>'; return; }
+  const view = Object.assign({}, v, { share: E.vShare(v) });
+  if (o.p !== null && o.p !== undefined) { const c = o.c[o.p], pr = E.okrProgress(view, c, o.b), left = Math.max(0, (o.u || 0) - (v.age || 0));
+    box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:600">${esc(E.okrText(c))}</b><small>noch ${left} Tag${left === 1 ? '' : 'e'}</small></div><div class="bar"><i class="${pr >= 1 ? 'ok' : ''}" style="width:${(pr * 100).toFixed(0)}%"></i></div><span class="fx">${pr >= 1 ? 'Ziel erreicht – Belohnung zum Ablauf: +2 Fokus, Autorität +3.' : `${fmt(pr * 100, 0)} % geschafft · ${esc(E.OKR[c.k].desc)}`}</span></div>`; return; }
+  box.innerHTML = `<p class="note" style="margin:0 0 8px">Wähle ein Ziel für die nächsten 7 Tage (1 Fokus). Erreicht: +2 Fokus, Autorität +3 und ein Bonus. Verfehlt: Autorität −3.</p><div class="vopts">${o.c.map((c, i) => `<div class="vopt" role="button" tabindex="0" data-a="vokr" data-v="${i}" data-fc="1">${tip(E.OKR[c.k].name, E.OKR[c.k].desc, 'Belohnung bei Erfolg: +2 Fokus, Autorität +3' + (c.k === 'cust' || c.k === 'share' ? ', eine Woche +8 % Abschlüsse' : c.k === 'pmf' || c.k === 'quality' ? ', PMF +1' : c.k === 'burn' ? ', Kostenrückerstattung' : ''))}<b>${esc(E.OKR[c.k].name)}</b><small>${esc(E.okrText(c))}</small></div>`).join('')}</div>`;
+}
+actions.vokr = el => act({ type: 'vokr', i: +el.dataset.v });
+// Earnings-Duell: Countdown bis zu den Zahlen des Rivalen und die Belastung durch eigene Angriffe
+function earnTag(v, x) {
+  if (!x.fin || !x.fin.next) return ''; const d = Math.max(0, Math.ceil((x.fin.next - E.M.t) / 864e5)), dm = (v.dmg || {})[x.id] || 0, hot = d <= 7;
+  return `<small class="${hot ? 'amb' : 'fg2'}" style="display:block;font-weight:400">Zahlen in ${d} T.${hot ? ' · Angriffe ×1,3' : ''}${dm ? ` · belastet −${fmt(dm * 100, 1)} %` : ''}</small>`;
+}
 /* ---------- Ambient-Puls: letzter Handelstag in Klartext + Uhr bis zum nächsten Tag ---------- */
 function ambient(v) {
   const L = v.last || [0, 0, 0], nx = E.nextOpenFrom(E.M.t), prog = Math.max(0, Math.min(1, 1 - (nx - E.M.t) / 864e5));
@@ -265,6 +330,7 @@ function clockName(v, c) {
   if (c.k === 'cap') return ['Kapazitätsausbau', `Danach Stufe ${v.cap.level + 1} – mehr Kunden möglich${v.model === 'cleantech' && E.synergy(v) ? `, Förder-Synergie Stufe ${E.synergy(v)}` : ''}`];
   if (c.k === 'atk') return [`${CAMPAIGNS[c.sub] ? CAMPAIGNS[c.sub].name : 'Attacke'} gegen ${E.I(c.r) ? E.I(c.r).name : 'Rivalen'}`, `Erfolgschance ~${fmt((c.p || 0) * 100, 0)} % – bei Misserfolg halbe Wirkung`];
   if (c.k === 'audit') return ['Kosten- & Effizienz-Audit', `Chance ~${fmt((c.p || 0) * 100, 0)} %: Fixkosten dauerhaft −3 %`];
+  if (c.k === 'reg') return [`Expansion: ${E.REGIONS[c.r] ? E.REGIONS[c.r].name : ''}`, `Danach Marktvolumen +${fmt((E.REGIONS[c.r] || { tam: 0 }).tam * 100, 0)} % und ein neuer Rivale. Aufgabe „Expansion vorbereiten“ beschleunigt.`];
   if (c.k === 'int') return ['Post-Merger-Integration', 'Tech Debt +15 %, Fixkosten +10 % bis zum Abschluss'];
   return [c.k, ''];
 }
@@ -289,6 +355,7 @@ function cycUpdate(v, u) {
   if ((v.debt || 0) > 0) bar('Technische Schuld', v.debt, v.debt > 0.5 ? 'crit' : v.debt > 0.25 ? 'warn' : 'ok', pctx(v.debt), `Fixkosten +${fmt(v.debt * 30, 0)} %${v.debt > 0.5 ? ', Fokus nur +1 je Tag' : ''}${v.hyper && v.hyper.on ? ', Ausfallrisiko im Hyperscaling' : ''}`);
   if ((v.moral ?? 1) < 0.8) bar('Team-Moral', v.moral, v.moral < 0.4 ? 'crit' : 'warn', pctx(v.moral), 'Dauer-Hyperscaling zehrt am Team. Unter 40 % lädt sich Fokus nur +1 je Tag auf.');
   for (const c of v.cp || []) { const x = E.I(c.r), left = Math.max(0, c.at - (v.age || 0)); bar(`Fast-Follower: ${x ? esc(x.name) : 'Rivale'}`, 1 - left / 28, left < 7 ? 'crit' : 'warn', `Kopie in ~${left} Tagen`, 'Ein Patent oder saubere Architektur mit Qualität über 95 % blockiert die Kopie.'); }
+  if (v.crisis) { const C = E.CRISES[v.crisis.k], due = v.crisis.at; bar(`Krise: ${esc(C.name)}`, due === null ? 1 : 1 - Math.max(0, due - (v.age || 0)) / 10, 'crit', due === null ? 'Entscheidung offen' : `Eskalation in ${Math.max(0, due - (v.age || 0))} Tagen`, 'Mehrstufige Krise – jede Entscheidung bestimmt, ob und wie sie weitergeht.'); }
   if (v.bomb) bar('Vertuschte Sicherheitslücke', 0.5, 'crit', 'Leak-Risiko aktiv', 'Ein Whistleblower kann sich jederzeit melden – womöglich kurz vor dem Börsengang.');
   if ((v.cpl || 0) > 0) { const c = E.complianceLabel(v.cpl); bar('Compliance', v.cpl / 100, c[1], c[0], 'Steigt, wenn du vor eigenen Launches oder Attacken gegen den Ziel-Rivalen wettest. Baut sich langsam ab.'); }
   for (const p of v.pat || []) bar(`Patent: ${esc(p.n)}`, p.d / p.D, p.d / p.D < 0.25 ? 'warn' : 'ok', `noch ${p.d} Tage`, `Bewertung +${kE(p.v * p.d / p.D)} · Erstanmelder, nicht verlängerbar`);
@@ -306,7 +373,7 @@ function treeUpdate(v) {
       return `<div class="vnode ${done ? 'done' : isRun ? 'run' : lock || !prevOk ? 'lock' : ''}">${tip(N.name, N.desc, fx)}<b>${esc(N.name)}</b><small>${esc(fx)}</small><span class="tags">${N.tags.map(t => `<em class="${R.includes(t) ? 'hit' : ''}">${esc(E.RADAR[t].name.split(' ')[0])}</em>`).join('')}</span>
         ${done ? `<small class="up">fertig${ch.m === 'mvp' ? ' (MVP)' : ''}</small>${i < 2 || true ? `<button class="link" style="align-self:flex-start;font-size:12px" data-a="vrepath" data-v="${i}" data-fc="${C.repath}">Pfad umbauen · ${C.repath} Fokus</button>` : ''}` : isRun ? '<small>in Entwicklung …</small>' : lock ? '<small>anderer Pfad gewählt</small>' : !prevOk ? '<small>erst vorherige Stufe</small>'
           : `<span class="btns2"><button class="btn sm" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="clean" data-fc="${qC.f}" ${can && (v.focus || 0) >= qC.f ? '' : 'disabled'} title="${qC.S} Schritte · ~${fmtE(qC.budget, 0)} Entwicklungsbudget · keine Tech Debt">Sauber · ${qC.f} Fokus</button><button class="btn sm ghost" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="mvp" data-fc="${qM.f}" ${can && (v.focus || 0) >= qM.f ? '' : 'disabled'} title="${qM.S} Schritte · ~${fmtE(qM.budget, 0)} Entwicklungsbudget · Tech Debt +15 %">MVP · ${qM.f}</button></span>`}</div>`; }).join('')}</div>`; }).join('')}</div>
-    <p class="small fg2" style="margin:8px 0 0">Jede Stufe hebt die PMF-Decke (jetzt ${pctx(E.pmfCap(v))}). Trifft ein Knoten ein Radar-Signal, gibt es PMF +5; Entwicklungen am Markt vorbei kosten laufend Fixkosten.</p>`;
+    <p class="small fg2" style="margin:8px 0 0">${(v.hits || 0) + (v.miss || 0) ? `<b>Radar-Trefferquote: ${v.hits || 0} von ${(v.hits || 0) + (v.miss || 0)} Knoten am Markt</b>. ` : ''}Jede Stufe hebt die PMF-Decke (jetzt ${pctx(E.pmfCap(v))}). Trifft ein Knoten ein Radar-Signal, gibt es PMF +5; Entwicklungen am Markt vorbei kosten laufend Fixkosten.</p>`;
 }
 actions.vnode = el => fact({ op: 'node', t: +el.dataset.t, n: el.dataset.v, m: el.dataset.m }, el);
 actions.vrepath = el => { const t = +el.dataset.v, q = E.focusQuote(S.A.venture, { op: 'repath', t }); openReview({ title: `Pfad ab Stufe ${t + 1} umbauen?`, lines: [['Fokus', String(q.f)], ['Kosten', fmtE(q.cost, 0)], ['Technische Schuld', '+10 %']], warn: 'Die gewählten Knoten ab dieser Stufe werden zurückgebaut – ihre Effekte entfallen. Danach ist der andere Pfad wieder offen.', confirm: 'Umbauen', run: () => act({ type: 'vfocus', op: 'repath', t }, true) }); };
@@ -327,7 +394,7 @@ function duelUpdate(v, u) {
   const seg = [[`${esc(v.name)}`, u.share, 'var(--up)'], ...riv.map((x, i) => [esc(x.name), (1 - u.share) * (v.w[x.id] || 0) * 0.6, RIVC[i % 3]])], rest = Math.max(0, 1 - seg.reduce((s, r) => s + r[1], 0));
   const busyAtk = (v.clk || []).some(c => c.k === 'atk'), onceAtk = false, fa = E.FOCUS.cost.attack;
   const rows = riv.map((x, i) => { const pr = E.rivalProfile(x), arc = E.ARCH[E.archetype(pr.k)], sh = (1 - u.share) * (v.w[x.id] || 0) * 0.6, isO = open === x.id;
-    return `<button type="button" class="vriv" data-a="vriv" data-v="${x.id}" aria-expanded="${isO}"><span><span class="sw" style="background:${RIVC[i % 3]}"></span>${esc(x.name)} <small class="fg2">· ${esc(arc.name)}</small></span><b>${pctx(sh, 1)}${v.lost[x.id] ? ` <small class="up" style="font-weight:400">−${fmt(v.lost[x.id] * 100, 1)} Pp</small>` : ''}</b></button>
+    return `<button type="button" class="vriv" data-a="vriv" data-v="${x.id}" aria-expanded="${isO}"><span><span class="sw" style="background:${RIVC[i % 3]}"></span>${esc(x.name)} <small class="fg2">· ${esc(arc.name)}</small></span><b>${pctx(sh, 1)}${v.lost[x.id] ? ` <small class="up" style="font-weight:400">−${fmt(v.lost[x.id] * 100, 1)} Pp</small>` : ''}${earnTag(v, x)}</b></button>
       ${isO ? `<div class="vprof"><p class="small" style="margin:0 0 8px"><b>${esc(arc.name)}:</b> ${esc(arc.desc)}${v.sb && v.sb.calm.includes(x.id) ? ' <span class="up">Deine Beteiligung dämpft seine Angriffe.</span>' : ''}</p><div class="lines"><div><span>Aktie</span><b>${fmt(x.price, 2)} € <span class="${sc(E.chg(x))}" style="font-weight:400">${pctS(E.chg(x))}</span></b></div><div><span>Quartalsumsatz</span><b>${fmtBig(x.fin ? x.fin.rev : 0)} €</b></div></div>
         <div class="vspr" style="margin-top:10px">${Object.entries(CAMPAIGNS).map(([k, C]) => { const q = E.sprintQuote(v, 'attack', k), dis = busyAtk || (v.focus || 0) < fa || v.cash < q.cost;
           return `<div><b style="font-size:13px;padding-right:22px">${esc(C.name)}</b>${tip(C.name, C.desc, `Läuft ${q.days} Handelstage. Erfolgschance ~${fmt(q.p * 100, 0)} % – bei Misserfolg halbe Wirkung.`)}<span class="num">${fa} Fokus · ${fmtE(q.cost, 0)} · ~${fmt(q.p * 100, 0)} %</span><button class="btn sm ghost" data-a="vatk" data-r="${x.id}" data-v="${k}" data-fc="${fa}" ${dis ? 'disabled' : ''}>${busyAtk ? 'Attacke läuft' : onceAtk ? 'Nächstes Quartal' : 'Angreifen'}</button></div>`; }).join('')}</div>
@@ -356,6 +423,10 @@ function explain(v, it, o) {
     deal: { yes: ['Großkunde annehmen', 'Ein Konzern kauft in großem Stil – mit Rabatt.', `+${fmt(d.n || 0, 0)} Kunden sofort, aber 4 Quartale lang 7 % weniger Umsatz je Kunde.`], no: ['Ablehnen', 'Kein Rabatt, keine Sonderwünsche.', 'Es ändert sich nichts.'] },
     tariff: { move: ['Lieferkette verlagern', 'Eigene Fertigung in Europa.', `Einmalig ~${kE(Math.max(2000, v.arr * 0.15))}, danach treffen dich Zölle kaum noch.`], price: ['Preise erhöhen', 'Die Zölle werden an die Kunden weitergegeben.', 'Keine Kosten, aber 3 Quartale lang 15 % weniger Abschlüsse.'] },
     launch: { silent: ['Silent Beta', 'Leiser Start mit ausgewählten Kunden.', 'Sicher: +8 % Abschlüsse bis zum Board-Meeting.'], keynote: ['Keynote-Launch', 'Große Bühne, Presse, Live-Demo.', `Bei hoher Qualität +30 % Abschlüsse. Risiko eines Shitstorms: ~${fmt(80 * (v.debt || 0), 0)} % (steigt mit der Tech Debt).`] },
+    crisis: Object.fromEntries((((E.CRISES[(it.data || {}).c] || { st: [] }).st[(it.data || {}).st] || { o: [] }).o).map(z => [z.k, [z.l, (E.CRISES[it.data.c] || {}).name || 'Krise', z.next ? `Kann eskalieren (Wahrscheinlichkeit ${fmt(z.next[2] * 100, 0)} %, in ${z.next[1]} Tagen).` : 'Beendet die Krise.']])),
+    activist: { div: ['Sonderdividende', 'Gibt dem Aktivisten, was er will.', '3 % der Kasse gehen an alle Aktionäre, Kurs +4 %.'], cut: ['Sparprogramm', 'Effizienz auf mindestens 85 %.', 'Kurs +3 %, aber der Vertrieb wird schlanker.'], fight: ['Dagegenhalten', 'Du vertraust auf dein Board.', 'Mit Board-Mehrheit und Autorität ≥ 50: Kurs +1 %. Sonst −5 %.'] },
+    analyst: { bold: ['Ambitioniert', 'Hohe Ziele verkünden.', 'Kurs jetzt +3 %, aber die Erwartung für die nächsten Zahlen steigt um 6 % – Miss-Risiko!'], cons: ['Vorsichtig', 'Erwartungen dämpfen.', 'Kurs −1 %, dafür liegt die Messlatte 5 % tiefer – Beat wahrscheinlicher.'], skip: ['Absagen', 'Keine Aussagen.', 'Nichts ändert sich.'] },
+    lockup: { hold: ['Halteprogramm', 'Bonus fürs Halten der Aktien.', 'Kostet 1 % der Kasse, kein Kursdruck.'], orderly: ['Geordnete Platzierung', 'Banken verkaufen die Aktien gebündelt.', 'Kurs −3 %.'], none: ['Nichts tun', 'Jeder verkauft, wann er will.', 'Kurs −8 %.'] },
     release: { go: ['Standard-Launch', 'Je 2 Punkte auf Qualität, Skalierung und Hype, keine Reaktionen.', 'Solide, aber verschenkt Potenzial – „Launch planen“ holt mehr heraus.'] },
     bomb: { fix: ['Sofort beheben', 'Transparenz statt Risiko.', `Kostet ~${kE(d.c || 0)} und wirft die laufende Entwicklung 2 Schritte zurück.`], cover: ['Stillschweigend weitermachen', 'Das Wachstum läuft ungebremst weiter.', 'In 4–7 Wochen meldet sich mit 70 % Wahrscheinlichkeit ein Whistleblower: Bewertung −30 %, Board −20, Kündigungswelle – womöglich kurz vor dem Börsengang.'] },
     talent: { esop: ['0,6 % ESOP geben', 'Sie bleibt und das Tempo auch.', 'Dein Gründeranteil sinkt um 0,6 Punkte.'], let: ['Gehen lassen', 'Keine Verwässerung.', 'Drei Wochen lang 30 % langsamere Entwicklung.'] },
@@ -367,7 +438,6 @@ function explain(v, it, o) {
   return (T[it.k] && T[it.k][o.k]) || [o.label, o.desc || '', ''];
 }
 function inboxUpdate(v) {
-  const busy = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('vneg-'); if (busy) return;
   const n = v.inbox.filter(i => i.opts).length; const h = $('#v-inbox-h'); if (h) h.innerHTML = `Entscheidungen${n ? ` <span class="pill warn">${n} offen</span>` : ''}`;
   $('#v-inbox').innerHTML = v.inbox.length ? v.inbox.map(it => `<div class="vdec"><b>${esc(it.title)}</b><p class="note" style="margin:4px 0 10px">${esc(it.text)}</p>
       ${it.opts ? `<div class="vopts">${it.opts.map(o => { const [t, d, fx] = explain(v, it, o);
@@ -376,11 +446,6 @@ function inboxUpdate(v) {
       <p class="small fg2" style="margin:8px 0 0">Ohne Antwort gilt nach zwei Quartalen: ${esc(it.opts[it.def].label)}</p>` : `<button class="btn sm ghost" data-a="vdec" data-id="${it.id}" data-v="">Gelesen</button>`}</div>`).join('')
     : '<p class="note" style="margin:0">Keine offenen Entscheidungen. Das Tagesgeschäft läuft auf Autopilot.</p>';
 }
-const negAsk = id => (S.UI.vNeg && S.UI.vNeg[id]) ?? 0.1;
-function negLines(it) { const t = E.negTerms(it.data, negAsk(it.id)); return `<div><span>Bewertung vor Geld</span><b>${fmtE(t.pre, 0)}</b></div><div><span>Frisches Kapital</span><b>${fmtE(t.raise, 0)}</b></div><div><span>Verwässerung</span><b>${pctx(t.dil)}</b></div><div><span>ARR-Ziel in 4 Quartalen</span><b class="amb">${fmtE(t.tgt, 0)}</b></div><div><span>Abschluss-Chance</span><b class="${t.p < 0.5 ? 'dn' : ''}">~${fmt(t.p * 100, 0)} %</b></div>`; }
-const negHTML = it => `<div class="vfc"><label class="vsl"><span>Nachverhandeln ${tip('Nachverhandeln', 'Du forderst eine höhere Bewertung als im besten Angebot.', 'Weniger Verwässerung, aber strengere Board-Ziele – und der Investor kann abspringen. Dann ist das Term Sheet weg.')}</span><input type="range" id="vneg-${it.id}" min="0.01" max="0.3" step="0.01" value="${negAsk(it.id)}" aria-label="Aufschlag auf die Bewertung"><b id="vneg-${it.id}-v">+${pctx(negAsk(it.id))}</b></label><div class="lines" id="vneg-${it.id}-l">${negLines(it)}</div><div class="vbtns"><button class="btn sm" data-a="vneg" data-id="${it.id}">Nachverhandeln</button></div></div>`;
-document.addEventListener('input', ev => { const id = ev.target.id || ''; if (!id.startsWith('vneg-')) return; const iid = +id.slice(5), it = S.A.venture && S.A.venture.inbox.find(i => i.id === iid); if (!it) return; (S.UI.vNeg = S.UI.vNeg || {})[iid] = +ev.target.value; $(`#vneg-${iid}-v`).textContent = '+' + pctx(+ev.target.value); $(`#vneg-${iid}-l`).innerHTML = negLines(it); });
-actions.vneg = async el => { const id = +el.dataset.id; el.disabled = true; await act({ type: 'vdecide', id, opt: 'neg', ask: negAsk(id) }); };
 actions.vdec = el => act({ type: 'vdecide', id: +el.dataset.id, opt: el.dataset.v });
 
 function fundUpdate(v) {
@@ -392,9 +457,18 @@ function fundUpdate(v) {
     <div class="row2" style="margin-top:10px"><label class="field"><span>Kapital einlegen ${info('credit')}</span><input class="inp" id="v-amt" inputmode="decimal" placeholder="z. B. 2.000"></label><span style="display:flex;align-items:flex-end"><button class="btn sm" data-a="vfund">Einlegen</button></span></div>`;
 }
 function capUpdate(v) {
-  const rows = [['Du (Gründer)', v.capt.founder], ['Mitarbeiter (ESOP) ' + info('esop'), v.capt.esop], ...v.capt.inv.map(i => [`${esc(i.name)} · ${esc(i.round)}`, i.pct])].filter(r => r[1] > 0);
-  $('#v-cap').innerHTML = `<div class="lines">${rows.map(([n, p]) => `<div><span>${n}</span><b class="num">${pctx(p, 1)}</b></div>`).join('')}</div><div class="meter" style="margin-top:8px;display:flex;overflow:hidden">${rows.map(([, p], i) => `<i style="width:${(p * 100).toFixed(1)}%;border-radius:0;background:${i === 0 ? 'var(--fg)' : i === 1 ? 'var(--fg2)' : 'var(--line2)'}"></i>`).join('')}</div><p class="note" style="margin-top:8px">Verwässerung ${info('dilution')}: Jede Runde gibt Anteile ab – dafür wächst die Bewertung.</p>`;
+  const rows = [['Du (Gründer)', v.capt.founder], ['Mitarbeiter (ESOP) ' + info('esop'), v.capt.esop], ...v.capt.inv.map(i => [`${esc(i.name)} · ${esc(i.round)} <small class="fg2">${i.pref === 'eff' ? '· will Effizienz' : '· will Wachstum'}</small>`, i.pct])].filter(r => r[1] > 0);
+  const votes = Object.keys(E.MOVES).map(k => { const r = E.boardVote(v, k, v.age || 0), tot = r.yes + r.no || 1; return `<div class="vclk" style="padding:6px 0"><div class="t"><span style="font-size:13px">${esc(E.MOVES[k].name)}</span><small class="${r.ok ? 'up' : 'dn'}">${r.ok ? 'Mehrheit' : 'keine Mehrheit'}</small></div><div class="bar"><i class="${r.ok ? 'ok' : 'crit'}" style="width:${(r.yes / tot * 100).toFixed(0)}%"></i></div>${r.ok ? '' : `<button class="link" style="font-size:12px" data-a="vmemo" data-v="${k}" data-fc="1">Board-Memo schicken · 1 Fokus</button>`}</div>`; }).join('');
+  $('#v-cap').innerHTML = `<div class="lines">${rows.map(([n, p]) => `<div><span>${n}</span><b class="num">${pctx(p, 1)}</b></div>`).join('')}</div><div class="meter" style="margin-top:8px;display:flex;overflow:hidden">${rows.map(([, p], i) => `<i style="width:${(p * 100).toFixed(1)}%;border-radius:0;background:${i === 0 ? 'var(--fg)' : i === 1 ? 'var(--fg2)' : 'var(--line2)'}"></i>`).join('')}</div>
+    ${v.capt.inv.length ? `<p class="small fg2" style="margin:10px 0 4px">Board-Abstimmungen ${tip('Board-Abstimmungen', 'Große Züge brauchen eine Mehrheit. Du stimmst mit deinem Anteil plus Autorität, Investoren nach ihrer Präferenz.', 'Ein Board-Memo (1 Fokus) erhöht eine Woche lang die Zustimmung.')}</p>${votes}` : ''}
+    ${v.ceoOff > (v.age || 0) ? `<div class="alert" style="margin-top:10px"><div class="t"><b>Als CEO abberufen</b>Noch ${v.ceoOff - (v.age || 0)} Tage führt ein Interims-CEO. Danach bekommst du eine zweite Chance.</div></div>` : ''}
+    ${v.secWin && v.secWin.until >= (v.age || 0) ? secHTML(v) : ''}<p class="note" style="margin-top:8px">Verwässerung ${info('dilution')}: Jede Runde gibt Anteile ab – dafür wächst die Bewertung.</p>`;
 }
+const secHTML = v => { const p = S.UI.vSec ?? 0.05, q = E.secondaryQuote(v, p); return `<div class="vclk" style="border:1px solid var(--line2);border-radius:12px;padding:10px 12px;margin-top:10px"><div class="t"><b>Secondary-Verkauf ${tip('Secondary', 'Kurz nach einer Finanzierungsrunde kannst du bis zu 10 % deiner Anteile mit 20 % Abschlag an den neuen Investor verkaufen. Das Geld landet sofort auf deinem Konto.', 'Weniger Anteil, Autorität −5 – und das Board muss zustimmen.')}</b><small>noch ${v.secWin.until - (v.age || 0)} Tage</small></div>
+  <label class="vsl"><span>Anteil deiner Aktien</span><input type="range" id="vsec-p" min="0.01" max="0.1" step="0.01" value="${p}"><b id="vsec-v">${pctx(p)}</b></label><div class="lines"><div><span>Du verkaufst</span><b>${pctx(q.share, 2)} der Firma</b></div><div><span>Geld aufs Konto</span><b class="up">${fmtE(q.cash, 0)}</b></div></div><div class="vbtns"><button class="btn sm" data-a="vsec">Verkaufen</button></div></div>`; };
+inputs['vsec-p'] = el => { S.UI.vSec = +el.value; const v = S.A.venture, q = E.secondaryQuote(v, +el.value); $('#vsec-v').textContent = pctx(+el.value); el.closest('.vclk').querySelector('.lines').innerHTML = `<div><span>Du verkaufst</span><b>${pctx(q.share, 2)} der Firma</b></div><div><span>Geld aufs Konto</span><b class="up">${fmtE(q.cash, 0)}</b></div>`; };
+actions.vsec = () => act({ type: 'vsec', p: S.UI.vSec ?? 0.05 });
+actions.vmemo = el => act({ type: 'vmemo', m: el.dataset.v });
 /* ---------- Führungsteam: Einstellung als Verhandlung (Gehalt ↔ Mitarbeiteranteile) ---------- */
 function execUpdate(v) {
   const pay = EXEC_PAY[Math.min(v.stage, 3)];
@@ -486,6 +560,10 @@ function ceoHTML(v) {
   return `<div class="grid2"><div class="stack" style="gap:0"><div id="c-head"></div>
     <section class="sec"><h2>Nächste Quartalszahlen ${info('beatmiss')}</h2><div id="c-guid"></div></section>
     <section class="sec"><h2>Geschäft</h2><div class="lines" id="c-biz"></div></section>
+    <section class="sec"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
+    <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
+    <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
+    <section class="sec"><h2>Gerüchteküche ${info('rumor')}</h2><div id="v-leak"></div></section>
     <section class="sec"><h2>Firmen-Ticker</h2><ul class="vtick" id="v-tick"></ul></section>
   </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
     <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section></aside></div>`;
@@ -514,7 +592,7 @@ function ceoUpdate(v) {
   }
   guidLines(v, x);
   $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>`;
-  inboxUpdate(v); tickUpdate(v);
+  inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v);
 }
 function guidLines(v, x) {
   const box = $('#c-gl'); if (!box) return; const g = ceoFc(v, x), buf = (S.UI.cBuf ?? 5) / 100, rev = g.rev * (1 - buf), eps = g.eps - Math.abs(g.eps) * buf * 1.5 - (g.eps < 0 ? 0 : 0);

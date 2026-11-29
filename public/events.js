@@ -142,6 +142,7 @@ function report(x) {
   const sur = epsE ? (eps - epsE) / Math.abs(epsE) : pre.s, verdict = sur > 0.02 ? 'beat' : sur < -0.02 ? 'miss' : 'inline';
   const j = clamp((0.9 * clamp(sur, -0.5, 0.5) + 0.5 * (vr ? clamp(rev / revE - 1, -0.3, 0.3) : pre.rs) + (pre.guid === 'up' ? 0.03 : pre.guid === 'down' ? -0.045 : 0) + 0.012 * gauss()) * Math.sqrt(x.vol / 0.3), -0.3, 0.3);
   x.f *= Math.exp(j); x.tr = 0; x.price = x.f; x.vb = 3.5;
+  if (ENV.ventRival) ENV.ventRival(x, verdict, j); // Earnings-Duell: Startup-Gründer sehen, was ihre Angriffe bewirkt haben
   const q = qLabel(fin.nq), yoy = fin.hist.length >= 4 ? rev / fin.hist[fin.hist.length - 4].rev - 1 : NaN;
   const h = { q, end: fin.nq, date: dayStart(M.t), revE, rev, epsE, eps, margin: eps * x.shares / rev * 1.3, guid: pre.guid, verdict, move: j, sum: '' };
   h.sum = summary(x, h, yoy);

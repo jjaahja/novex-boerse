@@ -10,3 +10,4 @@ export * from './flavor.js';
 export * from './company.js';
 export * from './venture.js';
 export * from './venture-play.js';
+export * from './venture-ops.js';
