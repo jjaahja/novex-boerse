@@ -472,6 +472,7 @@ export class Exchange extends DurableObject {
       else if (t === 'vmemo') err = E.vMemo(A, { m: String(b.m || '') });
       else if (t === 'vsec') err = E.vSecondary(A, { p: n(b.p) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
+      else if (t === 'vbreak') err = E.vBreak(A);
       else if (t === 'vleak') err = E.vLeak(A, { k: String(b.k || '') });
       else if (t === 'vguid') err = E.setGuidance(A, { rev: n(b.rev), eps: n(b.eps) });
       else if (t === 'vbuyback') err = E.buyback(A, n(b.amt));

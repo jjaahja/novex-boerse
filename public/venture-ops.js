@@ -198,3 +198,31 @@ export const LEAKS = {
 
 /* ---------- C3: Aktivisten, Analyst Day, Lock-up-Ende ---------- */
 export const ACTIVIST_GAP = 0.2;
+
+/* ---------- Kategorie-Durchbrüche: ein herausragendes Produkt vergrößert seinen eigenen Markt ---------- */
+// mult = Marktvolumen gegenüber der Start-Nische. Bis „Kategorie“ auch vor dem Börsengang, Plattform und Weltstandard nur als AG.
+export const CATS = [
+  { name: 'Nische', mult: 1, desc: 'Ein klar umrissener Markt mit etablierten Rivalen.' },
+  { name: 'Segment', mult: 6, pmf: 0.85, q: 0.75, share: 0.25, stage: 2, days: 21, desc: 'Das Produkt löst das Problem so gut, dass angrenzende Kundengruppen es übernehmen.' },
+  { name: 'Neue Kategorie', mult: 30, pmf: 0.9, q: 0.8, share: 0.25, stage: 2, tree: 1, days: 28, desc: 'Ihr definiert eine eigene Produktkategorie – Analysten vergleichen andere mit euch.' },
+  { name: 'Plattform', mult: 150, pmf: 0.93, q: 0.85, share: 0.25, listed: 1, reg: 1, days: 35, desc: 'Andere Firmen bauen auf eurem Produkt auf. Wachstum über ein ganzes Ökosystem.' },
+  { name: 'Weltstandard', mult: 600, pmf: 0.95, q: 0.88, share: 0.25, listed: 1, reg: 3, days: 42, desc: 'Euer Produkt ist Infrastruktur für die Weltwirtschaft – Bewertungen in Billionenhöhe sind möglich.' }
+];
+// Bedingungen für die nächste Stufe: [Text, erfüllt?]
+export function catReq(v, share) {
+  const n = (v.cat || 0) + 1, C = CATS[n]; if (!C) return null; const r = [];
+  r.push([`Product-Market Fit ≥ ${Math.round(C.pmf * 100)} %`, v.pmf >= C.pmf]);
+  r.push([`Produktqualität ≥ ${Math.round(C.q * 100)} %`, v.quality >= C.q]);
+  r.push([`Marktanteil ≥ ${Math.round(C.share * 100)} % in der ${CATS[n - 1].name}`, share >= C.share]);
+  if (C.stage) r.push(['Scale-Up-Phase erreicht', v.status === 'public_listed' || (v.stage || 0) >= C.stage]);
+  if (C.tree) r.push(['Produktbaum komplett', (v.tree || []).length > 0 && v.tree.every(Boolean)]);
+  if (C.listed) r.push(['Börsennotiert', v.status === 'public_listed']);
+  if (C.reg) r.push([`${C.reg} ${C.reg > 1 ? 'Regionen' : 'Region'} erschlossen`, (v.reg2 || []).length >= C.reg]);
+  return r;
+}
+export const CAT_FOCUS = 3;
+export const catCost = v => Math.max(50000, 0.15 * (v.arr || 0));
+// Bewertungs-Multiple schrumpft mit der Größe (Gesetz der großen Zahl), Kategorie-Führer bekommen eine Prämie
+export const sizeFactor = arr => arr > 1e9 ? clamp(Math.pow(1e9 / arr, 0.15), 0.35, 1) : 1;
+export const catPremium = cat => 1 + 0.15 * (cat || 0);
+export const ANTITRUST_REV = 0.4; // höchstens 40 % des Sektor-Umsatzes

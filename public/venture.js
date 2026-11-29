@@ -6,7 +6,7 @@ import { PRODUCT_TREE, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
 import { totals, derivValue, weekStart } from './engine.js';
-import { REGIONS, regionOpen, regionCost, LEAKS, ACTIVIST_GAP } from './venture-ops.js';
+import { REGIONS, regionOpen, regionCost, LEAKS, ACTIVIST_GAP, CATS, catReq, CAT_FOCUS, catCost, sizeFactor, catPremium, ANTITRUST_REV } from './venture-ops.js';
 import { CRISES, crisisCandidates, boardVote, MOVES, SECONDARY, secondaryQuote } from './venture-ops.js';
 import { PIPE_MODELS, LEAD_OPS, newLead, leadOp, CHANNELS, MIX0, mixCac, fatigueStep, SITES, siteFactor, SUPPLY_CMD, ORDER, SRV } from './venture-ops.js';
 import { TASKS, TB_CAP, TODO, taskPhase, taskDef, taskEffect, capEffect, effectText, okrDeck, okrProgress, okrText, OKR } from './venture-ops.js';
@@ -34,7 +34,7 @@ const qName = qi => `Q${qi % 4 + 1} J${Math.floor(qi / 4) + 1}`;
 const approvedNow = v => !vm(v).trial || (v.trial && v.trial.phase >= 4);
 function fxOf(v, k) { let f = 1; for (const e of v.fx || []) if (e.k === k && e.until > v.qi) f *= e.m; return f; }
 const ex = (v, role) => v.execs && v.execs[role] ? EXECS[role].a.find(a => a.k === v.execs[role].k).fx : {};
-export function segTAM(v) { const now = sectorRev(v.sector), base = v.tamBase || now; return vm(v).tam * (base > 0 ? clamp(now / base, 0.5, 2) : 1) * (1 + (v.reg2 || []).reduce((s, r) => s + (REGIONS[r] ? REGIONS[r].tam : 0), 0)); }
+export function segTAM(v) { const now = sectorRev(v.sector), base = v.tamBase || now; return vm(v).tam * (base > 0 ? clamp(now / base, 0.5, 2) : 1) * (CATS[v.cat || 0] || CATS[0]).mult * (1 + (v.reg2 || []).reduce((s, r) => s + (REGIONS[r] ? REGIONS[r].tam : 0), 0)); }
 export function vShare(v) { return clamp(v.arr / segTAM(v), 0, 0.95); }
 export function unit(v) {
   const m = vm(v), P = priceOf(v), sh = vShare(v), tf = treeFx(v), mac = M.mac || { conf: -8 }, tar = M.mac ? M.mac.tarImp || 0 : 0;
@@ -86,7 +86,7 @@ export function valuation(v) {
   const m = vm(v), last = v.q.length ? v.q[v.q.length - 1] : null, prev = v.q.length > 1 ? v.q[v.q.length - 2] : null;
   const g = last && prev && prev.arr > 0 ? last.arr / prev.arr - 1 : 0.3;
   const peer = clamp(peerPS(v.sector) / 4, 0.6, 2), cfo = ex(v, 'cfo').val || 1;
-  const mult = m.mult * (1 + 0.8 * m.moat) * clamp(1 + 1.8 * g, 0.5, 2.5) * (0.5 + 0.5 * v.pmf) * rateFactor(m.sens.rate) * peer * cfo * (1 + (v.pr || 0)) * (v.down || 1);
+  const mult = m.mult * (1 + 0.8 * m.moat) * clamp(1 + 1.8 * g, 0.5, 2.5) * (0.5 + 0.5 * v.pmf) * rateFactor(m.sens.rate) * peer * cfo * (1 + (v.pr || 0)) * (v.down || 1) * sizeFactor(v.arr) * catPremium(v.cat);
   let V = v.arr * mult;
   if (m.trial && v.trial && v.trial.phase < 4) V = Math.max(V, PIPE[v.trial.phase] * (0.5 + v.pmf) * clamp(0.3 + v.trial.prog, 0.3, 1.3) * rateFactor(m.sens.rate));
   V += (v.pat || []).reduce((s, p) => s + p.v * p.d / p.D, 0) * rateFactor(m.sens.rate); // befristete Patente (Erstanmelder, nicht verlängerbar)
@@ -355,6 +355,9 @@ function clockDone(A, v, c) {
     note(A, `${N.name} fertig${N.fx.pat ? ` – Patent angemeldet (${fmtE(N.fx.pat * (1 + v.stage), 0)}, 120 Tage)` : ''}.`, 'up');
   } else if (c.k === 'cap') { v.cap.level++; v.cap.building = 0; v.cap.wear = 0; note(A, `${v.name}: Neue Kapazität ist in Betrieb (Stufe ${v.cap.level}).`, 'up'); }
   else if (c.k === 'int') chron(v, `Integration abgeschlossen – die Organisation läuft wieder normal.`, 'up');
+  else if (c.k === 'cat') { const C = CATS[c.n]; if (C) { v.cat = c.n; v.quality = clamp(v.quality - 0.04, 0, 1); v.cat0 = v.cat0 || M.t;
+      addNews(`${v.name} gelingt der Durchbruch: ${C.name}`, 1, v.listedId ? [v.listedId] : [], { cat: 'company', sub: `${C.desc} Das adressierbare Marktvolumen steigt auf das ${fmt(C.mult, 0)}-Fache der Start-Nische.` });
+      note(A, `Durchbruch: ${v.name} ist jetzt ${C.name}! Marktvolumen ×${fmt(C.mult, 0)} gegenüber der Nische. Wachstumsschmerz: Qualität −4 Pkt.`, 'tier'); } }
   else if (c.k === 'reg') { const R0 = REGIONS[c.r]; (v.reg2 = v.reg2 || []).push(c.r); if (c.r === 'eu') v.reg = { until: v.qi + 1 };
     const x = M.ids.map(id => M.inst[id]).find(y => y && y.cls === 'stock' && !y.delisted && y.fin && y.sector === v.sector && !v.rivals.includes(y.id) && COMPANY_SENS_HOME(y) === R0.home);
     if (x) { v.rivals.push(x.id); v.w[x.id] = 0.15; }
@@ -707,6 +710,13 @@ export function vExpand(A, b) {
   const cost = r2(regionCost(v)); if (v.cash < cost) return `Die Expansion kostet ${fmtE(cost, 0)}.`;
   v.focus -= 2; v.cash -= cost; v.cur.mkt += cost; clockAdd(v, { k: 'reg', r, s: 0, S: R0.days }); chron(v, `Expansion nach ${R0.name} gestartet (${fmtE(cost, 0)}, ${R0.days} Tage).`, 'up'); ENV.dirty(A); return null;
 }
+export function vBreak(A) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const n = (v.cat || 0) + 1, C = CATS[n]; if (!C) return 'Höchste Stufe erreicht.';
+  if ((v.clk || []).some(c => c.k === 'cat')) return 'Der Durchbruch läuft bereits.';
+  const miss = catReq(v, vShare(v)).filter(r => !r[1]); if (miss.length) return `Noch nicht bereit: ${miss.map(r => r[0]).join(', ')}.`;
+  if ((v.focus || 0) < CAT_FOCUS) return `Der Durchbruch kostet ${CAT_FOCUS} Fokus.`; const cost = r2(catCost(v)); if (v.cash < cost) return `Der Durchbruch kostet ${fmtE(cost, 0)}.`;
+  v.focus -= CAT_FOCUS; v.cash -= cost; v.cur.mkt += cost; clockAdd(v, { k: 'cat', n, s: 0, S: C.days }); chron(v, `Durchbruch zur Stufe „${C.name}“ gestartet (${fmtE(cost, 0)}, ${C.days} Tage).`, 'up'); ENV.dirty(A); return null;
+}
 export function vLeak(A, b) {
   const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const k = String(b.k); if (k === 'deny') return vDeny(A, v); const L = LEAKS[k]; if (!L) return 'Unbekanntes Gerücht.';
   if ((v.focus || 0) < 1) return 'Ein Gerücht zu streuen kostet 1 Fokus.'; if ((v.leakD || -9) >= age(v) - 3) return 'Zu viele Gerüchte fallen auf – warte ein paar Tage.';
@@ -757,13 +767,14 @@ function dayStep(A, v) {
   const nt = Math.min(1, m.net + treeFx(v).net); newC += v.customers * f * (0.05 * v.pmf * v.pmf * (0.4 + nt) + (u.share > 0.2 ? 0.12 * nt * (u.share - 0.2) : 0)) * (v.growthPen && v.growthPen > v.qi ? 0.7 : 1);
   if (!approved) newC = Math.min(newC, Math.max(0, 2 + v.trial.phase - v.customers)); // vor der Zulassung nur Lizenz- und Forschungspartner
   if (m.trial && approved) newC += v.customers * f * 0.3; // Markteinführung: Ärzte und Kliniken verschreiben das zugelassene Produkt weiter
-  newC *= Math.pow(Math.max(0, 1 - u.share), 1.6) * sh.n; // Sättigung + Quartals-Schwankung (Werbekosten, Deals, Konjunktur)
+  newC *= Math.pow(Math.max(0, 1 - u.share), 1.6) * sh.n * (v.arr > ANTITRUST_REV * sectorRev(v.sector) ? 0 : 1); // Sättigung + Quartals-Schwankung (Werbekosten, Deals, Konjunktur)
   const churnC = v.customers * u.churn * f * sh.c;
   const inv = needsParts(v) ? Math.max(0, v.ops.inv) : Infinity, c0 = v.customers, c1 = Math.max(0, Math.min(capacity(v), c0 - churnC + Math.min(newC, inv), c0 + newC - churnC)), added = Math.max(0, c1 - (c0 - churnC));
   if (needsParts(v) && !v._sim) { v.ops.inv = Math.round((v.ops.inv - added) * 100) / 100; if (newC > inv + 1e-9 && v.ops.short !== v.qi) { v.ops.short = v.qi; chron(v, 'Bauteile fehlen – Kunden müssen warten. Rechtzeitig nachbestellen!', 'dn'); } }
   v.arpuB = c1 > 0 ? ((c0 - churnC > 0 ? (c0 - churnC) * (v.arpuB || u.arpuNew / u.priceF) : 0) + added * u.arpuNew / u.priceF) / Math.max(1e-9, Math.max(0, c0 - churnC) + added) : (v.arpuB || 0);
   v.customers = c1;
   v.arr = v.customers * (v.arpuB || 0) * u.priceF * (approved ? 1 : 0.6);
+  { const lim = Math.min(0.95 * segTAM(v), ANTITRUST_REV * sectorRev(v.sector)); if (v.arr > lim && lim > 0) { const k = lim / v.arr; v.customers *= k; v.arr = lim; } } // Marktgröße und Kartellgrenze
   const rev = v.arr / 4 * f, gross = rev * u.gm;
   if (salaryOf(v) > 0 && v.cash > 0) { const s = Math.min(v.cash, salaryOf(v) * f); v.cash -= s; v.cur.opex += s; if (!v._sim) { A.cash += s; v.paid = (v.paid || 0) + s; book(A, 'venture', r2(s), `Gründergehalt ${v.name}`); } }
   v.cash += gross - opex - spend;
@@ -851,7 +862,7 @@ function duel(A, v, u) {
   const T = segTAM(v); let best = null;
   for (const id of v.rivals) {
     const x = I(id); if (!x || x.delisted || !x.fin) continue;
-    const w = v.w[id] * (v.target2 === id ? 1.8 : 1), lostPts = d * w / (v.target2 ? 1.27 : 1), lostRev = lostPts * T, revA = x.fin.rev * 4;
+    const w = v.w[id] * (v.target2 === id ? 1.8 : 1), lostPts = d * w / (v.target2 ? 1.27 : 1), lostRev = lostPts * T / (CATS[v.cat || 0] || CATS[0]).mult, revA = x.fin.rev * 4;
     x.padj = (x.padj || 0) - clamp(1.5 * lostRev / revA, 0, 0.3); hurt(v, x, clamp(1.5 * lostRev / revA, 0, 0.3));
     const before = v.lost[id] || 0; v.lost[id] = before + lostPts; if (!best || lostPts > best[1]) best = [x.name, lostPts];
     if (Math.floor(v.lost[id] / 0.05) > Math.floor(before / 0.05)) {
@@ -1061,7 +1072,7 @@ ENV.ventReport = x => {
   v.qi++; v.cur = blankCur(); v.guid = null; v.shk = drawShock(v); v.fx = (v.fx || []).filter(e => e.until > v.qi);
   const u = unit(v); duel(A, v, u); rivalAI(A, v, u); government(A, v, u);
   ENV.dirty(A);
-  return { rev, eps, revE, epsE };
+  return { rev, eps, revE, epsE, gap: valuation(v) / Math.max(1, x.price * x.shares) };
 };
 // Governance nach dem Börsengang: CEO-Entscheidungen nur mit mindestens 25 % eigenen Aktien
 export const ceoStake = A => { const v = A.venture, x = v && I(v.listedId), p = x && A.pos[x.id]; return x && p ? p.qty / x.shares : 0; };
