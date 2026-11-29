@@ -259,7 +259,7 @@ export class Exchange extends DurableObject {
     if (type === 'fund') this.award(A, 'fund');
     if (type === 'tier') { const t = E.TIERS[data.tier]; if (t) { this.note(A, `Aufgestiegen: ${t.name}! Neu freigeschaltet: ${t.perks.join(', ')}`, 'tier'); const r = E.TIER_REWARD[data.tier] || 0; if (r) this.credit(A, r, `Aufstieg zum ${t.name}`); } }
     if (type === 'ath') this.note(A, 'Neues Allzeithoch deines Portfolios', 'ath');
-    if (['crisis', 'tenbagger', 'owner', 'passive100', 'drip', 'takeover', 'ipo', 'founder', 'pmf', 'arr1m', 'unicorn', 'ownipo', 'exit'].includes(type)) this.award(A, type);
+    if (['crisis', 'tenbagger', 'owner', 'passive100', 'drip', 'takeover', 'ipo', 'founder', 'pmf', 'arr1m', 'unicorn', 'ownipo', 'exit', 'beatmkt'].includes(type)) this.award(A, type);
     if (type === 'plan' && (A.stats.plans || 0) >= 5) this.award(A, 'plan');
     if (type === 'fx') this.award(A, 'fx');
     if (type === 'equity') { // nur Verlaufspunkt: später gesammelt speichern; Faktor-Zertifikate ändern ihren Wert laufend → Konto mitschicken
@@ -459,6 +459,8 @@ export class Exchange extends DurableObject {
       else if (t === 'vipo') err = E.vIpo(A, { disc: n(b.disc), float: n(b.float), lock: n(b.lock), band: b.band === undefined ? undefined : String(b.band) });
       else if (t === 'vlaunch') err = E.vLaunch(A, { id: n(b.id), a: b.a && typeof b.a === 'object' ? { q: n(b.a.q), s: n(b.a.s), h: n(b.a.h) } : null, r: Array.isArray(b.r) ? b.r.slice(0, 2).map(String) : [] });
       else if (t === 'voffice') err = E.vOffice(A);
+      else if (t === 'vtask') err = E.vTask(A, { i: n(b.i), extra: !!b.extra, k: b.k === undefined ? undefined : String(b.k) });
+      else if (t === 'vokr') err = E.vOkr(A, { i: n(b.i) });
       else if (t === 'vguid') err = E.setGuidance(A, { rev: n(b.rev), eps: n(b.eps) });
       else if (t === 'vbuyback') err = E.buyback(A, n(b.amt));
       else if (t === 'vdiv') err = E.dividend(A, n(b.amt));

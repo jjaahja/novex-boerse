@@ -21,7 +21,9 @@ export function render() {
   return `<div id="v-head"></div>
     <div class="vtabs" role="tablist">${[['cockpit', 'Cockpit & Produkt'], ['market', 'Markt & Rivalen'], ['team', 'Team, Cap Table & Finanzen']].map(([k, l]) => `<button role="tab" data-a="vtab" data-v="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
     ${T('cockpit', `<div class="grid2"><div class="stack" style="gap:0">
-      <section class="sec" style="border-top:0"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
+      <section class="sec" style="border-top:0"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
+      <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
+      <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
       <section class="sec"><h2>Laufende Maßnahmen ${info('sprint')}</h2><div id="v-clk"></div></section>
       <section class="sec"><h2>Produktbaum ${info('ptree')}</h2><div id="v-tree"></div></section>
       <section class="sec"><h2>Strategy War Room ${info('fcconf')}</h2><div class="vwar" id="v-war"></div></section>
@@ -100,7 +102,7 @@ export function update() {
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
     ${v.cash < 0 ? `<div class="alert" style="margin-top:14px"><div class="t"><b>Die Kasse ist leer</b>Lege Kapital ein, nimm eine Finanzierung an oder senke im War Room die Ausgaben – nach drei Quartalen im Minus ist ${esc(v.name)} insolvent.</div></div>` : rw < 6 ? `<div class="alert amb" style="margin-top:14px"><div class="t"><b>Runway unter 6 Monaten</b>Plane die nächste Finanzierung oder senke im War Room das Tempo.</div></div>` : ''}`;
-  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); stakeUpdate(v); officeUpdate(v);
+  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); okrUpdate(v); stakeUpdate(v); officeUpdate(v);
   const ltvTone = u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn';
   $('#v-unit').innerHTML = `<div><span>Kunden</span><b class="num">${fmt(v.customers, v.customers < 100 ? 1 : 0)}</b></div>
     <div><span>Kundenakquisekosten (CAC) ${info('cac')}</span><b class="num">${fmtE(u.cac, 0)}</b></div>
@@ -253,6 +255,33 @@ function officeUpdate(v) {
     ${nx ? `<div class="vbtns" style="justify-content:flex-start"><button class="btn sm ${v.stage >= nx.stage && v.cash >= nx.cost ? '' : 'ghost'}" data-a="voff" ${v.stage >= nx.stage && v.cash >= nx.cost ? '' : 'disabled'}>${v.stage < nx.stage ? `ab Phase „${esc(E.VENTURE_STAGES[nx.stage].name)}“` : `Umziehen · ${fmtE(nx.cost, 0)}`}</button></div>` : ''}`;
 }
 actions.voff = el => { el.disabled = true; act({ type: 'voffice' }); };
+/* ---------- Gründer-Alltag: immer etwas zu tun ---------- */
+function todoUpdate(v) {
+  const box = $('#v-todo'); if (!box) return; const d = v.td && v.td.d === (v.age || 0) ? v.td : { n: 0, x: 0, f: 0, pmf: 0, c: 0 }, T = v.todo || [];
+  const row = t => { const D = E.taskDef(v, t.k); if (!D) return ''; const e = E.capEffect(E.taskEffect(v, t.k), d, v.customers);
+    return `<div class="vclk" style="padding:8px 0"><div class="t"><span><b style="font-weight:500">${esc(D.name)}</b> ${tip(D.name, D.desc, E.effectText(e))}<small style="display:block;color:var(--fg2)">${esc(E.effectText(e))}</small></span><button class="btn sm ghost" data-a="vtask" data-v="${t.i}">Erledigen</button></div></div>`; };
+  const kinds = (E.TASKS[E.taskPhase(v)] || []), nx = Math.pow(E.TODO.extraDecay, d.x + 1);
+  box.innerHTML = `<div class="vamb" style="margin-bottom:6px"><span><b>${d.n}</b> erledigt heute · noch ${T.length} offen</span><span>Fokus durch Aufgaben heute: <b>${d.f} / ${E.TODO.maxFocus}</b> <span class="meter" style="width:60px;display:inline-block;vertical-align:middle"><i style="width:${(Math.min(1, ((d.n % E.TODO.perFocus) / E.TODO.perFocus)) * 100).toFixed(0)}%"></i></span></span></div>
+    ${T.length ? T.map(row).join('') : '<p class="note" style="margin:4px 0">Alles erledigt – morgen kommen neue Aufgaben. Wer weitermachen will: Extra-Schicht.</p>'}
+    <div class="vamb" style="margin-top:8px;align-items:center"><span>Extra-Schicht ${tip('Extra-Schicht', 'Unbegrenzt möglich, aber jede weitere Schicht am selben Tag wirkt schwächer und kostet etwas Team-Moral.', `Nächste Schicht wirkt noch zu ${Math.round(nx * 100)} %, Moral −2 Pkt.`)}: wirkt zu ${Math.round(nx * 100)} %</span><span style="display:flex;gap:6px;flex-wrap:wrap">${kinds.map(k => `<button class="btn sm ghost" data-a="vextra" data-v="${k.k}">${esc(k.name)}</button>`).join('')}</span></div>
+    <p class="small fg2" style="margin:6px 0 0">Tagesdeckel: PMF ${fmt((d.pmf || 0) * 100, 1)} / ${fmt(E.DAY_CAP.pmf * 100, 1)} Pkt. · Kunden +${fmt(d.c || 0, (d.c || 0) < 10 ? 1 : 0)}. Je ${E.TODO.perFocus} Aufgaben +1 Fokus (höchstens ${E.TODO.maxFocus} am Tag).</p>`;
+}
+actions.vtask = el => { el.disabled = true; act({ type: 'vtask', i: +el.dataset.v }); };
+actions.vextra = el => { el.disabled = true; act({ type: 'vtask', extra: 1, k: el.dataset.v }).then(() => { el.disabled = false; }); };
+/* ---------- Wochen-Agenda ---------- */
+function okrUpdate(v) {
+  const box = $('#v-okr'); if (!box) return; const o = v.okr; if (!o) { box.innerHTML = '<p class="note" style="margin:0">Die erste Agenda kommt zum nächsten Handelstag.</p>'; return; }
+  const view = Object.assign({}, v, { share: E.vShare(v) });
+  if (o.p !== null && o.p !== undefined) { const c = o.c[o.p], pr = E.okrProgress(view, c, o.b), left = Math.max(0, (o.u || 0) - (v.age || 0));
+    box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:600">${esc(E.okrText(c))}</b><small>noch ${left} Tag${left === 1 ? '' : 'e'}</small></div><div class="bar"><i class="${pr >= 1 ? 'ok' : ''}" style="width:${(pr * 100).toFixed(0)}%"></i></div><span class="fx">${pr >= 1 ? 'Ziel erreicht – Belohnung zum Ablauf: +2 Fokus, Autorität +3.' : `${fmt(pr * 100, 0)} % geschafft · ${esc(E.OKR[c.k].desc)}`}</span></div>`; return; }
+  box.innerHTML = `<p class="note" style="margin:0 0 8px">Wähle ein Ziel für die nächsten 7 Tage (1 Fokus). Erreicht: +2 Fokus, Autorität +3 und ein Bonus. Verfehlt: Autorität −3.</p><div class="vopts">${o.c.map((c, i) => `<div class="vopt" role="button" tabindex="0" data-a="vokr" data-v="${i}" data-fc="1">${tip(E.OKR[c.k].name, E.OKR[c.k].desc, 'Belohnung bei Erfolg: +2 Fokus, Autorität +3' + (c.k === 'cust' || c.k === 'share' ? ', eine Woche +8 % Abschlüsse' : c.k === 'pmf' || c.k === 'quality' ? ', PMF +1' : c.k === 'burn' ? ', Kostenrückerstattung' : ''))}<b>${esc(E.OKR[c.k].name)}</b><small>${esc(E.okrText(c))}</small></div>`).join('')}</div>`;
+}
+actions.vokr = el => act({ type: 'vokr', i: +el.dataset.v });
+// Earnings-Duell: Countdown bis zu den Zahlen des Rivalen und die Belastung durch eigene Angriffe
+function earnTag(v, x) {
+  if (!x.fin || !x.fin.next) return ''; const d = Math.max(0, Math.ceil((x.fin.next - E.M.t) / 864e5)), dm = (v.dmg || {})[x.id] || 0, hot = d <= 7;
+  return `<small class="${hot ? 'amb' : 'fg2'}" style="display:block;font-weight:400">Zahlen in ${d} T.${hot ? ' · Angriffe ×1,3' : ''}${dm ? ` · belastet −${fmt(dm * 100, 1)} %` : ''}</small>`;
+}
 /* ---------- Ambient-Puls: letzter Handelstag in Klartext + Uhr bis zum nächsten Tag ---------- */
 function ambient(v) {
   const L = v.last || [0, 0, 0], nx = E.nextOpenFrom(E.M.t), prog = Math.max(0, Math.min(1, 1 - (nx - E.M.t) / 864e5));
@@ -306,7 +335,7 @@ function treeUpdate(v) {
       return `<div class="vnode ${done ? 'done' : isRun ? 'run' : lock || !prevOk ? 'lock' : ''}">${tip(N.name, N.desc, fx)}<b>${esc(N.name)}</b><small>${esc(fx)}</small><span class="tags">${N.tags.map(t => `<em class="${R.includes(t) ? 'hit' : ''}">${esc(E.RADAR[t].name.split(' ')[0])}</em>`).join('')}</span>
         ${done ? `<small class="up">fertig${ch.m === 'mvp' ? ' (MVP)' : ''}</small>${i < 2 || true ? `<button class="link" style="align-self:flex-start;font-size:12px" data-a="vrepath" data-v="${i}" data-fc="${C.repath}">Pfad umbauen · ${C.repath} Fokus</button>` : ''}` : isRun ? '<small>in Entwicklung …</small>' : lock ? '<small>anderer Pfad gewählt</small>' : !prevOk ? '<small>erst vorherige Stufe</small>'
           : `<span class="btns2"><button class="btn sm" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="clean" data-fc="${qC.f}" ${can && (v.focus || 0) >= qC.f ? '' : 'disabled'} title="${qC.S} Schritte · ~${fmtE(qC.budget, 0)} Entwicklungsbudget · keine Tech Debt">Sauber · ${qC.f} Fokus</button><button class="btn sm ghost" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="mvp" data-fc="${qM.f}" ${can && (v.focus || 0) >= qM.f ? '' : 'disabled'} title="${qM.S} Schritte · ~${fmtE(qM.budget, 0)} Entwicklungsbudget · Tech Debt +15 %">MVP · ${qM.f}</button></span>`}</div>`; }).join('')}</div>`; }).join('')}</div>
-    <p class="small fg2" style="margin:8px 0 0">Jede Stufe hebt die PMF-Decke (jetzt ${pctx(E.pmfCap(v))}). Trifft ein Knoten ein Radar-Signal, gibt es PMF +5; Entwicklungen am Markt vorbei kosten laufend Fixkosten.</p>`;
+    <p class="small fg2" style="margin:8px 0 0">${(v.hits || 0) + (v.miss || 0) ? `<b>Radar-Trefferquote: ${v.hits || 0} von ${(v.hits || 0) + (v.miss || 0)} Knoten am Markt</b>. ` : ''}Jede Stufe hebt die PMF-Decke (jetzt ${pctx(E.pmfCap(v))}). Trifft ein Knoten ein Radar-Signal, gibt es PMF +5; Entwicklungen am Markt vorbei kosten laufend Fixkosten.</p>`;
 }
 actions.vnode = el => fact({ op: 'node', t: +el.dataset.t, n: el.dataset.v, m: el.dataset.m }, el);
 actions.vrepath = el => { const t = +el.dataset.v, q = E.focusQuote(S.A.venture, { op: 'repath', t }); openReview({ title: `Pfad ab Stufe ${t + 1} umbauen?`, lines: [['Fokus', String(q.f)], ['Kosten', fmtE(q.cost, 0)], ['Technische Schuld', '+10 %']], warn: 'Die gewählten Knoten ab dieser Stufe werden zurückgebaut – ihre Effekte entfallen. Danach ist der andere Pfad wieder offen.', confirm: 'Umbauen', run: () => act({ type: 'vfocus', op: 'repath', t }, true) }); };
@@ -327,7 +356,7 @@ function duelUpdate(v, u) {
   const seg = [[`${esc(v.name)}`, u.share, 'var(--up)'], ...riv.map((x, i) => [esc(x.name), (1 - u.share) * (v.w[x.id] || 0) * 0.6, RIVC[i % 3]])], rest = Math.max(0, 1 - seg.reduce((s, r) => s + r[1], 0));
   const busyAtk = (v.clk || []).some(c => c.k === 'atk'), onceAtk = false, fa = E.FOCUS.cost.attack;
   const rows = riv.map((x, i) => { const pr = E.rivalProfile(x), arc = E.ARCH[E.archetype(pr.k)], sh = (1 - u.share) * (v.w[x.id] || 0) * 0.6, isO = open === x.id;
-    return `<button type="button" class="vriv" data-a="vriv" data-v="${x.id}" aria-expanded="${isO}"><span><span class="sw" style="background:${RIVC[i % 3]}"></span>${esc(x.name)} <small class="fg2">· ${esc(arc.name)}</small></span><b>${pctx(sh, 1)}${v.lost[x.id] ? ` <small class="up" style="font-weight:400">−${fmt(v.lost[x.id] * 100, 1)} Pp</small>` : ''}</b></button>
+    return `<button type="button" class="vriv" data-a="vriv" data-v="${x.id}" aria-expanded="${isO}"><span><span class="sw" style="background:${RIVC[i % 3]}"></span>${esc(x.name)} <small class="fg2">· ${esc(arc.name)}</small></span><b>${pctx(sh, 1)}${v.lost[x.id] ? ` <small class="up" style="font-weight:400">−${fmt(v.lost[x.id] * 100, 1)} Pp</small>` : ''}${earnTag(v, x)}</b></button>
       ${isO ? `<div class="vprof"><p class="small" style="margin:0 0 8px"><b>${esc(arc.name)}:</b> ${esc(arc.desc)}${v.sb && v.sb.calm.includes(x.id) ? ' <span class="up">Deine Beteiligung dämpft seine Angriffe.</span>' : ''}</p><div class="lines"><div><span>Aktie</span><b>${fmt(x.price, 2)} € <span class="${sc(E.chg(x))}" style="font-weight:400">${pctS(E.chg(x))}</span></b></div><div><span>Quartalsumsatz</span><b>${fmtBig(x.fin ? x.fin.rev : 0)} €</b></div></div>
         <div class="vspr" style="margin-top:10px">${Object.entries(CAMPAIGNS).map(([k, C]) => { const q = E.sprintQuote(v, 'attack', k), dis = busyAtk || (v.focus || 0) < fa || v.cash < q.cost;
           return `<div><b style="font-size:13px;padding-right:22px">${esc(C.name)}</b>${tip(C.name, C.desc, `Läuft ${q.days} Handelstage. Erfolgschance ~${fmt(q.p * 100, 0)} % – bei Misserfolg halbe Wirkung.`)}<span class="num">${fa} Fokus · ${fmtE(q.cost, 0)} · ~${fmt(q.p * 100, 0)} %</span><button class="btn sm ghost" data-a="vatk" data-r="${x.id}" data-v="${k}" data-fc="${fa}" ${dis ? 'disabled' : ''}>${busyAtk ? 'Attacke läuft' : onceAtk ? 'Nächstes Quartal' : 'Angreifen'}</button></div>`; }).join('')}</div>
@@ -367,7 +396,6 @@ function explain(v, it, o) {
   return (T[it.k] && T[it.k][o.k]) || [o.label, o.desc || '', ''];
 }
 function inboxUpdate(v) {
-  const busy = document.activeElement && document.activeElement.id && document.activeElement.id.startsWith('vneg-'); if (busy) return;
   const n = v.inbox.filter(i => i.opts).length; const h = $('#v-inbox-h'); if (h) h.innerHTML = `Entscheidungen${n ? ` <span class="pill warn">${n} offen</span>` : ''}`;
   $('#v-inbox').innerHTML = v.inbox.length ? v.inbox.map(it => `<div class="vdec"><b>${esc(it.title)}</b><p class="note" style="margin:4px 0 10px">${esc(it.text)}</p>
       ${it.opts ? `<div class="vopts">${it.opts.map(o => { const [t, d, fx] = explain(v, it, o);
@@ -376,11 +404,6 @@ function inboxUpdate(v) {
       <p class="small fg2" style="margin:8px 0 0">Ohne Antwort gilt nach zwei Quartalen: ${esc(it.opts[it.def].label)}</p>` : `<button class="btn sm ghost" data-a="vdec" data-id="${it.id}" data-v="">Gelesen</button>`}</div>`).join('')
     : '<p class="note" style="margin:0">Keine offenen Entscheidungen. Das Tagesgeschäft läuft auf Autopilot.</p>';
 }
-const negAsk = id => (S.UI.vNeg && S.UI.vNeg[id]) ?? 0.1;
-function negLines(it) { const t = E.negTerms(it.data, negAsk(it.id)); return `<div><span>Bewertung vor Geld</span><b>${fmtE(t.pre, 0)}</b></div><div><span>Frisches Kapital</span><b>${fmtE(t.raise, 0)}</b></div><div><span>Verwässerung</span><b>${pctx(t.dil)}</b></div><div><span>ARR-Ziel in 4 Quartalen</span><b class="amb">${fmtE(t.tgt, 0)}</b></div><div><span>Abschluss-Chance</span><b class="${t.p < 0.5 ? 'dn' : ''}">~${fmt(t.p * 100, 0)} %</b></div>`; }
-const negHTML = it => `<div class="vfc"><label class="vsl"><span>Nachverhandeln ${tip('Nachverhandeln', 'Du forderst eine höhere Bewertung als im besten Angebot.', 'Weniger Verwässerung, aber strengere Board-Ziele – und der Investor kann abspringen. Dann ist das Term Sheet weg.')}</span><input type="range" id="vneg-${it.id}" min="0.01" max="0.3" step="0.01" value="${negAsk(it.id)}" aria-label="Aufschlag auf die Bewertung"><b id="vneg-${it.id}-v">+${pctx(negAsk(it.id))}</b></label><div class="lines" id="vneg-${it.id}-l">${negLines(it)}</div><div class="vbtns"><button class="btn sm" data-a="vneg" data-id="${it.id}">Nachverhandeln</button></div></div>`;
-document.addEventListener('input', ev => { const id = ev.target.id || ''; if (!id.startsWith('vneg-')) return; const iid = +id.slice(5), it = S.A.venture && S.A.venture.inbox.find(i => i.id === iid); if (!it) return; (S.UI.vNeg = S.UI.vNeg || {})[iid] = +ev.target.value; $(`#vneg-${iid}-v`).textContent = '+' + pctx(+ev.target.value); $(`#vneg-${iid}-l`).innerHTML = negLines(it); });
-actions.vneg = async el => { const id = +el.dataset.id; el.disabled = true; await act({ type: 'vdecide', id, opt: 'neg', ask: negAsk(id) }); };
 actions.vdec = el => act({ type: 'vdecide', id: +el.dataset.id, opt: el.dataset.v });
 
 function fundUpdate(v) {
@@ -486,6 +509,9 @@ function ceoHTML(v) {
   return `<div class="grid2"><div class="stack" style="gap:0"><div id="c-head"></div>
     <section class="sec"><h2>Nächste Quartalszahlen ${info('beatmiss')}</h2><div id="c-guid"></div></section>
     <section class="sec"><h2>Geschäft</h2><div class="lines" id="c-biz"></div></section>
+    <section class="sec"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
+    <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
+    <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
     <section class="sec"><h2>Firmen-Ticker</h2><ul class="vtick" id="v-tick"></ul></section>
   </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
     <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section></aside></div>`;
@@ -514,7 +540,7 @@ function ceoUpdate(v) {
   }
   guidLines(v, x);
   $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>`;
-  inboxUpdate(v); tickUpdate(v);
+  inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v);
 }
 function guidLines(v, x) {
   const box = $('#c-gl'); if (!box) return; const g = ceoFc(v, x), buf = (S.UI.cBuf ?? 5) / 100, rev = g.rev * (1 - buf), eps = g.eps - Math.abs(g.eps) * buf * 1.5 - (g.eps < 0 ? 0 : 0);

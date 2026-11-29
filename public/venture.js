@@ -5,7 +5,9 @@ import { M, hook, ENV, I, addNews, setWhy, book, availCash, applyTrade, addStock
 import { PRODUCT_TREE, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS } from './data.js';
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
-import { totals, derivValue } from './engine.js';
+import { totals, derivValue, weekStart } from './engine.js';
+import { TASKS, TB_CAP, TODO, taskPhase, taskDef, taskEffect, capEffect, effectText, okrDeck, okrProgress, okrText, OKR } from './venture-ops.js';
+import { benchmark } from './venture-play.js';
 import { RELEASE, REACTIONS, launchResolve, releaseSeed, exposure, complianceHit, COMPLIANCE, BANDS, bookbuild, OFFICE, archetype, ARCH, SUPPLY, STAKE_MIN, rng as prng } from './venture-play.js';
 
 const PRICE = { low: { arpu: 0.8, conv: 1.3, churn: 0.85, name: 'Günstig' }, normal: { arpu: 1, conv: 1, churn: 1, name: 'Marktüblich' }, premium: { arpu: 1.25, conv: 0.7, churn: 1.2, name: 'Premium' } };
@@ -37,7 +39,7 @@ export function unit(v) {
   const priceF = P.arpu * tf.arpu * fxOf(v, 'arpu') * (1 + 0.25 * m.moat * clamp(v.arr / 5e7, 0, 1)) * (m.sens.cons > 0.5 ? confF : 1), ticket = TICKET[Math.min(v.stage, 3)];
   const arpu = (v.arpuB || m.arpu * ticket) * priceF, arpuNew = m.arpu * ticket * priceF;
   const net = sh > 0.2 ? 1 - Math.min(1, m.net + tf.net) * clamp((sh - 0.2) * 2, 0, 0.5) : 1;                                  // Netzwerkeffekte senken die Akquisekosten
-  const cac = m.cac * ticket * tf.cac * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
+  const cac = m.cac * ticket * tf.cac * (1 + tbOf(v, 'cac')) * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
   const prem = v.hyper && v.hyper.on && !hyperReady(v);
   const churn = clamp(m.churn * P.churn * tf.churn * (ex(v, 'growth').churn || 1) * fxOf(v, 'churn') * (1.5 - 0.8 * v.pmf) * (1.3 - 0.3 * v.quality) * (1 - 0.3 * m.moat * clamp(v.arr / 2e7, 0, 1)) * (prem ? 2.6 : 1), 0.005, 0.6);
   const gm = clamp(m.gm + tf.gm + 0.02 * synergy(v) - complexity(v) + (ex(v, 'coo').gm || 0) + (m.hyper ? 0 : 0.15 * clamp(v.arr / 5e7, 0, 1)) - m.sens.tar * tar / 100 * 0.5 * (v.tarShield ? 0.2 : 1) - (v.reg && v.reg.until > v.qi ? 0.04 : 0) - ((v.fx || []).some(e => e.k === 'gmcut' && e.until > v.qi) ? 0.1 : 0), 0.05, 0.92);
@@ -58,9 +60,9 @@ const cashMix = e => e.mix !== undefined ? e.mix : e.esop ? 1 : 0; // Anteil der
 // Quartalskosten (Team, Infrastruktur, Führungskräfte) – ohne Marketing und F&E
 export function opexQ(v) {
   let base = (900 * (1 + v.stage) + OPEX_K[Math.min(v.stage, 3)] * v.arr / 4 * unit(v).gm) * (ex(v, 'cfo').opex || 1) * (ex(v, 'coo').opex || 1); // wächst mit dem Geschäft, ohne Sprung beim Phasenwechsel
-  for (const r in v.execs || {}) base += EXEC_PAY[Math.min(v.stage, 3)] * EXECS[r].a.find(a => a.k === v.execs[r].k).pay * (v.execs[r].pf || 1) * officeOf(v).talent * (1 - cashMix(v.execs[r]));
+  for (const r in v.execs || {}) base += EXEC_PAY[Math.min(v.stage, 3)] * EXECS[r].a.find(a => a.k === v.execs[r].k).pay * (v.execs[r].pf || 1) * officeOf(v).talent * (1 + tbOf(v, 'hire')) * (1 - cashMix(v.execs[r]));
   const tf = treeFx(v), integ = (v.clk || []).some(c => c.k === 'int') ? 1.1 : 1; // Tech Debt, Fehlentwicklungen am Markt vorbei und Integrationen kosten laufend
-  return officeOf(v).opex + base * effOf(v).opex * tf.opex * (1 + 0.3 * (v.debt || 0)) * (1 + 0.03 * (v.miss || 0)) * integ + hyperTeam(v) + capOpex(v) + salaryOf(v);
+  return officeOf(v).opex + base * effOf(v).opex * (1 + tbOf(v, 'opex')) * tf.opex * (1 + 0.3 * (v.debt || 0)) * (1 + 0.03 * (v.miss || 0)) * integ + hyperTeam(v) + capOpex(v) + salaryOf(v);
 }
 // Wachstumsbudget: wird beim Board-Meeting (oder bei Strategiewechsel) aus der Kasse festgelegt und dann im Quartal ausgegeben – auch wenn die Kasse schrumpft
 export const budgetRate = v => { const r = ratesOf(v); return Math.min(0.95, (r.s + r.r) * (v.hyper && v.hyper.on ? 3 : 1)); };
@@ -106,9 +108,9 @@ export function found(A, b) {
   const rivals = rivalsOf(m.sector).map(x => x.id), w = {}; let tot = 0; for (const id of rivals) { const x = I(id); tot += x.fin.rev; } for (const id of rivals) w[id] = tot > 0 ? I(id).fin.rev / tot : 1 / rivals.length;
   A.venture = { status: 'private_startup', name, model: b.model, sector: m.sector, t0: M.t, stage: 0, qi: 0, day: 0, cash: amt, invested: amt, customers: 0, arr: 0, pmf: m.trial ? 0.35 : 0.25, quality: 1, price: 'normal', growth: 'normal', rd: m.trial ? 0.8 : 0.5, salary: 0,
     hyper: { on: false, since: 0 }, cap: m.cap ? { level: 1, building: 0, qLeft: 0, cost: m.cap.cost } : null, trial: m.trial ? { phase: 0, prog: 0 } : null, rdSum: 0,
-    tamBase: sectorRev(m.sector), rivals, w, lost: {}, lastShare: 0, capt: { founder: 1, esop: 0, inv: [] }, execs: {}, fx: [], inbox: [], q: [], cur: blankCur(), board: 70, rounds: [], target: null, seq: 1, news: 0 };
+    tamBase: sectorRev(m.sector), rivals, w, lost: {}, lastShare: 0, capt: { founder: 1, esop: 0, inv: [] }, execs: {}, fx: [], inbox: [], q: [], cur: blankCur(), board: 70, rounds: [], target: null, seq: 1 };
   A.venture.bm = { nw0: r2(nw0), ix0: M.inst.WELTIX ? M.inst.WELTIX.price : 0 }; A.venture.rel = { n: 0, next: 8 }; A.venture.off = 0; A.venture.cpl = 0;
-  migrate(A.venture); A.venture.shk = drawShock(A.venture); A.venture.plan = planOf(A.venture);
+  migrate(A.venture); daily5(A, A.venture); A.venture.shk = drawShock(A.venture); // Gründer-Alltag und Wochen-Agenda gleich ab Tag 0 A.venture.plan = planOf(A.venture);
   addNews(`Neues Startup: ${name} will den Markt für ${m.sub} aufmischen`, 0, rivals.slice(0, 2), { cat: 'company', sub: `Gegründet von ${A.name} mit ${fmtE(amt, 0)} Startkapital. Gegner sind etablierte Konzerne wie ${rivals.map(id => I(id).name).slice(0, 2).join(' und ')}.` });
   note(A, `${name} ist gegründet! Erstes Board-Meeting in ${qDays(A.venture)} Tagen.`, 'tier'); ENV.event(A, 'founder'); ENV.dirty(A); return null;
 }
@@ -272,7 +274,7 @@ function sprintDone(A, v, s) {
       v.fx.push({ k: 'conv', m: 0.9, until: v.qi + 1 });
       chron(v, ok ? `Kosten-Audit: Fixkosten dauerhaft −3 % (insgesamt −${fmt(v.burnCut * 100, 0)} %), Vertrieb kurz gebremst.` : 'Kosten-Audit ohne große Einsparungen – der Vertrieb war trotzdem abgelenkt.', ok ? 'up' : 'dn');
     } else if (s.k === 'attack') {
-      const g = ok ? 1 : 0.5, U = v.qi + 2;
+      const g = (ok ? 1 : 0.5) * (x ? earnMult(x) : 1), U = v.qi + 2; if (x && (s.sub === 'poach' || s.sub === 'patent')) hurt(v, x, s.sub === 'poach' ? 0.01 * g : (vm(v).moat > 0.5 ? 0.03 : 0.01) * g);
       if (s.sub === 'price') v.fx.push({ k: 'arpu', m: 1 - 0.12 * g, until: U, camp: 1 }, { k: 'conv', m: 1 + 0.4 * g, until: U, camp: 1 });
       if (s.sub === 'poach') { v.pmf = clamp(v.pmf + 0.06 * g, 0, 1); if (x) x.padj = (x.padj || 0) - 0.01 * g; }
       if (s.sub === 'patent') { v.fx.push({ k: 'churn', m: 1 - 0.2 * g, until: U, camp: 1 }); if (x) x.padj = (x.padj || 0) - (vm(v).moat > 0.5 ? 0.03 : 0.01) * g; }
@@ -364,7 +366,7 @@ export function focusQuote(v, b) {
   return { err: 'Unbekannter Zug.' };
 }
 export function vFocus(A, b) {
-  const v = own(A); if (!v) return 'Fokus-Züge gibt es nur für ein laufendes Startup.'; migrate(v);
+  const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v);
   const q = focusQuote(v, b); if (q.err) return q.err;
   if ((v.focus || 0) < q.f) return `Dafür brauchst du ${q.f} Fokus – du hast ${v.focus}. Fokus lädt sich jeden Handelstag auf.`;
   if (q.cost && v.cash < q.cost) return `Das kostet ${fmtE(q.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
@@ -455,7 +457,7 @@ function compliance(A, v, against) {
 }
 // Tägliche Spiel-Ereignisse (im open-Hook): Release-Fenster, Compliance-Abbau, Beteiligungen, Kopien, Leaks, Ereignis-Deck
 function play(A, v) {
-  if (v.status !== 'private_startup') return;
+  daily5(A, v); // Gründer-Alltag, Wochen-Agenda, Short-Seller (auch nach dem Börsengang)
   v.rel = v.rel || { n: 0, next: age(v) + 8 }; v.cpl = Math.max(0, (v.cpl || 0) - COMPLIANCE.decay);
   stakes(A, v);
   const open = v.inbox.find(i => i.k === 'release');
@@ -488,7 +490,7 @@ function deck(A, v) {
 }
 // Launch abschließen: Fokus-Verteilung + Reaktionen → Kunden, Qualität, PMF, Rivale verliert Anteile; Compliance-Prüfung
 export function vLaunch(A, b) {
-  const v = own(A); if (!v) return 'Kein laufendes Startup.'; const it = v.inbox.find(i => i.id === Number(b.id) && i.k === 'release'); if (!it) return 'Kein offenes Release-Fenster.';
+  const v = live(A); if (!v) return 'Kein laufendes Startup.'; const it = v.inbox.find(i => i.id === Number(b.id) && i.k === 'release'); if (!it) return 'Kein offenes Release-Fenster.';
   const a = { q: Math.max(0, Math.round(Number(b.a && b.a.q) || 0)), s: Math.max(0, Math.round(Number(b.a && b.a.s) || 0)), h: Math.max(0, Math.round(Number(b.a && b.a.h) || 0)) };
   if (a.q + a.s + a.h > RELEASE.points) return `Höchstens ${RELEASE.points} Punkte verteilen.`;
   return launch(A, v, it, a, Array.isArray(b.r) ? b.r.map(String) : [], false);
@@ -498,7 +500,7 @@ function launch(A, v, it, a, reacts, auto) {
   const ix = v.inbox.indexOf(it); if (ix >= 0) v.inbox.splice(ix, 1); v.cash -= cost; v.cur.mkt += cost;
   const add = v.customers * res.cust; v.customers = Math.min(capacity(v), v.customers + add);
   v.fx.push({ k: 'conv', m: 1 + 0.25 * Math.max(-0.6, res.score), until: v.qi + 1 }); v.quality = clamp(v.quality + res.quality, 0.3, 1.15); v.pmf = clamp(v.pmf + res.pmf, 0, 1);
-  if (x && res.hit > 0) { x.padj = (x.padj || 0) - res.hit; const j = -res.hit * 2; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Launch von ${v.name}`, j); recomputeDerived(); v.lost[x.id] = (v.lost[x.id] || 0) + res.hit * 0.5; }
+  if (x && res.hit > 0) { const em = earnMult(x); res.hit *= em; hurt(v, x, res.hit); x.padj = (x.padj || 0) - res.hit; const j = -res.hit * 2; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Launch von ${v.name}`, j); recomputeDerived(); v.lost[x.id] = (v.lost[x.id] || 0) + res.hit * 0.5; }
   v.rel.n++; v.rel.next = age(v) + RELEASE.every[0] + Math.floor(Math.random() * (RELEASE.every[1] - RELEASE.every[0] + 1));
   const verdict = res.score >= 1 ? 'voller Erfolg' : res.score > 0.2 ? 'gelungen' : res.score > -0.3 ? 'durchwachsen' : 'Fehlstart';
   addNews(`Launch bei ${v.name}: ${verdict}`, res.score > 0 ? 1 : -1, x ? [x.id] : [], { cat: 'company', sub: res.imp.map(i => i.t).join(' · ') + (x && res.hit > 0 ? `. ${x.name} verliert Marktanteile.` : '') });
@@ -512,6 +514,70 @@ export function vOffice(A) {
   if (v.cash < O.cost) return `${O.name} kostet ${fmtE(O.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
   v.cash -= O.cost; v.cur.capex += O.cost; v.off = n; v.plan = planOf(v);
   note(A, `Umzug ins ${O.name}: Entwicklung ${fmt((O.speed - 1) * 100, 0)} % schneller, Abschlüsse +${fmt((O.conv - 1) * 100, 0)} %, Fixkosten +${fmtE(O.opex, 0)} je Quartal.`, 'up'); ENV.dirty(A); return null;
+}
+
+/* ==================== Startup 5.0: Gründer-Alltag, Wochen-Agenda, Earnings-Duell, CEO-Alltag ==================== */
+const live = A => { const v = A.venture; return v && (v.status === 'private_startup' || v.status === 'public_listed') ? v : null; };
+// Earnings-Duell: Angriffe in den 7 Tagen vor den Quartalszahlen eines Rivalen wirken ×1,3 – und der Schaden wird mitgeschrieben
+export const earnMult = x => x && x.fin && x.fin.next && x.fin.next - M.t <= 7 * DAY && x.fin.next > M.t ? 1.3 : 1;
+function hurt(v, x, amt) { if (!x || !(amt > 0)) return; (v.dmg = v.dmg || {})[x.id] = Math.round(((v.dmg[x.id] || 0) + amt) * 10000) / 10000; }
+ENV.ventRival = (x, verdict, j) => {
+  for (const A of ENV.accounts()) { const v = A.venture; if (!v || !v.dmg || !v.dmg[x.id]) continue;
+    chron(v, `${x.name} legt Zahlen vor: ${verdict === 'miss' ? 'Erwartungen verfehlt' : verdict === 'beat' ? 'trotzdem übertroffen' : 'im Rahmen'} – Kurs ${pct(j, 1)}. Eure Angriffe kosteten rund ${fmt(v.dmg[x.id] * 100, 1)} % Gewinn.`, verdict === 'miss' ? 'up' : '');
+    delete v.dmg[x.id]; ENV.dirty(A); }
+};
+// Dauerhafte Kleinst-Boni aus dem Gründer-Alltag (gedeckelt)
+export const tbOf = (v, k) => (v.tb && v.tb[k]) || 0;
+function daily5(A, v) {
+  const a = age(v), d = v.td;
+  if (d && d.d !== a && d.n > 0) chron(v, `${d.n} Aufgaben erledigt${d.x ? ` (+${d.x} Extra-Schichten)` : ''}${d.pmf ? ` · PMF +${fmt(d.pmf * 100, 1)}` : ''}${d.c ? ` · +${fmt(d.c, d.c < 10 ? 1 : 0)} Kunden` : ''}${d.f ? ` · +${d.f} Fokus` : ''}.`, 'up');
+  if (!d || d.d !== a) v.td = { d: a, n: 0, x: 0, f: 0, pmf: 0, q: 0, c: 0, px: 0, tb: 0 };
+  // Aufgaben-Queue nachfüllen (ältere als 2 Tage verfallen)
+  const T = TASKS[taskPhase(v)]; v.todo = (v.todo || []).filter(t => a - t.d < TODO.keep && T.some(z => z.k === t.k));
+  while (v.todo.length < TODO.slots) { const cnt = k => v.todo.filter(t => t.k === k).length, opts = T.filter(z => cnt(z.k) < 3); if (!opts.length) break; v.todo.push({ i: v.seq++, k: pick(opts).k, d: a }); }
+  v.share = Math.round(vShare(v) * 1e5) / 1e5;
+  { const bm = benchmark(v.bm); if (bm && totals(A).total >= 2 * bm) ENV.event(A, 'beatmkt'); } // Erfolg: doppelt so gut wie der Index
+  // Wochen-Agenda: Auswertung der alten Woche, neue Karten
+  const wk = weekStart(M.t), o = v.okr, due = o && o.p !== null && o.p !== undefined && a >= o.u;
+  if (due || (v.wk !== wk && !(o && o.p !== null && o.p !== undefined))) { // gewähltes Ziel läuft 7 Tage ab der Wahl; ohne Wahl neue Karten zum Wochenstart
+    if (due) { const c = o.c[o.p], ok = okrProgress(v, c, o.b) >= 1;
+      if (ok) { v.focus = Math.min(FOCUS.max, (v.focus || 0) + 2); v.auth = clamp((v.auth ?? 50) + 3, 0, 100); if (c.k === 'cust' || c.k === 'share') v.fx.push({ k: 'conv', m: 1.08, until: v.qi + 1 }); else if (c.k === 'pmf' || c.k === 'quality') v.pmf = clamp(v.pmf + 0.01, 0, 1); else if (c.k === 'burn') v.cash += r2(Math.max(200, c.t * 0.1)); }
+      else v.auth = clamp((v.auth ?? 50) - 3, 0, 100);
+      chron(v, `Wochenziel „${okrText(c)}“ ${ok ? 'erreicht – +2 Fokus, Autorität +3' : 'verfehlt – Autorität −3'}.`, ok ? 'up' : 'dn'); }
+    v.lastBurn = v.wkCash !== undefined ? Math.max(0, v.wkCash - v.cash) : 0; v.wkCash = Math.round(v.cash); v.wk = wk;
+    v.okr = { w: wk, c: okrDeck(v, Math.random), p: null, b: null };
+  }
+  // Nach dem Börsengang: Short-Seller-Angriff bei hoher Bewertung und schwacher Qualität
+  if (v.status === 'public_listed') { const x = I(v.listedId); if (x && !v.inbox.some(i => i.k === 'short') && (x.price * x.shares) / Math.max(1, v.arr) > 18 && v.quality < 0.9 && Math.random() < 0.04) {
+    const j = -0.06; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Short-Seller-Report`, j); recomputeDerived();
+    addNews(`Short-Seller attackiert ${v.name}: „Wachstum auf Sand gebaut“`, -1, [x.id], { cat: 'company', eff: j, sub: 'Ein Leerverkäufer veröffentlicht einen kritischen Bericht über Qualität und Bewertung.' });
+    addInbox(v, { k: 'short', title: 'Short-Seller-Report gegen eure Aktie', text: 'Ein Leerverkäufer zweifelt öffentlich an Qualität und Bewertung. Die Aktie gibt nach. Reagiere, bevor sich die Story festsetzt.', opts: [{ k: 'facts', label: 'Mit Fakten kontern (Transparenz-Offensive)' }, { k: 'buy', label: 'Aktienrückkauf ankündigen' }, { k: 'sit', label: 'Aussitzen' }], def: 2, data: { id: x.id } }); } }
+}
+// Gründer-Alltag: eine Aufgabe erledigen (oder Extra-Schicht ohne Aufgabe)
+export function vTask(A, b) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; if (!v.td || v.td.d !== age(v)) daily5(A, v);
+  let k, extra = 0;
+  if (b.extra) { k = String(b.k || (TASKS[taskPhase(v)][0].k)); if (!taskDef(v, k)) return 'Unbekannte Aufgabe.'; extra = ++v.td.x; v.moral = clamp((v.moral ?? 0.9) - TODO.extraMoral, 0.1, 1); }
+  else { const t = (v.todo || []).find(z => z.i === Number(b.i)); if (!t) return 'Diese Aufgabe ist schon erledigt oder verfallen.'; k = t.k; v.todo.splice(v.todo.indexOf(t), 1); }
+  const e = capEffect(taskEffect(v, k, extra), v.td, v.customers), d = v.td;
+  if (e.pmf) { v.pmf = clamp(v.pmf + e.pmf, 0, 1); d.pmf += e.pmf; }
+  if (e.quality) { v.quality = clamp(v.quality + e.quality, 0.3, 1.15); d.q += e.quality; }
+  if (e.cust) { const add = Math.min(e.cust, Math.max(0, capacity(v) - v.customers)); v.customers += add; d.c += add; }
+  if (e.auth) v.auth = clamp((v.auth ?? 50) + e.auth, 0, 100); if (e.moral) v.moral = clamp((v.moral ?? 0.9) + e.moral, 0.1, 1);
+  if (e.lead) v.leadB = clamp((v.leadB || 0) + e.lead, 0, 0.3); if (e.regPush) v.regP = clamp((v.regP || 0) + e.regPush, 0, 3);
+  if (e.px && v.status === 'public_listed') { const x = I(v.listedId); if (x) { x.f *= Math.exp(e.px); x.price = x.f * Math.exp(x.tr); d.px += e.px; } }
+  if (e.tb) { v.tb = v.tb || {}; for (const key in e.tb) { const cap = TB_CAP[key], nv = (v.tb[key] || 0) + e.tb[key]; v.tb[key] = Math.round((cap < 0 ? Math.max(cap, nv) : Math.min(cap, nv)) * 1e4) / 1e4; d.tb += Math.abs(e.tb[key]); } }
+  d.n++; v.tdone = (v.tdone || 0) + 1;
+  if (!extra && d.n % TODO.perFocus === 0 && d.f < TODO.maxFocus) { d.f++; v.focus = Math.min(FOCUS.max, (v.focus || 0) + 1); }
+  ENV.dirty(A); return null;
+}
+// Wochen-Agenda: eine der drei Karten verbindlich wählen (1 Fokus)
+export function vOkr(A, b) {
+  const v = live(A); if (!v || !v.okr) return 'Keine Wochen-Agenda verfügbar.'; const o = v.okr, i = Number(b.i);
+  if (o.p !== null && o.p !== undefined) return 'Diese Woche ist schon ein Ziel gesetzt.'; if (!o.c[i]) return 'Unbekannte Karte.';
+  if ((v.focus || 0) < 1) return 'Ein Wochenziel kostet 1 Fokus.';
+  v.focus -= 1; o.p = i; o.u = age(v) + 7; o.b = { c: Math.round(v.customers * 10) / 10, p: v.pmf, cash: Math.round(v.cash), s: vShare(v), n: v.tdone || 0 };
+  chron(v, `Wochenziel gesetzt: ${okrText(o.c[i])}.`, ''); ENV.dirty(A); return null;
 }
 
 /* ---------- Tagesgeschäft (Autopilot) ---------- */
@@ -626,7 +692,7 @@ function duel(A, v, u) {
   for (const id of v.rivals) {
     const x = I(id); if (!x || x.delisted || !x.fin) continue;
     const w = v.w[id] * (v.target2 === id ? 1.8 : 1), lostPts = d * w / (v.target2 ? 1.27 : 1), lostRev = lostPts * T, revA = x.fin.rev * 4;
-    x.padj = (x.padj || 0) - clamp(1.5 * lostRev / revA, 0, 0.3);
+    x.padj = (x.padj || 0) - clamp(1.5 * lostRev / revA, 0, 0.3); hurt(v, x, clamp(1.5 * lostRev / revA, 0, 0.3));
     const before = v.lost[id] || 0; v.lost[id] = before + lostPts; if (!best || lostPts > best[1]) best = [x.name, lostPts];
     if (Math.floor(v.lost[id] / 0.05) > Math.floor(before / 0.05)) {
       const j = -clamp(3 * lostRev / revA + 0.01, 0.005, 0.08); x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – verliert Kunden an ${v.name}`, j); recomputeDerived();
@@ -673,7 +739,8 @@ function offers(A, v, u) {
   const ri = next ? VC_ROUNDS.indexOf(next) : -1, okTrial = !!next && vm(v).trial && v.trial && (v.trial.phase >= 4 ? v.arr >= next.arr : v.trial.phase >= ri && (ri > 0 || v.rdSum >= 2000));
   if (next && !v.inbox.some(i => i.k === 'vc') && (okTrial || (v.arr >= next.arr * (vm(v).hyper ? 1 : 0.6) && v.pmf >= next.pmf * (vm(v).hyper ? 1 : 0.75)))) {
     const V = valuation(v), cfo = ex(v, 'cfo').val || 1, inv = pick(VC_NAMES);
-    const hiPre = r2(V * 1.35 * cfo), loPre = r2(V * 0.95 * cfo), dHi = next.dil[0], dLo = next.dil[1];
+    const pb = 1 + tbOf(v, 'pitch'), hiPre = r2(V * 1.35 * cfo * pb), loPre = r2(V * 0.95 * cfo * pb); const dHi = next.dil[0], dLo = next.dil[1];
+    if (v.tb) v.tb.pitch = 0; // der Pitch-Bonus fließt in dieses Angebot ein
     const tgt = r2(v.arr * (next.k === 'seed' ? 4 : 2.6));
     addInbox(v, { k: 'vc', title: `Term Sheet: ${next.name} von ${inv}`, text: `${inv} möchte investieren. Höhere Bewertung heißt weniger Verwässerung, aber strenge Wachstumsziele.`, opts: [
       { k: 'hi', label: `Shark-VC: ${fmtE(hiPre, 0)} vor Geld, ${fmt(dHi * 100, 0)} % abgeben → ${fmtE(hiPre * dHi / (1 - dHi), 0)}`, desc: `Covenant: ${fmtE(tgt, 0)} ARR in 4 Quartalen – sonst 5 % Straf-Verwässerung` },
@@ -743,6 +810,8 @@ function decideItem(A, v, it, k, auto) {
   if (it.k === 'grant') { v.grantQ = v.qi; if (o === 'yes') { v.cash += d.g; v.grants = (v.grants || 0) + 1; v.grantBase = v.rdSum + (v.capexSum || 0); addNews(`Förderung: ${v.name} erhält ${fmtE(d.g, 0)}`, 1, [], { cat: 'politics', sub: 'Die Förderbank unterstützt Investitionen in Schlüsseltechnologien.' }); note(A, `Zuschuss über ${fmtE(d.g, 0)} erhalten.`, 'up'); } }
   if (it.k === 'bridge') { v.bridgeQ = v.qi; if (o === 'yes') { for (const key of ['founder', 'esop']) v.capt[key] *= 1 - d.dil; for (const i of v.capt.inv) i.pct *= 1 - d.dil; const lead = v.capt.inv[v.capt.inv.length - 1]; lead.pct += d.dil; v.cash += d.amt; v.down = (v.down || 1) * 0.85; v.board = clamp(v.board - 5, 0, 100); addNews(`${v.name} erhält Brückenfinanzierung`, -1, [], { cat: 'ma', sub: `Die Investoren schießen ${fmtE(d.amt, 0)} nach. Die Bewertung leidet.` }); note(A, `Brückenfinanzierung: +${fmtE(d.amt, 0)}, Verwässerung ${fmt(d.dil * 100, 1)} %.`, 'dn'); } }
   if (it.k === 'release') return launch(A, v, it, { q: 2, s: 2, h: 2 }, [], true);
+  if (it.k === 'short') { const x = I(d.id); if (x) { const j = o === 'facts' ? (v.quality > 0.8 ? 0.05 : -0.02) : o === 'buy' ? 0.03 : -0.04; if (o === 'facts') v.focus = Math.max(0, (v.focus || 0) - 1); if (o === 'buy') { const c = r2(Math.max(0, v.cash) * 0.03); v.cash -= c; x.shares -= c / x.price; }
+    x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Antwort auf den Short-Seller`, j); recomputeDerived(); chron(v, o === 'facts' ? (j > 0 ? 'Transparenz-Offensive überzeugt – die Aktie erholt sich.' : 'Die Fakten überzeugen nicht ganz – die Qualität ist zu schwach.') : o === 'buy' ? 'Der Rückkauf stützt die Aktie.' : 'Aussitzen kostet weiter Kurs.', j > 0 ? 'up' : 'dn'); } }
   if (it.k === 'bomb') { if (o === 'fix') { v.cash -= d.c; v.cur.rd += d.c; for (const c of v.clk || []) if (c.k === 'node') c.s = Math.max(0, c.s - 2); chron(v, 'Sicherheitslücke geschlossen – teuer, aber sauber.', 'up'); } else { v.bomb = { at: age(v) + 30 + Math.floor(Math.random() * 20) }; chron(v, 'Die Lücke bleibt offen. Niemand soll davon erfahren …', 'dn'); } }
   if (it.k === 'talent') { if (o === 'esop' && v.capt.founder > 0.06) { v.capt.founder -= 0.006; v.capt.esop += 0.006; chron(v, 'Lead-Entwicklerin bleibt – 0,6 % Mitarbeiteranteile.', 'up'); } else { v.slow = age(v) + 21; chron(v, 'Lead-Entwicklerin geht zum Rivalen – Entwicklung drei Wochen 30 % langsamer.', 'dn'); } }
   if (it.k === 'partner' && o === 'yes') v.fx.push({ k: 'conv', m: 1.25, until: v.qi + 2 }, { k: 'gmcut', m: 1, until: v.qi + 2 });
@@ -805,7 +874,7 @@ export function vIpo(A, b) {
   addNews(`Börsengang: ${v.name} läutet die Glocke`, 1, [id], { cat: 'ma', sub: `${fmt(float * 100, 0)} % der Aktien gehen zu ${fmt(q.P, 2)} € an die Börse. Bewertung: ${fmtE(q.P * q.shares, 0)}. Gründer ${A.name} hält ${fmt(founderPct(v) * 100 * (1 - float), 1)} % und darf bis ${new Date(v.lockUntil).toISOString().slice(8, 10)}.${new Date(v.lockUntil).toISOString().slice(5, 7)}. nicht verkaufen (Lock-up).` });
   // Bookbuilding: Zeichnung und erster Handelstag hängen von Preisspanne, Produktstärke, Autorität und Marktlage ab
   const ix = M.inst.WELTIX, mkt = ix && ix.cD && ix.cD.length > 20 ? ix.price / ix.cD[ix.cD.length - 20][4] - 1 : 0;
-  const bk = bookbuild(band || (disc >= 0.12 ? 'cons' : disc >= 0.05 ? 'fair' : 'aggr'), { pmf: v.pmf, auth: v.auth, mkt, hype: 0.03 * Math.min(5, (v.rel && v.rel.n) || 0) }, Math.random);
+  const bk = bookbuild(band || (disc >= 0.12 ? 'cons' : disc >= 0.05 ? 'fair' : 'aggr'), { pmf: v.pmf, auth: v.auth, mkt, hype: 0.03 * Math.min(5, (v.rel && v.rel.n) || 0) + tbOf(v, 'road') }, Math.random);
   if (bk.fill < 1) { const miss = r2(q.raise * (1 - bk.fill)); v.cash -= miss; }
   x.f *= Math.exp(bk.move); x.price = x.f; x.pc = q.P; setWhy(x, `${pct(bk.move, 1)} am ersten Handelstag (${bk.label})`, bk.move); recomputeDerived();
   v.ipoBook = { sub: Math.round(bk.sub * 100) / 100, move: Math.round(bk.move * 1000) / 1000, label: bk.label };
@@ -816,7 +885,7 @@ export function vIpo(A, b) {
 ENV.ventReport = x => {
   let A = null; for (const B of ENV.accounts()) if (B.uid === x.player) { A = B; break; }
   const v = A && A.venture; if (!v || v.listedId !== x.id) return null;
-  const c = v.cur, ebit = c.gross - c.opex - c.mkt - c.rd - c.capex, rev = c.rev, eps = ebit * 0.75 / x.shares;
+  const c = v.cur, ebit = c.gross - c.opex - c.mkt - c.rd - c.capex, rev = c.rev, eps = ebit * 0.75 / x.shares + Math.abs(ebit * 0.75 / x.shares) * 0.5 * tbOf(v, 'ir'); // gute Investor Relations: weniger Überraschungen
   const revE = v.guid ? v.guid.rev : x.fin.rev * (1 + x.fin.g / 4), epsE = v.guid ? v.guid.eps : (x.fin.eps || eps * 0.95);
   v.q.push({ q: qLabel(M.t - 45 * DAY), t: M.t, rev, gross: c.gross, ebit, arr: v.arr, cust: v.customers, newC: c.newC, churnC: c.churnC, cash: v.cash, gm: unit(v).gm, cac: unit(v).cac, ltv: unit(v).ltv, churn: unit(v).churn, pmf: v.pmf, share: vShare(v), board: v.board, val: x.price * x.shares, guid: v.guid || null });
   if (v.q.length > 12) v.q.shift();

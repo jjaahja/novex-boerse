@@ -212,6 +212,7 @@ export const ACH = [
   { id: 'founder', name: 'Gründer', desc: 'Gründe dein eigenes Startup.', reward: 500 },
   { id: 'pmf', name: 'Product-Market Fit', desc: 'Erreiche 80 % Product-Market Fit.', reward: 2500 },
   { id: 'arr1m', name: 'Erste Million', desc: 'Erreiche 1 Mio. € wiederkehrenden Jahresumsatz (ARR).', reward: 10000 },
+  { id: 'beatmkt', name: 'Besser als der Markt', desc: 'Dein Vermögen als Gründer ist doppelt so viel wert wie ein passives Indexinvestment seit der Gründung.', reward: 5000 },
   { id: 'unicorn', name: 'Einhorn', desc: 'Dein Startup wird mit mindestens 1 Mrd. € bewertet.', reward: 50000 },
   { id: 'ownipo', name: 'Glocke geläutet', desc: 'Bring dein eigenes Startup an die Börse.', reward: 50000 },
   { id: 'exit', name: 'Exit', desc: 'Verkaufe dein Startup an einen Konzern.', reward: 25000 }
