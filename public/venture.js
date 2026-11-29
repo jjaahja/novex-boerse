@@ -776,10 +776,12 @@ hook('open', () => {
   for (const A of ENV.accounts()) {
     const v = A.venture; if (!active(v) || v.lastDay === today) continue;
     v.lastDay = today; v.age = (v.age || 0) + 1; migrate(v);
-    const before = { rd: v.cur.rd, newC: v.cur.newC, arr: v.arr, cash: v.cash };
+    const before = { rd: v.cur.rd, newC: v.cur.newC, arr: v.arr, cash: v.cash }, seq0 = v.seq;
     dayStep(A, v); daily(A, v, before);
     if (v.status === 'public_listed') { const x = I(v.listedId); if (x && x.fin) x.fin.rev = v.arr / 4; }
     else if (v.status === 'private_startup' && ++v.day >= qDays(v)) board(A, v);
+    const fresh = (v.inbox || []).filter(it => it.id >= seq0 && it.opts); // neue Entscheidungen → Benachrichtigung
+    if (fresh.length) ENV.note(A, `Startup ${v.name}: ${fresh.length > 1 ? `${fresh.length} neue Entscheidungen – ` : ''}${fresh[0].title}`, '', 'venture');
     ENV.dirty(A);
   }
 });

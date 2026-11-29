@@ -32,6 +32,11 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Später bringst du es per Börsengang zurück an die Börse.
   - Vier kleine Nebenwerte sind realistische erste Ziele.
 - **Absicherung & Auto-Orders:** Stop-Loss, Take-Profit und Trailing-Stop lassen sich nachträglich für Aktien, ETFs, Anleihen, Hebelprodukte und Fremdwährung einrichten. Teilmengen und OCO sind möglich. Zielkurs, Abstand und erwarteter Gewinn sind live verknüpft, die Linien erscheinen im Chart.
+- **Benachrichtigungen:**
+  - Glocke mit Verlauf der letzten 30 Ereignisse, die ohne eigenes Zutun passieren: Margin Calls, Notverkäufe, Knock-outs, Zwangsschließungen, ausgeführte Limit- und Stop-Orders, Dividenden, Kupons, neue Startup-Entscheidungen.
+  - Frühwarnungen: Kredit über 90 % des Beleihungswerts, Turbo weniger als 3 % vor der Knock-out-Schwelle, CFD mit 30 % Margin-Verlust, noch 1 Handelsstunde bis zum Ende eines Margin Calls.
+  - Nach dem Login: Zusammenfassung „Während du weg warst“, bei Risiko-Meldungen öffnet sich der Verlauf automatisch. Ungelesene Meldungen stehen auch im Tab-Titel.
+  - Optional Systembenachrichtigungen des Browsers (Nur Risiko oder Alles), solange NOVEX im Hintergrund offen ist. Mit offenem Kredit oder Hebelprodukten bleibt die Verbindung dann bis zu 30 statt 2 Minuten aktiv. Bei geschlossener Seite ruht die Simulation für dich und holt beim nächsten Besuch nach.
 - **Ventures – eigenes Startup:**
   - Gründung ab 2.500 € in sechs Geschäftsmodellen: SaaS, B2C-Plattform, Fintech, DeepTech, CleanTech, Biotech. Hyperscaling ist nur bei digitalen Modellen möglich, physische wachsen über CapEx und Patente.
   - Autopilot im Tagesgeschäft, Board-Meeting jedes Startup-Quartal (eine Woche, rund um den Börsengang langsamer), ruhige Entscheidungs-Inbox.

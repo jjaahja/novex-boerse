@@ -518,10 +518,26 @@ export function normalizeAccount(A) {
   d('agg', { div: 0, int: 0, cpn: 0, prize: 0, fee: 0, pnl: 0, fx: 0, debt: 0 }); d('flows', []);
   d('drip', false); d('credit', false); d('plans', []); d('deps', []); d('intAcc', 0); d('intMonth', 0);
   d('tier', 0); d('tierMax', 0); d('stats', { trades: 0, limitFills: 0 }); if (A.stats.plans === undefined) A.stats.plans = 0;
-  d('ath', 0); d('pe', []); d('loans', []); d('mc', null); d('votes', {}); d('auto', []); d('feed', []); d('venture', null);
+  d('ath', 0); d('pe', []); d('loans', []); d('mc', null); d('votes', {}); d('auto', []); d('feed', []); d('venture', null); d('nf', []); d('nfr', 0);
   if (!A.tw || !(A.tw.u > 0)) { let T = A.cash; for (const id in A.pos) if (M && M.inst[id]) T += posValue(id, A.pos[id]); A.tw = { u: Math.max(T, 1) / 100 }; }
   return A;
 }
+/* ---------- Benachrichtigungen: dauerhafter Verlauf (max. 30) für alles, was ohne eigenes Zutun passiert ---------- */
+export const NF_KINDS = { risk: 'Risiko', order: 'Orders', money: 'Erträge', venture: 'Startup', info: 'Sonstiges' };
+export function noteKind(msg, tone) {
+  const m = String(msg);
+  if (/Margin Call|Notverkauf|Knock-out|wertlos|insolvent|Zwangsschließung|Warnung|Frist|Liquidation/i.test(m)) return 'risk';
+  if (/Startup|Board|Gründer/.test(m)) return 'venture';
+  if (/ausgeführt|Order|Stopp|Stop-Loss|Take-Profit|Fondskauf|Fondsverkauf|ausgelöst|Fälligkeit|Teilausführung|gestrichen/.test(m)) return 'order';
+  if (tone === 'div' || /Dividende|Kupon|Zins|Prämie|Bonus|Tilgung/.test(m)) return 'money';
+  return 'info';
+}
+export function pushNf(A, msg, tone, k) {
+  if (!A.nf) A.nf = [];
+  A.nf.unshift({ t: M.t, m: String(msg).slice(0, 260), o: tone || '', k: k || noteKind(msg, tone) });
+  if (A.nf.length > 30) A.nf.length = 30;
+}
+export const nfUnread = A => (A.nf || []).filter(n => n.t > (A.nfr || 0)).length;
 export function logHist(A, h) { A.hist.unshift(h); if (A.hist.length > 300) A.hist.length = 300; }
 // Geldfluss-Buch: Dividenden, Zinsen, Kupons, Prämien, Gebühren, realisierte Gewinne, Währung, Kreditzinsen
 export function book(A, cat, amt, txt) {
@@ -926,6 +942,12 @@ function checkDerivs() {
         A.realized -= p.cost; logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: 'Knock-out', q: p.n, px: 0, amt: 0, fee: 0, pnl: -p.cost });
         ENV.note(A, `Knock-out! ${derivName(p)} ist wertlos verfallen (−${fmtE(p.cost)})`, 'dn'); ENV.dirty(A); i = 0; continue;
       }
+      if (p.kind === 'ko') { const dist = p.dir * (S - p.K) / S; // Frühwarnung: Barriere in Reichweite
+        if (dist < 0.03 && !p.w) { p.w = 1; ENV.note(A, `Warnung: ${derivName(p)} ist nur noch ${fmt(dist * 100, 1)} % von der Knock-out-Schwelle entfernt.`, 'dn', 'risk'); ENV.dirty(A); }
+        else if (dist > 0.06 && p.w) { delete p.w; ENV.dirty(A); } }
+      if (p.kind === 'cfd') { const eq = cfdEquity(p);
+        if (eq <= 0.7 * p.margin && !p.w) { p.w = 1; ENV.note(A, `Warnung: ${derivName(p)} hat ${fmt((1 - eq / p.margin) * 100, 0)} % der Margin verloren. Bei 50 % wird die Position zwangsgeschlossen.`, 'dn', 'risk'); ENV.dirty(A); }
+        else if (eq > 0.85 * p.margin && p.w) { delete p.w; ENV.dirty(A); } }
       if (p.kind === 'fac' && facMark(p, S) < 0.005) {
         A.derivs.splice(i, 1); A.realized -= p.cost;
         logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: 'Totalverlust', q: p.n, px: 0, amt: 0, fee: 0, pnl: -p.cost });
