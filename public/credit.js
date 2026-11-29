@@ -31,12 +31,14 @@ hook('step', dtMs => {
   for (const A of ENV.accounts()) {
     if (!A.agg) continue;
     const debt = -A.cash;
-    if (!(debt > 0.5)) { if (A.mc) { A.mc = null; ENV.note(A, 'Margin Call erledigt: Dein Kredit ist getilgt.', 'up'); ENV.dirty(A); } continue; }
+    if (!(debt > 0.5)) { A.mcw = undefined; if (A.mc) { A.mc = null; ENV.note(A, 'Margin Call erledigt: Dein Kredit ist getilgt.', 'up'); ENV.dirty(A); } continue; }
     const lv = lombardValue(A), use = lv > 0 ? debt / lv : Infinity;
+    if (use >= 0.9 && use < MC_AT && !A.mcw) { A.mcw = 1; ENV.note(A, `Warnung: Dein Kredit nutzt ${fmt(use * 100, 0)} % des Beleihungswerts. Ab 100 % folgt ein Margin Call – Kredit tilgen, Geld einlegen oder Risiko reduzieren.`, 'dn', 'risk'); ENV.dirty(A); }
+    else if (use < 0.8 && A.mcw) { A.mcw = undefined; ENV.dirty(A); }
     if (use >= MC_HARD) { liquidate(A, 'Notverkauf: Kredit lag über 125 % des Beleihungswerts'); A.mc = null; ENV.dirty(A); continue; }
     if (use >= MC_AT) {
       if (!A.mc) { A.mc = { t: M.t, left: MC_MINUTES, need: r2(debt - lv) }; ENV.note(A, `Margin Call! Dein Kredit (${fmtE(debt)}) übersteigt den Beleihungswert (${fmtE(lv)}). Bring ${fmtE(debt - lv)} auf oder verkaufe Positionen – sonst verkauft die Bank in ${MC_MINUTES / 60} Handelsstunden.`, 'dn'); ENV.event(A, 'margincall'); ENV.dirty(A); }
-      else { A.mc.left -= dtMs / MIN; A.mc.need = r2(debt - lv); if (A.mc.left <= 0) { liquidate(A, 'Frist des Margin Calls abgelaufen'); A.mc = null; } ENV.dirty(A); }
+      else { A.mc.left -= dtMs / MIN; A.mc.need = r2(debt - lv); if (A.mc.left <= 60 && !A.mc.w) { A.mc.w = 1; ENV.note(A, `Margin Call: Noch etwa 1 Handelsstunde – danach verkauft die Bank Positionen. Fehlbetrag ${fmtE(debt - lv)}.`, 'dn', 'risk'); } if (A.mc.left <= 0) { liquidate(A, 'Frist des Margin Calls abgelaufen'); A.mc = null; } ENV.dirty(A); }
     } else if (A.mc) { A.mc = null; ENV.note(A, 'Margin Call aufgehoben: Der Kredit ist wieder gedeckt.', 'up'); ENV.dirty(A); }
   }
 });
