@@ -207,6 +207,11 @@ function compOf(spec) {
   else w = Object.assign({}, spec);
   const tot = Object.values(w).reduce((a, b) => a + b, 0); return Object.keys(w).map(id => ({ id, w: w[id] / tot }));
 }
+// Eigener ETF einer Spielerbank (Produkt-Fabrik): handelbar wie jeder ETF, NAV aus den Bestandteilen
+export function addEtf(d) {
+  const x = addInst({ id: d.id, cls: 'etf', name: d.name, ter: d.ter, sprd: 0.0008, adv: d.adv || 5e6, comp: d.comp, ff: 1, prem: 0, price: d.px, nav: d.px, desc: d.desc || '', isin: isin(d.id, 950 + M.ids.length), volA: 0.18, iss: d.iss });
+  M.idsV = (M.idsV || 0) + 1; recomputeDerived(); return x;
+}
 // Legt alle definierten, aber noch fehlenden Produkte an (neue Welt oder Erweiterung eines gespeicherten Markts)
 function buildMissing() {
   const added = [], has = id => !!M.inst[id], put = x => { addInst(x); added.push(x.id); return x; };

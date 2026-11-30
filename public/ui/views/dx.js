@@ -27,9 +27,17 @@ export function detailHTML(id) {
   return `<section class="sec" id="dx-sec"><h2>Derivate auf $${esc(id)} ${info('issuer')}</h2>
     <div class="pcrow" style="margin-bottom:10px"><div class="chips">${[['all', 'Alle'], ['long', 'Long / Call'], ['short', 'Short / Put']].map(([k, l]) => `<button class="chip ${F().side === k ? 'on' : ''}" data-a="dxside" data-v="${k}">${l}</button>`).join('')}</div>
       <select id="dx-iss" class="inp sel" aria-label="Emittent"><option value="all">Alle Emittenten</option>${Object.values((E.M.dx && E.M.dx.iss) || {}).map(i => `<option value="${i.id}" ${F().iss === i.id ? 'selected' : ''}>${esc(i.nm)}</option>`).join('')}</select></div>
-    <div id="dx-list" class="dxl"></div></section>`;
+    <div id="dx-rat" class="dxr"></div><div id="dx-list" class="dxl"></div></section>`;
+}
+// Analysten-Ratings: eigene Bank (falls vorhanden) und KI-Banken
+function ratHTML(id) {
+  const out = [], x = E.I(id), b = S.A && S.A.bk; const own = b && !b.dead && (b.res || []).find(r => r.id === id);
+  if (own) out.push(`<span class="pill ok" title="Rating deiner Bank">${esc(b.nm)}: ${E.RATING[own.rt]} · Ziel ${fmtPx(x, own.pt)}</span>`);
+  const R = E.M.dx && E.M.dx.rat && E.M.dx.rat[id]; if (R) for (const k in R) { const i = E.issuer(k); if (i) out.push(`<span class="pill n">${esc(i.nm.split(' ')[0])}: ${E.RATING[R[k].rt]} · ${fmtPx(x, R[k].pt)}</span>`); }
+  return out.length ? `<span class="small fg2">Analysten:</span> ${out.join(' ')}` : '';
 }
 export function detailUpdate(id) {
+  const rb = $('#dx-rat'); if (rb) { const h = ratHTML(id); if (rb.innerHTML !== h) rb.innerHTML = h; }
   const box = $('#dx-list'); if (!box) return; const L = rows(id);
   const sig = L.map(p => p.id).join(',');
   if (!L.length) { box.dataset.sig = ''; box.innerHTML = `<p class="note">Gerade keine Produkte der Emittenten auf ${esc(id)}. Neue kommen zur Börseneröffnung – oder nutze den freien Hebel-Rechner („Mit Hebel handeln“).</p>`; return; }

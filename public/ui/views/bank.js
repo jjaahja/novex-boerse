@@ -79,3 +79,70 @@ export function update() {
   if (!has) return; put('bk-kpi', kpiHTML(b));
   const tab = U().tab; if (tab === 'bil') put('bk-t', tHTML(b)); else if (TAB_UPD[tab]) TAB_UPD[tab](b);
 }
+
+/* ---------- Research Desk ---------- */
+const R = () => S.UI.bkr || (S.UI.bkr = { id: '', rt: 1, h: 8, tag: '', pt: '' });
+const RCL = { 2: 'ok', 1: 'ok', 0: 'n', '-1': 'crit', '-2': 'crit' };
+TAB_HTML.res = () => {
+  const r = R(), st = E.byCls('stock').filter(x => !x.delisted).sort((a, b) => a.name.localeCompare(b.name)); if (!r.id && st.length) r.id = st[0].id;
+  return `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Aktive Ratings ${info('research')}</h2><div id="bk-rl"></div></section></div>
+    <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Neue Prognose veröffentlichen</h2>
+      <label class="field"><span>Aktie</span><select id="bkr-id" class="inp">${st.map(x => `<option value="${x.id}" ${x.id === r.id ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('')}</select></label>
+      <div class="chips" style="margin:10px 0">${[2, 1, 0, -1, -2].map(v => `<button class="chip ${r.rt === v ? 'on' : ''}" data-a="bkrt" data-v="${v}">${E.RATING[v]}</button>`).join('')}</div>
+      <label class="field"><span>Kursziel (€)</span><input class="inp" id="bkr-pt" inputmode="decimal" value="${esc(r.pt)}"></label>
+      <div class="pcrow" style="margin:10px 0"><span class="small fg2">Horizont</span><span class="chips">${E.RES.horizons.map(h => `<button class="chip ${r.h === h ? 'on' : ''}" data-a="bkrh" data-v="${h}">${h} Wochen</button>`).join('')}</span></div>
+      <label class="field"><span>Investment Case (optional)</span><select id="bkr-tag" class="inp"><option value="">–</option>${E.CASE_TAGS.map(t => `<option ${r.tag === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <p class="small" id="bkr-prev" style="margin:10px 0"></p><div class="btns"><button class="btn sm" data-a="bkrpub">Veröffentlichen</button></div></section></aside></div>`;
+};
+TAB_UPD.res = b => {
+  const L = b.res || [], acc = E.accuracy(b);
+  put('bk-rl', `<div class="lines" style="margin-bottom:12px"><div><span>Research-Ruf</span><b>${fmt(b.rr ?? 50, 0)} / 100</b></div><div><span>Trefferquote (Accuracy)</span><b>${acc === null ? '–' : pct(acc, 0)} <span class="fg2">${(b.acc || { hit: 0 }).hit}/${(b.acc || { tot: 0 }).tot}</span></b></div><div><span>Compliance</span><b class="${(b.cpl || 0) >= 50 ? 'dn' : (b.cpl || 0) >= 25 ? 'amb' : 'up'}">${(b.cpl || 0) >= 50 ? 'im Visier der Aufsicht' : (b.cpl || 0) >= 25 ? 'erhöht' : 'unauffällig'}</b></div></div>`
+    + (L.length ? L.slice().reverse().map(r => { const x = E.I(r.id); if (!x) return ''; const mv = x.price / r.p0 - 1, prog = r.pt !== r.p0 ? (x.price - r.p0) / (r.pt - r.p0) : 0;
+      return `<div class="rrow"><button class="link ptk" data-go="i-${r.id}">$${r.id}</button><span class="pill ${RCL[r.rt]}">${E.RATING[r.rt]}</span><span class="small">Ziel ${E.fmtPx(x, r.pt)} · seit Rating <b class="${sc(mv)}">${pctS(mv, 1)}</b> · noch ${Math.max(0, Math.ceil((r.dl - E.M.t) / 864e5))} Tage</span><div class="meter"><i style="width:${Math.max(0, Math.min(100, prog * 100)).toFixed(0)}%"></i></div></div>`; }).join('') : '<p class="note">Noch keine Ratings. Treffsichere Kursziele steigern den Research-Ruf, mehr Kunden und ETF-Zuflüsse.</p>'));
+  bkrPrev();
+};
+function bkrPrev() {
+  const el = $('#bkr-prev'); if (!el) return; const r = R(), x = E.I(r.id), pt = parseNum(($('#bkr-pt') || {}).value || r.pt || '');
+  if (!x) return; if (!(pt > 0)) { el.innerHTML = `<span class="fg2">Aktueller Kurs ${E.fmtPx(x, x.price)}. Bitte ein Kursziel eingeben.</span>`; return; }
+  const prev = (S.A.bk.res || []).find(q => q.id === x.id), imp = E.ratingImpact(S.A, x, r.rt, prev ? prev.rt : null, pt), nw = Math.max(1, E.totals(S.A).total), own = Math.max(0, E.exposure(S.A, x.id, E.derivValue)) / nw;
+  el.innerHTML = `Upside ${pctS(pt / x.price - 1, 1)} · erwartete Kurswirkung <b class="${sc(imp)}">${pctS(imp, 1)}</b>${r.rt >= 1 && pt > x.price * 1.25 && own > 0.05 ? ' · <span class="dn">Achtung: Du hältst selbst eine große Position – Interessenkonflikt!</span>' : ''}`;
+}
+changes['bkr-id'] = el => { R().id = el.value; const x = E.I(el.value); const p = $('#bkr-pt'); if (p && x) { p.value = (+(x.price * 1.15).toPrecision(4)).toString().replace('.', ','); R().pt = p.value; } bkrPrev(); };
+inputs['bkr-pt'] = el => { R().pt = el.value; bkrPrev(); };
+changes['bkr-tag'] = el => { R().tag = el.value; };
+actions.bkrt = el => { R().rt = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); bkrPrev(); };
+actions.bkrh = el => { R().h = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); };
+actions.bkrpub = async el => { const r = R(); el.disabled = true; await act({ type: 'brate', id: r.id, rt: r.rt, pt: parseNum(($('#bkr-pt') || {}).value || ''), h: r.h, tag: r.tag || null }); el.disabled = false; };
+
+/* ---------- Produkt-Fabrik ---------- */
+const FB = () => S.UI.bkf || (S.UI.bkf = { nm: '', tk: '', ter: 0.5, rows: [{ id: '', w: '' }, { id: '', w: '' }, { id: '', w: '' }], yrs: 5 });
+TAB_HTML.fab = () => {
+  const f = FB(), st = E.byCls('stock').filter(x => !x.delisted).sort((a, b) => a.name.localeCompare(b.name)), opts = sel => `<option value="">Aktie wählen</option>` + st.map(x => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('');
+  return `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Deine Produkte ${info('etfown')}</h2><div id="bk-pl"></div></section>
+      <section class="sec"><h2>Bank-Anleihen ${info('bankbond')}</h2><div id="bk-bt"></div>
+      <div class="pcrow" style="margin-top:8px"><span class="chips">${E.FAB.bondYrs.map(y => `<button class="chip ${f.yrs === y ? 'on' : ''}" data-a="bkby" data-v="${y}">${y} Jahre</button>`).join('')}</span></div>
+      <div class="row2" style="margin-top:8px"><label class="field"><span>Volumen (€)</span><input class="inp" id="bkb-amt" inputmode="decimal"></label><label class="field"><span>Kupon (%)</span><input class="inp" id="bkb-cpn" inputmode="decimal"></label></div>
+      <div class="btns" style="margin-top:8px"><button class="btn sm" data-a="bkbond">Anleihe platzieren</button></div></section></div>
+    <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Neuen ETF auflegen</h2>
+      <div class="row2"><label class="field"><span>Name</span><input class="inp" id="bkf-nm" maxlength="40" placeholder="Novadex AI & Cloud Leaders" value="${esc(f.nm)}"></label><label class="field"><span>Ticker</span><input class="inp" id="bkf-tk" maxlength="6" placeholder="NVXAI" value="${esc(f.tk)}"></label></div>
+      <div id="bkf-rows" class="stack" style="gap:6px;margin-top:10px">${f.rows.map((r, i) => `<div class="pcrow"><select class="inp sel" id="bkf-id-${i}" style="flex:1">${opts(r.id)}</select><input class="inp" id="bkf-w-${i}" inputmode="decimal" placeholder="%" style="width:74px" value="${esc(r.w)}"></div>`).join('')}</div>
+      <div class="btns" style="margin-top:6px"><button class="btn sm ghost" data-a="bkfadd" ${f.rows.length >= 8 ? 'disabled' : ''}>+ Aktie</button><button class="btn sm ghost" data-a="bkfeq">Gleich gewichten</button></div>
+      <label class="vsl" style="margin-top:8px"><span>TER</span><input type="range" id="bkf-ter" min="0.15" max="1.2" step="0.05" value="${f.ter}"><b id="bkf-ter-v">${fmt(f.ter, 2)} %</b></label>
+      <p class="small" id="bkf-sum" style="margin:6px 0"></p><div class="btns"><button class="btn sm" data-a="bkfgo">ETF auflegen</button></div>
+      <p class="note">Startkapital (Seed) ${fmtE(E.FAB.seed, 0)} aus der Bank. Zuflüsse kaufen die Bestandteile – leichter Kaufdruck auf deine Aktien. Die TER fließt wöchentlich an die Bank.</p></section></aside></div>`;
+};
+const fabSum = () => { const f = FB(), sum = f.rows.reduce((s, r) => s + (parseNum(r.w) || 0), 0), el = $('#bkf-sum'); if (el) el.innerHTML = `Summe der Gewichte: <b class="${Math.abs(sum - 100) <= 0.5 ? 'up' : 'dn'}">${fmt(sum, 1)} %</b> · ${f.rows.filter(r => r.id).length} Aktien`; };
+TAB_UPD.fab = b => {
+  const L = Object.entries(b.etf || {}); put('bk-pl', L.length ? `<div class="lines">${L.map(([tk, e]) => { const x = E.I(tk); if (!x) return ''; const perf = x.price / e.nav0 - 1;
+    return `<div><span><button class="link ptk" data-go="i-${tk}">$${tk}</button> ${esc(x.name)}<br><span class="small fg2">AUM ${big(e.aum)} · Netto-Zuflüsse ${big(e.flow || 0)} · TER verdient ${big(e.fees)}</span></span><b class="num">${E.fmtPx(x, x.price)} <span class="${sc(perf)}">${pctS(perf, 1)}</span></b></div>`; }).join('')}</div>` : '<p class="note">Noch keine eigenen ETFs.</p>');
+  const T = E.bondTerms(b, FB().yrs); put('bk-bt', `<div class="lines"><div><span>Rating der Bank</span><b>${T.rating}</b></div><div><span>Mindestkupon (${FB().yrs} Jahre)</span><b>${pct(T.min, 2)}</b></div><div><span>Platzierbar</span><b>${big(Math.max(0, T.max))}</b></div><div><span>Ausstehend</span><b>${big(b.bnd)} ${b.bnd ? `· Ø ${pct(b.bc, 2)}` : ''}</b></div></div>`);
+  fabSum();
+};
+for (let i = 0; i < 8; i++) { changes['bkf-id-' + i] = el => { FB().rows[i].id = el.value; fabSum(); }; inputs['bkf-w-' + i] = el => { FB().rows[i].w = el.value; fabSum(); }; }
+inputs['bkf-nm'] = el => { FB().nm = el.value; }; inputs['bkf-tk'] = el => { FB().tk = el.value.toUpperCase(); };
+inputs['bkf-ter'] = el => { FB().ter = +el.value; const v = $('#bkf-ter-v'); if (v) v.textContent = fmt(+el.value, 2) + ' %'; };
+actions.bkfadd = () => { FB().rows.push({ id: '', w: '' }); S.rebuild(); };
+actions.bkfeq = () => { const f = FB(), n = f.rows.filter(r => r.id).length || f.rows.length, w = Math.floor(10000 / n) / 100; f.rows.forEach((r, i) => { r.w = String(i === 0 ? +(100 - w * (n - 1)).toFixed(2) : w).replace('.', ','); }); S.rebuild(); };
+actions.bkfgo = async el => { const f = FB(); el.disabled = true; const r = await act({ type: 'betf', nm: f.nm, tk: f.tk, ter: f.ter / 100, comp: f.rows.filter(x => x.id).map(x => ({ id: x.id, w: parseNum(x.w) })) }); el.disabled = false; if (r.ok) { S.UI.bkf = null; S.rebuild(); } };
+actions.bkby = el => { FB().yrs = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); last['bk-bt'] = ''; update(); };
+actions.bkbond = () => act({ type: 'bbond', yrs: FB().yrs, amt: parseNum(($('#bkb-amt') || {}).value || ''), cpn: (parseNum(($('#bkb-cpn') || {}).value || '') || 0) / 100 });

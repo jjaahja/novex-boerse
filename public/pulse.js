@@ -22,7 +22,7 @@ export const FAME = [
 ];
 export const fameTier = fol => FAME.reduce((t, f, i) => fol >= f.min ? i : t, 0);
 export function fameProgress(fol) { const t = fameTier(fol), a = FAME[t].min, b = FAME[t + 1] ? FAME[t + 1].min : null; return b ? clamp((Math.log10(fol + 1) - Math.log10(a + 1)) / (Math.log10(b + 1) - Math.log10(a + 1)), 0, 1) : 1; }
-export const BADGE = { player: 'Spieler', trader: 'Trader', whale: 'Fonds', retail: 'Retail', media: 'Medien', ceo: 'CEO / Analyst', hater: 'Parodie', short: 'Short-Seller' };
+export const BADGE = { bank: 'Bank-Research', player: 'Spieler', trader: 'Trader', whale: 'Fonds', retail: 'Retail', media: 'Medien', ceo: 'CEO / Analyst', hater: 'Parodie', short: 'Short-Seller' };
 export const NPCS = {
   nord: { nm: 'Nordlicht Capital', h: 'nordlicht_cap', b: 'whale', fol: 210000 }, helv: { nm: 'Helvetia Global Fund', h: 'helvetia_gf', b: 'whale', fol: 340000 },
   kev: { nm: 'Kevin | Diamond Hands', h: 'tothemoon_kev', b: 'retail', fol: 2400 }, lisa: { nm: 'Lisa Lombard', h: 'lisa_tradet', b: 'retail', fol: 5100 }, didi: { nm: 'Dividenden-Didi', h: 'divididi', b: 'retail', fol: 1800 },
@@ -220,6 +220,13 @@ function reactTo(A, post, x, c) {
     if (Math.random() < 0.6) npcPost('hate', fill(pick(TPL.hater), ctx), { re: post.n, id: x.id, dt: minutes(3, 30), lk: 120 });
     if (post.s > 0 && Math.random() < 0.3 && cool('short:' + x.id, DAY)) { npcPost('shorty', fill(pick(TPL.short), ctx), { id: x.id, s: -1, q: post.n, dt: minutes(30, 120), lk: 300 }); impulse(x, -Math.abs(post.imp) * 0.3); }
   }
+}
+
+// Offizieller Research-Call einer Bank (Meine Bank → Research Desk): eigener Account, erscheint im Feed und bei der Aktie
+export function bankPost(A, nm, tx, id, s) {
+  const S = state(), k = 'bk' + A.uid;
+  S.acc[k] = bump(Object.assign(S.acc[k] || { f: {}, hit: 0, tot: 0 }, { id: k, h: nm.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) + '_research', nm: nm + ' Research', b: 'bank', fol: Math.round(20000 + (pu(A).fol || 0) * 0.5), cr: 60 }));
+  const x = id ? I(id) : null; return newPost({ a: k, nm: S.acc[k].nm, h: S.acc[k].h, b: 'bank', id, s, tx, p0: x ? x.price : null, nl: Math.round(30 + Math.random() * 200), nd: Math.round(Math.random() * 20) });
 }
 
 /* ---------- Interaktionen ---------- */
