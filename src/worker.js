@@ -108,7 +108,7 @@ export class Exchange extends DurableObject {
     for (const r of s.exec('SELECT uid, v FROM accounts').toArray()) { try { this.accts.set(r.uid, E.normalizeAccount(JSON.parse(r.v))); } catch { } }
     E.setEnv({
       accounts: () => this.accts.values(),
-      note: (A, msg, tone) => this.note(A, msg, tone),
+      note: (A, msg, tone, k) => this.note(A, msg, tone, k),
       dirty: A => this.dirty.add(A.uid),
       fee: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
       event: (A, type, data) => this.onEvent(A, type, data),
@@ -211,7 +211,7 @@ export class Exchange extends DurableObject {
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur <= now || cur > at + 1000) { await this.ctx.storage.setAlarm(at); this.bump('wr'); } // abgelaufene Wecker gelten als nicht gesetzt
   }
-  async alarm() {
+  async alarm() { this.acting = null;
     this.bump('req');
     this.advance();
     const online = this.ctx.getWebSockets().length > 0, open = E.M.isOpen;
@@ -232,7 +232,8 @@ export class Exchange extends DurableObject {
     let cash = 0; for (const A of this.accts.values()) cash += A.cash;
     return { reserve: b.reserve, initial: b.initial, escrow: b.escrow, minted: b.minted, paid: b.paid, fees: b.fees, lux: b.lux, league: b.league.slice(0, 6), scarcity: this.scarcity(), bonusBase: this.bonusAmount(1), prizePool: E.r2(b.reserve * cfg.leagueShare), leagueShare: cfg.leagueShare, players: this.accts.size, maxUsers: cfg.maxUsers, start: cfg.start, relief: cfg.relief, cash };
   }
-  note(A, msg, tone) { const l = this.inbox.get(A.uid) || []; l.push({ msg, tone: tone || '' }); if (l.length > 12) l.splice(0, l.length - 12); this.inbox.set(A.uid, l); this.dirty.add(A.uid); }
+  // Meldungen: sofort als Toast; was ohne eigenes Zutun passiert (Ticks, Börsenöffnung, Nachholen), zusätzlich dauerhaft in A.nf
+  note(A, msg, tone, k) { k = k || E.noteKind(msg, tone); if (this.acting !== A.uid) E.pushNf(A, msg, tone, k); const l = this.inbox.get(A.uid) || []; l.push({ msg, tone: tone || '', k, nf: this.acting !== A.uid ? 1 : 0 }); if (l.length > 12) l.splice(0, l.length - 12); this.inbox.set(A.uid, l); this.dirty.add(A.uid); }
   // Auszahlung aus der Reserve. flow = true: Prämie (Einzahlung, zählt nicht als Rendite); false: Zinsen (Rendite)
   credit(A, amt, label, cat = 'prize', flow = true) {
     amt = E.r2(Math.min(amt, this.bank.reserve)); if (!(amt > 0)) return 0;
@@ -424,7 +425,9 @@ export class Exchange extends DurableObject {
     const A = await this.auth(req); if (!A) return json({ error: 'Bitte anmelden.' }, 401);
     if (path === '/api/action') {
       const t = b.type, n = v => (v === null || v === undefined || v === '') ? NaN : Number(v); let err;
-      if (t === 'order') err = E.placeOrder(A, { iid: String(b.iid), side: b.side, type: b.otype, qty: n(b.qty), limit: n(b.limit), stop: n(b.stop), val: b.val });
+      this.acting = A.uid;
+      if (t === 'nfread') { A.nfr = Math.max(A.nfr || 0, E.M.t); this.dirty.add(A.uid); }
+      else if (t === 'order') err = E.placeOrder(A, { iid: String(b.iid), side: b.side, type: b.otype, qty: n(b.qty), limit: n(b.limit), stop: n(b.stop), val: b.val });
       else if (t === 'fund') err = E.placeFundOrder(A, String(b.iid), b.side, n(b.val));
       else if (t === 'cancel') err = E.cancelOrder(A, n(b.id));
       else if (t === 'deriv') err = E.openDeriv(A, { kind: b.kind, und: String(b.und), dir: n(b.dir), lev: n(b.lev), cp: b.cp, exp: n(b.exp), K: n(b.K), cfdLev: n(b.cfdLev), fac: n(b.fac), budget: n(b.budget), margin: n(b.margin), sl: n(b.sl), tp: n(b.tp) });
@@ -469,12 +472,14 @@ export class Exchange extends DurableObject {
       else if (t === 'vmemo') err = E.vMemo(A, { m: String(b.m || '') });
       else if (t === 'vsec') err = E.vSecondary(A, { p: n(b.p) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
+      else if (t === 'vbreak') err = E.vBreak(A);
       else if (t === 'vleak') err = E.vLeak(A, { k: String(b.k || '') });
       else if (t === 'vguid') err = E.setGuidance(A, { rev: n(b.rev), eps: n(b.eps) });
       else if (t === 'vbuyback') err = E.buyback(A, n(b.amt));
       else if (t === 'vdiv') err = E.dividend(A, n(b.amt));
       else if (t === 'vreset') err = E.ventureReset(A);
       else err = this.economy(A, b);
+      this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern

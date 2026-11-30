@@ -32,6 +32,11 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Später bringst du es per Börsengang zurück an die Börse.
   - Vier kleine Nebenwerte sind realistische erste Ziele.
 - **Absicherung & Auto-Orders:** Stop-Loss, Take-Profit und Trailing-Stop lassen sich nachträglich für Aktien, ETFs, Anleihen, Hebelprodukte und Fremdwährung einrichten. Teilmengen und OCO sind möglich. Zielkurs, Abstand und erwarteter Gewinn sind live verknüpft, die Linien erscheinen im Chart.
+- **Benachrichtigungen:**
+  - Glocke mit Verlauf der letzten 30 Ereignisse, die ohne eigenes Zutun passieren: Margin Calls, Notverkäufe, Knock-outs, Zwangsschließungen, ausgeführte Limit- und Stop-Orders, Dividenden, Kupons, neue Startup-Entscheidungen.
+  - Frühwarnungen: Kredit über 90 % des Beleihungswerts, Turbo weniger als 3 % vor der Knock-out-Schwelle, CFD mit 30 % Margin-Verlust, noch 1 Handelsstunde bis zum Ende eines Margin Calls.
+  - Nach dem Login: Zusammenfassung „Während du weg warst“, bei Risiko-Meldungen öffnet sich der Verlauf automatisch. Ungelesene Meldungen stehen auch im Tab-Titel.
+  - Optional Systembenachrichtigungen des Browsers (Nur Risiko oder Alles), solange NOVEX im Hintergrund offen ist. Mit offenem Kredit oder Hebelprodukten bleibt die Verbindung dann bis zu 30 statt 2 Minuten aktiv. Bei geschlossener Seite ruht die Simulation für dich und holt beim nächsten Besuch nach.
 - **Ventures – eigenes Startup:**
   - Gründung ab 2.500 € in sechs Geschäftsmodellen: SaaS, B2C-Plattform, Fintech, DeepTech, CleanTech, Biotech. Hyperscaling ist nur bei digitalen Modellen möglich, physische wachsen über CapEx und Patente.
   - Autopilot im Tagesgeschäft, Board-Meeting jedes Startup-Quartal (eine Woche, rund um den Börsengang langsamer), ruhige Entscheidungs-Inbox.
@@ -57,6 +62,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
     - Krisen-Ketten über mehrere Stufen (Datenleck, Lieferantenausfall, viraler Hit, Ausfall, Studienpanne), Board mit Stimmrecht und Investoren-Präferenzen (Board-Memo, Abberufung als CEO möglich), Secondary-Verkauf eigener Anteile in Finanzierungsrunden.
     - Expansion nach EU, USA und Asien (größerer Markt, neue Rivalen, regionale Risiken), Gerüchteküche (gezielt durchstechen oder dementieren).
     - Nach dem Börsengang geht es weiter: Releases, Ereignisse, Short-Seller, aktivistische Investoren, Analyst Day, Lock-up-Ende; Erfolg „Besser als der Markt“.
+  - Kategorie-Durchbrüche: Ein herausragendes Produkt (sehr hoher PMF, hohe Qualität, ≥ 25 % Marktanteil) vergrößert seinen eigenen Markt in Stufen – Nische, Segment (×6), neue Kategorie (×30), Plattform (×150, nur als AG), Weltstandard (×600, AG mit drei Regionen). Je 3 Fokus, Kosten und 3–6 Wochen Laufzeit. Neue Nachfrage nimmt Rivalen kaum etwas weg; das Bewertungs-Multiple sinkt mit der Größe. Obergrenze: 40 % des Sektor-Umsatzes – damit sind Bewertungen in Billionenhöhe möglich, aber selten. Nach dem Börsengang holt der Kurs eine deutliche Unterbewertung bei jedem Quartalsbericht schrittweise auf.
   - Schutzregeln: Kartellgrenze 40 % je Sektor, Solvenzsperre für Ausschüttungen, kein Relisting vor zwei Quartalen und nicht über Übernahmepreis × Wachstum, CEO-Aktionen ab 25 % Eigenanteil, Integrationsstress nach Übernahmen.
   - Unterschiedlich lange Wege zur Börse: B2C und Fintech schnell (ca. 3–4 Monate), SaaS mittel, DeepTech und CleanTech länger (Fabriken, Anlagen), Biotech lang und riskant (Studien mit Mindestdauer, Wirkstoffe können scheitern).
   - Pleite durch Fehlentscheidungen möglich: verfrühtes Hyperscaling, aggressives Tempo ohne Unit Economics, zu früher Kapazitätsausbau (laufende Anlagenkosten), ignorierte Inbox. Bestandsinvestoren bieten notfalls eine teure Brückenfinanzierung an.

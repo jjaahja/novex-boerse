@@ -140,7 +140,8 @@ function report(x) {
   const vr = x.player && ENV.ventReport ? ENV.ventReport(x) : null;
   if (vr) { rev = vr.rev; eps = vr.eps; revE = vr.revE; epsE = vr.epsE; }
   const sur = epsE ? (eps - epsE) / Math.abs(epsE) : pre.s, verdict = sur > 0.02 ? 'beat' : sur < -0.02 ? 'miss' : 'inline';
-  const j = clamp((0.9 * clamp(sur, -0.5, 0.5) + 0.5 * (vr ? clamp(rev / revE - 1, -0.3, 0.3) : pre.rs) + (pre.guid === 'up' ? 0.03 : pre.guid === 'down' ? -0.045 : 0) + 0.012 * gauss()) * Math.sqrt(x.vol / 0.3), -0.3, 0.3);
+  const j0 = clamp((0.9 * clamp(sur, -0.5, 0.5) + 0.5 * (vr ? clamp(rev / revE - 1, -0.3, 0.3) : pre.rs) + (pre.guid === 'up' ? 0.03 : pre.guid === 'down' ? -0.045 : 0) + 0.012 * gauss()) * Math.sqrt(x.vol / 0.3), -0.3, 0.3);
+  let j = j0; if (vr && vr.gap > 0) { const lg = Math.log(vr.gap), ex = lg > 0.4 ? lg - 0.4 : lg < -0.7 ? lg + 0.7 : 0; j = clamp(j0 + clamp(0.35 * ex, -0.2, 0.6), -0.45, 0.9); } // Spieler-Firma: deutliche Unterbewertung (z. B. nach einem Durchbruch) holt der Kurs schrittweise auf
   x.f *= Math.exp(j); x.tr = 0; x.price = x.f; x.vb = 3.5;
   if (ENV.ventRival) ENV.ventRival(x, verdict, j); // Earnings-Duell: Startup-Gründer sehen, was ihre Angriffe bewirkt haben
   const q = qLabel(fin.nq), yoy = fin.hist.length >= 4 ? rev / fin.hist[fin.hist.length - 4].rev - 1 : NaN;

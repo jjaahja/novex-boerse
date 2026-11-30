@@ -319,6 +319,29 @@ canvas.bars{width:100%;height:180px;display:block}
 .sheet{background:var(--bg);border-radius:18px;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;padding:24px;display:flex;flex-direction:column;gap:18px;animation:rise .22s cubic-bezier(.2,.8,.2,1)}
 .sheet .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .sheet .top h3{margin:0;font-size:19px;font-weight:600}
+.catl{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.catl li{position:relative;border-top:3px solid var(--line2);padding-top:6px;font-size:12px;color:var(--mute);line-height:1.3}
+.catl li.done{border-color:var(--fg2);color:var(--fg2)}
+.catl li.on{border-color:var(--up);color:var(--fg);font-weight:600}
+.catl li button.i{vertical-align:middle}
+@media (max-width:560px){.catl li{font-size:11px;word-break:break-word}}
+.catr{list-style:none;margin:0;padding:0;font-size:13px;color:var(--fg2)}
+.catr li{padding:2px 0}.catr li.ok{color:var(--up)}
+.bell{position:relative;border:0;background:none;width:34px;height:34px;border-radius:50%;color:var(--fg2);display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.bell:hover{background:var(--bg2);color:var(--fg)}
+.bell svg{width:19px;height:19px}
+.bell .cnt{position:absolute;top:1px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--fg);color:var(--bg);font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.bell.risk .cnt{background:var(--dn);color:#fff}
+.nfs{max-width:480px}
+.nfl{list-style:none;margin:0;padding:0}
+.nfl li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.nfl li:first-child{border-top:0;padding-top:0}
+.nfl p{margin:2px 0 0;font-size:14px;line-height:1.45}
+.nfl .d{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--line2)}
+.nfl .d.up{background:var(--up)}.nfl .d.dn{background:var(--mute)}.nfl .d.risk{background:var(--dn)}
+.nfl li:not(.new){opacity:.72}
+.nfl li.new p{font-weight:500}
+.nfset{border-top:1px solid var(--line);padding-top:14px}
 .x{background:var(--bg2);border:0;border-radius:50%;width:32px;height:32px;font-size:18px;line-height:1;color:var(--fg2);flex:none}
 @media (max-width:600px){.scrim{align-items:flex-end;padding:0}.sheet{border-radius:18px 18px 0 0;max-width:none;max-height:92vh;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}}
 .done{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:10px 0}

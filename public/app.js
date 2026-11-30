@@ -14,6 +14,7 @@ import * as Macro from './ui/views/macro.js';
 import * as Companies from './ui/views/companies.js';
 import * as DerivPos from './ui/views/derivpos.js';
 import * as Venture from './ui/views/venture.js';
+import * as Notify from './ui/notify.js';
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
 S.toast = toast; S.berlin = berlinNow;
@@ -67,14 +68,14 @@ function updateView() { const r = S.UI.route; try { if (r.startsWith('i-')) Deta
 S.redraw = updateView;
 function update() {
   if (!S.booted) return;
-  updateStatus(); updateView(); Order.updateOrder();
+  updateStatus(); updateView(); Order.updateOrder(); Notify.syncTitle();
   const badge = S.A.bonus.day !== dayStart(berlinNow()); if (badge !== !!$('#tabs .badge')) buildNav();
 }
 setRefresh(update);
 function updateStatus() {
   const M = E.M, now = berlinNow(), open = M.isOpen;
   const st = open ? `<span><span class="dot on"></span>Börse offen</span>` : `<span><span class="dot"></span>Geschlossen<span class="hide-m"> · ab ${dayStart(nextOpenFrom(M.t)) === dayStart(now) ? '' : fDate(nextOpenFrom(M.t), true).slice(0, 2) + ' '}08:00</span></span>`;
-  $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span><button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
+  $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span>${Notify.bellHTML()}<button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
 }
 
 /* ---------- Daten & Live-Verbindung ---------- */
@@ -96,7 +97,7 @@ function connectWS() {
   ws.onmessage = ev => {
     if (ev.data === 'pong') return; let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === 'tick') applyTick(m);
-    else if (m.type === 'acct') { S.A = E.normalizeAccount(m.acct); if (m.ins) S.ins = m.ins; for (const n of m.notes || []) toast(n.msg, n.tone); update(); }
+    else if (m.type === 'acct') { S.A = E.normalizeAccount(m.acct); if (m.ins) S.ins = m.ins; for (const n of m.notes || []) toast(n.msg, n.tone); update(); Notify.onNotes(m.notes); }
     else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt') updateView(); }
   };
   ws.onclose = ev => {
@@ -209,7 +210,7 @@ document.addEventListener('pointermove', ev => {
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { hidePop(); if (Order.isOpenSheet()) Order.close(); } });
 window.addEventListener('resize', () => { if (S.booted) updateView(); });
 window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (S.booted && r && r !== S.UI.route && validRoute(r)) go(r); });
-document.addEventListener('visibilitychange', () => { clearTimeout(hideTimer); if (document.hidden) { if (S.booted) hideTimer = setTimeout(() => pauseWS('hidden'), 120000); } else resumeWS(); });
+document.addEventListener('visibilitychange', () => { clearTimeout(hideTimer); if (document.hidden) { if (S.booted) hideTimer = setTimeout(() => pauseWS('hidden'), Notify.hiddenDelay()); } else resumeWS(); });
 window.addEventListener('focus', () => { if (S.paused) resumeWS(); });
 setInterval(() => { if (S.booted) updateStatus(); }, 15000);
 
@@ -219,6 +220,7 @@ async function start() {
   S.booted = true; $('#tabs').hidden = false; $('#bnav').hidden = false;
   connectWS();
   const h = location.hash.slice(1); go(validRoute(h) ? h : 'home');
+  Notify.catchUp();
 }
 (async function init() {
   try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
