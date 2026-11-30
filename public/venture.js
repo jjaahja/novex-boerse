@@ -42,7 +42,7 @@ export function unit(v) {
   const priceF = P.arpu * tf.arpu * fxOf(v, 'arpu') * (1 + 0.25 * m.moat * clamp(v.arr / 5e7, 0, 1)) * (m.sens.cons > 0.5 ? confF : 1), ticket = TICKET[Math.min(v.stage, 3)];
   const arpu = (v.arpuB || m.arpu * ticket) * priceF, arpuNew = m.arpu * ticket * priceF;
   const net = sh > 0.2 ? 1 - Math.min(1, m.net + tf.net) * clamp((sh - 0.2) * 2, 0, 0.5) : 1;                                  // Netzwerkeffekte senken die Akquisekosten
-  const cac = m.cac * ticket * tf.cac * (1 + tbOf(v, 'cac')) * (v.model === 'b2c' ? mixCac(v.mix, v.fat, v.pmf) : 1) * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
+  const cac = m.cac * ticket * tf.cac * (1 + tbOf(v, 'cac')) * (v.model === 'b2c' ? mixCac(v.mix, v.fat, v.pmf) : 1) * (ex(v, 'growth').cac || 1) * fxOf(v, 'cac') * net * (1 - 0.04 * (v.fame || 0)) * (1 + 2 * Math.max(0, sh - 0.5)) / (0.45 + 0.55 * v.pmf) / (m.sens.cons > 0.5 ? confF : 1);
   const prem = v.hyper && v.hyper.on && !hyperReady(v);
   const churn = clamp(m.churn * P.churn * tf.churn * (ex(v, 'growth').churn || 1) * fxOf(v, 'churn') * (1.5 - 0.8 * v.pmf) * (1.3 - 0.3 * v.quality) * (1 - 0.3 * m.moat * clamp(v.arr / 2e7, 0, 1)) * (prem ? 2.6 : 1), 0.005, 0.6);
   const gm = clamp(m.gm + tf.gm + (m.hyper && v.ops && v.ops.srv ? SRV[v.ops.srv].gm : 0) + 0.02 * synergy(v) - complexity(v) + (ex(v, 'coo').gm || 0) + (m.hyper ? 0 : 0.15 * clamp(v.arr / 5e7, 0, 1)) - m.sens.tar * tar / 100 * 0.5 * (v.tarShield ? 0.2 : 1) - (v.reg && v.reg.until > v.qi ? 0.04 : 0) - ((v.fx || []).some(e => e.k === 'gmcut' && e.until > v.qi) ? 0.1 : 0), 0.05, 0.92);
@@ -910,7 +910,7 @@ function offers(A, v, u) {
   const ri = next ? VC_ROUNDS.indexOf(next) : -1, okTrial = !!next && vm(v).trial && v.trial && (v.trial.phase >= 4 ? v.arr >= next.arr : v.trial.phase >= ri && (ri > 0 || v.rdSum >= 2000));
   if (next && !v.inbox.some(i => i.k === 'vc') && (okTrial || (v.arr >= next.arr * (vm(v).hyper ? 1 : 0.6) && v.pmf >= next.pmf * (vm(v).hyper ? 1 : 0.75)))) {
     const V = valuation(v), cfo = ex(v, 'cfo').val || 1, inv = pick(VC_NAMES);
-    const pb = 1 + tbOf(v, 'pitch'), hiPre = r2(V * 1.35 * cfo * pb), loPre = r2(V * 0.95 * cfo * pb); const dHi = next.dil[0], dLo = next.dil[1];
+    const pb = 1 + tbOf(v, 'pitch') + 0.02 * (v.fame || 0), hiPre = r2(V * 1.35 * cfo * pb), loPre = r2(V * 0.95 * cfo * pb); const dHi = next.dil[0], dLo = next.dil[1];
     if (v.tb) v.tb.pitch = 0; // der Pitch-Bonus fließt in dieses Angebot ein
     const tgt = r2(v.arr * (next.k === 'seed' ? 4 : 2.6));
     addInbox(v, { k: 'vc', title: `Term Sheet: ${next.name} von ${inv}`, text: `${inv} möchte investieren. Höhere Bewertung heißt weniger Verwässerung, aber strenge Wachstumsziele.`, opts: [
@@ -1053,7 +1053,7 @@ export function vIpo(A, b) {
   addNews(`Börsengang: ${v.name} läutet die Glocke`, 1, [id], { cat: 'ma', sub: `${fmt(float * 100, 0)} % der Aktien gehen zu ${fmt(q.P, 2)} € an die Börse. Bewertung: ${fmtE(q.P * q.shares, 0)}. Gründer ${A.name} hält ${fmt(founderPct(v) * 100 * (1 - float), 1)} % und darf bis ${new Date(v.lockUntil).toISOString().slice(8, 10)}.${new Date(v.lockUntil).toISOString().slice(5, 7)}. nicht verkaufen (Lock-up).` });
   // Bookbuilding: Zeichnung und erster Handelstag hängen von Preisspanne, Produktstärke, Autorität und Marktlage ab
   const ix = M.inst.WELTIX, mkt = ix && ix.cD && ix.cD.length > 20 ? ix.price / ix.cD[ix.cD.length - 20][4] - 1 : 0;
-  const bk = bookbuild(band || (disc >= 0.12 ? 'cons' : disc >= 0.05 ? 'fair' : 'aggr'), { pmf: v.pmf, auth: v.auth, mkt, hype: 0.03 * Math.min(5, (v.rel && v.rel.n) || 0) + tbOf(v, 'road') }, Math.random);
+  const bk = bookbuild(band || (disc >= 0.12 ? 'cons' : disc >= 0.05 ? 'fair' : 'aggr'), { pmf: v.pmf, auth: v.auth, mkt, hype: 0.03 * Math.min(5, (v.rel && v.rel.n) || 0) + tbOf(v, 'road') + 0.04 * (v.fame || 0) }, Math.random);
   if (bk.fill < 1) { const miss = r2(q.raise * (1 - bk.fill)); v.cash -= miss; }
   x.f *= Math.exp(bk.move); x.price = x.f; x.pc = q.P; setWhy(x, `${pct(bk.move, 1)} am ersten Handelstag (${bk.label})`, bk.move); recomputeDerived();
   v.ipoBook = { sub: Math.round(bk.sub * 100) / 100, move: Math.round(bk.move * 1000) / 1000, label: bk.label };
