@@ -319,6 +319,14 @@ canvas.bars{width:100%;height:180px;display:block}
 .sheet{background:var(--bg);border-radius:18px;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;padding:24px;display:flex;flex-direction:column;gap:18px;animation:rise .22s cubic-bezier(.2,.8,.2,1)}
 .sheet .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .sheet .top h3{margin:0;font-size:19px;font-weight:600}
+.catl{list-style:none;margin:0 0 12px;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.catl li{position:relative;border-top:3px solid var(--line2);padding-top:6px;font-size:12px;color:var(--mute);line-height:1.3}
+.catl li.done{border-color:var(--fg2);color:var(--fg2)}
+.catl li.on{border-color:var(--up);color:var(--fg);font-weight:600}
+.catl li button.i{vertical-align:middle}
+@media (max-width:560px){.catl li{font-size:11px;word-break:break-word}}
+.catr{list-style:none;margin:0;padding:0;font-size:13px;color:var(--fg2)}
+.catr li{padding:2px 0}.catr li.ok{color:var(--up)}
 .bell{position:relative;border:0;background:none;width:34px;height:34px;border-radius:50%;color:var(--fg2);display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
 .bell:hover{background:var(--bg2);color:var(--fg)}
 .bell svg{width:19px;height:19px}

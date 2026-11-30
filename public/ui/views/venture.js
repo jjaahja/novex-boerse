@@ -37,6 +37,7 @@ export function render() {
     </aside></div>`)}
     ${T('market', `<div class="grid2"><div class="stack" style="gap:0">
       <section class="sec" style="border-top:0"><h2>Markt-Duell ${info('segment')}</h2><div id="v-duel"></div></section>
+      <section class="sec"><h2>Marktgröße & Durchbruch ${info('breakout')}</h2><div id="v-cat"></div></section>
     </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Taktische Züge ${info('focus')}</h2><div id="v-spr"></div></section><section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section><section class="sec"><h2>Gerüchteküche ${info('rumor')}</h2><div id="v-leak"></div></section><section class="sec"><h2>Strategische Beteiligungen ${info('stake')}</h2><div id="v-stake"></div></section></aside></div>`)}
     ${T('team', `<div class="grid2"><div class="stack" style="gap:0">
       <section class="sec" style="border-top:0"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section>
@@ -103,7 +104,7 @@ export function update() {
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
     ${v.cash < 0 ? `<div class="alert" style="margin-top:14px"><div class="t"><b>Die Kasse ist leer</b>Lege Kapital ein, nimm eine Finanzierung an oder senke im War Room die Ausgaben – nach drei Quartalen im Minus ist ${esc(v.name)} insolvent.</div></div>` : rw < 6 ? `<div class="alert amb" style="margin-top:14px"><div class="t"><b>Runway unter 6 Monaten</b>Plane die nächste Finanzierung oder senke im War Room das Tempo.</div></div>` : ''}`;
-  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
+  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); catUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
   const ltvTone = u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn';
   $('#v-unit').innerHTML = `<div><span>Kunden</span><b class="num">${fmt(v.customers, v.customers < 100 ? 1 : 0)}</b></div>
     <div><span>Kundenakquisekosten (CAC) ${info('cac')}</span><b class="num">${fmtE(u.cac, 0)}</b></div>
@@ -280,6 +281,18 @@ actions.vorder = el => { el.disabled = true; act({ type: 'vorder', q: +el.datase
 actions.vauto = () => act({ type: 'vorder', auto: !S.A.venture.ops.auto });
 actions.vsrv = el => act({ type: 'vsrv', m: el.dataset.v });
 /* ---------- Expansion & Gerüchteküche ---------- */
+/* ---------- Kategorie-Durchbrüche ---------- */
+function catUpdate(v) {
+  const box = $('#v-cat'); if (!box) return; const C = E.CATS, cat = v.cat || 0, next = C[cat + 1], run = (v.clk || []).find(c => c.k === 'cat'), sh = E.vShare(v), cost = E.catCost(v);
+  const ladder = `<ol class="catl">${C.map((c, i) => `<li class="${i < cat ? 'done' : i === cat ? 'on' : ''}"><span>${esc(c.name)}</span> ${tip(c.name, c.desc, `Marktvolumen ×${fmt(c.mult, 0)} gegenüber der Start-Nische.`)}</li>`).join('')}</ol>`;
+  const lines = `<div class="lines"><div><span>Adressierbarer Markt (Umsatz)</span><b class="num">${fmtBig(E.segTAM(v))} €</b></div><div><span>Euer Anteil daran</span><b class="num">${pctx(sh, 1)}</b></div><div><span>Bewertung (Modell)</span><b class="num">${big(E.valuation(v))}</b></div></div>`;
+  if (!next) { box.innerHTML = ladder + lines + '<p class="note">Höchste Stufe: Ab jetzt begrenzt nur noch die Kartellgrenze (40 % des Sektor-Umsatzes) euer Wachstum.</p>'; return; }
+  const req = E.catReq(v, sh), ok = req.every(r => r[1]), dis = !ok || (v.focus || 0) < E.CAT_FOCUS || v.cash < cost;
+  box.innerHTML = ladder + lines + `<p class="small" style="margin:12px 0 6px"><b>Nächste Stufe: ${esc(next.name)}</b> <span class="fg2">– Markt ×${fmt(next.mult / C[cat].mult, 0)}. ${esc(next.desc)}</span></p>
+    <ul class="catr">${req.map(r => `<li class="${r[1] ? 'ok' : ''}"><span aria-hidden="true">${r[1] ? '✓' : '○'}</span> ${esc(r[0])}</li>`).join('')}</ul>
+    ${run ? `<p class="small" style="margin:8px 0 0">Durchbruch läuft – noch ${Math.ceil(run.S - run.s)} Tage.</p>` : `<div class="vbtns"><button class="btn sm${dis ? ' ghost' : ''}" data-a="vbreak" ${dis ? 'disabled' : ''}>Durchbruch starten · ${E.CAT_FOCUS} Fokus · ${kE(cost)}</button></div>`}`;
+}
+actions.vbreak = el => { el.disabled = true; act({ type: 'vbreak' }); };
 function expUpdate(v) {
   const box = $('#v-exp'); if (!box) return; const open = E.regionOpen(v), run = (v.clk || []).find(c => c.k === 'reg'), done = v.reg2 || [], cost = E.regionCost(v);
   box.innerHTML = `<div class="vspr" style="grid-template-columns:1fr">${Object.entries(E.REGIONS).map(([k, R]) => { const d = done.includes(k), r = run && run.r === k, dis = !open || d || !!run || (v.focus || 0) < 2 || v.cash < cost;
@@ -330,6 +343,7 @@ function clockName(v, c) {
   if (c.k === 'cap') return ['Kapazitätsausbau', `Danach Stufe ${v.cap.level + 1} – mehr Kunden möglich${v.model === 'cleantech' && E.synergy(v) ? `, Förder-Synergie Stufe ${E.synergy(v)}` : ''}`];
   if (c.k === 'atk') return [`${CAMPAIGNS[c.sub] ? CAMPAIGNS[c.sub].name : 'Attacke'} gegen ${E.I(c.r) ? E.I(c.r).name : 'Rivalen'}`, `Erfolgschance ~${fmt((c.p || 0) * 100, 0)} % – bei Misserfolg halbe Wirkung`];
   if (c.k === 'audit') return ['Kosten- & Effizienz-Audit', `Chance ~${fmt((c.p || 0) * 100, 0)} %: Fixkosten dauerhaft −3 %`];
+  if (c.k === 'cat') { const C = E.CATS[c.n]; return [`Durchbruch: ${C ? C.name : ''}`, `Danach Marktvolumen ×${fmt(C ? C.mult : 1, 0)} gegenüber der Nische. Kurzer Wachstumsschmerz: Qualität −4 Pkt.`]; }
   if (c.k === 'reg') return [`Expansion: ${E.REGIONS[c.r] ? E.REGIONS[c.r].name : ''}`, `Danach Marktvolumen +${fmt((E.REGIONS[c.r] || { tam: 0 }).tam * 100, 0)} % und ein neuer Rivale. Aufgabe „Expansion vorbereiten“ beschleunigt.`];
   if (c.k === 'int') return ['Post-Merger-Integration', 'Tech Debt +15 %, Fixkosten +10 % bis zum Abschluss'];
   return [c.k, ''];
@@ -566,7 +580,9 @@ function ceoHTML(v) {
     <section class="sec"><h2>Gerüchteküche ${info('rumor')}</h2><div id="v-leak"></div></section>
     <section class="sec"><h2>Firmen-Ticker</h2><ul class="vtick" id="v-tick"></ul></section>
   </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
-    <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section></aside></div>`;
+    <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section>
+    <section class="sec"><h2>Marktgröße & Durchbruch ${info('breakout')}</h2><div id="v-cat"></div></section>
+    <section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section></aside></div>`;
 }
 // Quartalsprognose der gelisteten Firma: bisher verbucht + Vorschau bis zum Berichtstermin, Streuung wie im Startup
 function ceoFc(v, x) {
@@ -592,7 +608,7 @@ function ceoUpdate(v) {
   }
   guidLines(v, x);
   $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>`;
-  inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v);
+  inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
 }
 function guidLines(v, x) {
   const box = $('#c-gl'); if (!box) return; const g = ceoFc(v, x), buf = (S.UI.cBuf ?? 5) / 100, rev = g.rev * (1 - buf), eps = g.eps - Math.abs(g.eps) * buf * 1.5 - (g.eps < 0 ? 0 : 0);

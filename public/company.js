@@ -8,7 +8,7 @@ const cache = { day: -1, rev: {} };
 // Jahresumsatz aller gelisteten Unternehmen eines Sektors (aus den Quartalszahlen), einmal je Handelstag berechnet
 export function sectorRev(sector) {
   const d = dayStart(M.t); if (cache.day !== d) { cache.day = d; cache.rev = {}; }
-  if (cache.rev[sector] === undefined) cache.rev[sector] = listedStocks().filter(x => x.sector === sector && x.fin).reduce((s, x) => s + x.fin.rev * 4, 0);
+  if (cache.rev[sector] === undefined) cache.rev[sector] = listedStocks().filter(x => x.sector === sector && x.fin && !x.player).reduce((s, x) => s + x.fin.rev * 4, 0);
   return cache.rev[sector];
 }
 // Typisches Verhältnis Unternehmenswert / operativer Gewinn (EV/EBIT) der Börsen-Peers
