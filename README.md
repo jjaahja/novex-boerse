@@ -185,27 +185,33 @@ Die Wege 2 bis 5 zahlen aus der **festen Reserve der Zentralbank**:
 
 ## Im Free-Plan bleiben
 
-Die Börse ist auf die Tageslimits des kostenlosen Plans für Durable Objects ausgelegt. Angenommen sind 100.000 Anfragen und 100.000 geschriebene Zeilen pro Tag, Rücksetzung um 0:00 UTC. Die aktuellen Zahlen stehen in der Cloudflare-Dokumentation unter „Durable Objects → Pricing“. Ändern sie sich, passt du `BUDGET` oben in `src/worker.js` an.
+Die Börse ist auf die Tageslimits des kostenlosen Plans für Durable Objects ausgelegt. Angenommen sind 100.000 Anfragen, 100.000 geschriebene Zeilen und 13.000 GB-s Laufzeit pro Tag (Rücksetzung um 0:00 UTC) sowie höchstens 2 MB je gespeicherter Zeile. Die aktuellen Zahlen stehen in der Cloudflare-Dokumentation unter „Durable Objects → Pricing“. Ändern sie sich, passt du `BUDGET` oben in `src/worker.js` an.
 
 So wird gespart:
 - **Schlafen statt Warten:** WebSockets laufen im Hibernation-Modus. Offene Tabs halten den Server nicht wach, Pings beantwortet Cloudflare selbst.
 - **Takt nur bei Bedarf:** Live-Kurse alle 5 Sekunden gibt es nur zu Börsenzeiten und nur, wenn jemand online ist. Nach Börsenschluss (22:00) schläft der Server bis zur Eröffnung am nächsten Morgen; eine Nacht kostet 1 Anfrage.
 - **Hintergrund-Tabs trennen sich** nach 2 Minuten und verbinden sich beim Zurückkehren neu. Pro Spieler sind höchstens 3 Tabs gleichzeitig verbunden.
-- **Sparsam speichern:** Gespeichert wird nur Geändertes. Der Marktzustand wird jede Minute gesichert, nach jedem Trade sofort. Kerzen alle 15 Minuten in 6 großen Zeilen statt 51 kleinen.
+- **Sparsam speichern:** Gespeichert wird nur Geändertes. Der Marktzustand alle 2 Minuten (nach Trades spätestens nach 10 Sekunden), News und Pulse in einer eigenen Zeile nur bei Änderungen, Kerzen alle 30 Minuten, zum Börsenschluss und vor dem Einschlafen. Vor dem Einschlafen wird immer alles gesichert.
+- **Kompakte Kerzen** (`public/pack.js`): Zeit als Abstände, Preise als ganze Zahlen mit einer Nachkommastelle mehr als angezeigt, Volumen mit 3 gültigen Stellen – rund 3× kleiner. Zeilen über 1,5 MB werden automatisch geteilt. Ältere Spielstände werden beim ersten Start umgeschrieben. Auch die Startdaten für den Browser gehen kompakt über die Leitung.
+- **Aufwachen ohne Großschreiben:** Beim Aufwachen werden die Kerzen nur gesichert, wenn beim Nachholen ein Börsenschluss lag.
 - **Nachholen in groben Schritten:** War niemand online, rechnet der Server verpasste Zeit in 5- bzw. 15-Minuten-Schritten nach.
-- **Selbstbremse:** Ab 50 % des Tageskontingents wird der Takt langsamer (15 s, dann 60 s, dann 5 min) und es wird seltener gespeichert.
+- **Selbstbremse:** Ab 50 % des Tageskontingents (Anfragen, Zeilen oder geschätzte Laufzeit) wird der Takt langsamer (15 s, dann 60 s, dann 5 min) und es wird seltener gespeichert.
 
 Gemessener Verbrauch, wenn den ganzen Handelstag (14 Stunden) jemand online ist. Die Limits gelten pro Tag; weil die Börse jetzt täglich öffnet, verbraucht ein Samstag oder Sonntag mit Spielern genauso viel wie ein Werktag – am Tageslimit ändert das nichts:
 
-| | pro Stunde | pro Handelstag | Anteil am Free-Limit |
-|---|---|---|---|
-| Anfragen | ca. 720 | ca. 10.000 | ca. 10 % |
-| Geschriebene Zeilen | ca. 800 | ca. 11.000 | ca. 11 % |
-| Nacht (22:00–08:00) | – | 1 | – |
+| | pro Handelstag | Anteil am Free-Limit |
+|---|---|---|
+| Anfragen (vor allem der 5-Sekunden-Takt) | ca. 10.100 | ca. 10 % |
+| Geschriebene Zeilen (inkl. Takt-Wecker) | ca. 11.000 | ca. 11 % |
+| Laufzeit (aktiv, 128 MB) | ca. 6.300 GB-s | ca. 48 % – das knappste Limit |
+| Geschriebene Daten | ca. 300 MB (vorher 1,1 GB) | – |
+| CPU-Zeit | ca. 17 s (vorher 37 s) | – |
+| Gespeicherter Spielstand | ca. 5 MB (vorher 13 MB), größte Zeile ca. 400 KB | – |
+| Nacht (22:00–08:00) | 1 Anfrage | – |
 
 Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seitenaufrufe. Statische Dateien (HTML, JavaScript) zählen nicht mit.
 
-**Den Verbrauch prüfen:** Als Admin siehst du unter „Bank & Prämien → Verwaltung → Spielerliste laden“ die heutigen Anfragen, geschriebenen Zeilen und den aktuellen Takt.
+**Den Verbrauch prüfen:** Als Admin siehst du unter „Bank & Prämien → Verwaltung → Spielerliste laden“ die heutigen Anfragen, geschriebenen Zeilen, die geschätzte Laufzeit (GB-s), die geschriebene Datenmenge und den aktuellen Takt.
 
 **Gut zu wissen:** Im Free-Plan können keine Kosten entstehen. Würde ein Limit trotzdem erreicht, antwortet die Börse bis 0:00 UTC mit Fehlern; danach geht es normal weiter.
 

@@ -1,5 +1,6 @@
 // NOVEX Börse – Browser-Einstieg: Anmeldung, Live-Verbindung, Navigation, Ereignisse
 import { BUILD } from './version.js';
+import { unpackSeries } from './pack.js';
 import { S, E, $, esc, toast, getJSON, post, actions, inputs, changes, setRefresh, berlinNow, act } from './ui/store.js';
 import { togglePop, hidePop } from './ui/glossary.js';
 import { hover } from './ui/chart.js';
@@ -87,6 +88,7 @@ async function loadState() {
     if (r.status === 401) { showAuth(); return; }
     if (r.status !== 200) { toast('Server nicht erreichbar.', 'dn'); return; }
     if (checkBuild(r.data.b)) return;
+    for (const id in r.data.M.inst) { const x = r.data.M.inst[id]; x.c1 = unpackSeries(x.c1); x.cD = unpackSeries(x.cD); } // kompakt übertragene Kerzen
     E.setMarket(r.data.M); S.seq = r.data.M.seq || 0; S.A = E.normalizeAccount(r.data.acct); S.ins = r.data.ins || { hints: [] }; S.BANK = r.data.bank; S.BOARD = r.data.board; S.ME = r.data.me; S.lastTick = Date.now();
   } finally { loading = false; }
 }
