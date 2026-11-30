@@ -604,9 +604,9 @@ export function totals(A) {
   for (const id in A.pos) sec += posValue(id, A.pos[id]);
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0;
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0;
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent, vent, liquid: A.cash + sec + der + pend + fxv + dep, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent - loans };
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank, vent, bank, liquid: A.cash + sec + der + pend + fxv + dep, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank - loans };
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }
