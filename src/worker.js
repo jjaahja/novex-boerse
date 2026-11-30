@@ -187,7 +187,8 @@ export class Exchange extends DurableObject {
       for (const q in ex) { xs[id] = ex; break; }
     }
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
-    const msg = { type: 'tick', b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
+    const pp = M.pulse ? M.pulse.posts.filter(p => p.n > (this.pulseN || 0)) : []; if (pp.length) this.pulseN = pp[pp.length - 1].n;
+    const msg = { type: 'tick', pulse: pp.length ? pp : undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
     const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV };
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
@@ -472,6 +473,7 @@ export class Exchange extends DurableObject {
       else if (t === 'vmemo') err = E.vMemo(A, { m: String(b.m || '') });
       else if (t === 'vsec') err = E.vSecondary(A, { p: n(b.p) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
+      else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it });
       else if (t === 'vbreak') err = E.vBreak(A);
       else if (t === 'vleak') err = E.vLeak(A, { k: String(b.k || '') });
       else if (t === 'vguid') err = E.setGuidance(A, { rev: n(b.rev), eps: n(b.eps) });
@@ -481,7 +483,7 @@ export class Exchange extends DurableObject {
       else err = this.economy(A, b);
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }

@@ -32,6 +32,12 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Später bringst du es per Börsengang zurück an die Börse.
   - Vier kleine Nebenwerte sind realistische erste Ziele.
 - **Absicherung & Auto-Orders:** Stop-Loss, Take-Profit und Trailing-Stop lassen sich nachträglich für Aktien, ETFs, Anleihen, Hebelprodukte und Fremdwährung einrichten. Teilmengen und OCO sind möglich. Zielkurs, Abstand und erwarteter Gewinn sind live verknüpft, die Linien erscheinen im Chart.
+- **NOVEX Pulse – Social Feed der Börse:**
+  - Strukturierte Posts (max. 240 Zeichen): Aktie, Haltung (Bullish, Bearish, Beobachte), optional „Position verifizieren“ (echter Positionswert als Badge) und „Investitionsabsicht ankündigen“. Eigene Ansicht „Pulse“ und ein Abschnitt in jeder Aktien-Detailansicht.
+  - Whale-Effekt: Market Clout wächst logarithmisch mit dem Nettovermögen (inkl. Startup) und den Followern. Unter 100.000 € ignoriert der Markt dich, ab ca. 250.000 € bewegen Posts kleinere Werte, ab einigen Millionen bist du ein Market Mover. Kurswirkung: Overshoot nach etwa 30 Minuten, danach klingt sie ab (nur transient). Angekündigte Orders preist der Markt sofort teilweise ein – die eigene Order wird teurer.
+  - Glaubwürdigkeit (Start 60 %): Calls werden nach 5 Tagen ausgewertet; Treffer bringen Glaubwürdigkeit und Follower.
+  - Pump & Dump: Wer kurz nach einem Hype-Post in die eigene Rally verkauft, wird von NPCs entlarvt, verliert Glaubwürdigkeit und landet bei der Finanzaufsicht (Bußgeld, Handelsstopp, Postingsperre).
+  - NPCs (Fonds, Retail-Trader, Medien, CEOs/Analysten) reagieren nur auf Ereignisse: große Kursbewegungen, Makro-News, Börsengänge und Durchbrüche von Spieler-Firmen, Posts mit hohem Clout, Bear-Posts gegen ihre Firma.
 - **Benachrichtigungen:**
   - Glocke mit Verlauf der letzten 30 Ereignisse, die ohne eigenes Zutun passieren: Margin Calls, Notverkäufe, Knock-outs, Zwangsschließungen, ausgeführte Limit- und Stop-Orders, Dividenden, Kupons, neue Startup-Entscheidungen.
   - Frühwarnungen: Kredit über 90 % des Beleihungswerts, Turbo weniger als 3 % vor der Knock-out-Schwelle, CFD mit 30 % Margin-Verlust, noch 1 Handelsstunde bis zum Ende eines Margin Calls.

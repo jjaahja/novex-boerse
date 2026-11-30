@@ -9,7 +9,7 @@ export function render() {
   const U = S.UI;
   return `<div class="grid2"><div class="stack" style="gap:16px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><h1 class="h1">${U.newsView === 'cal' ? 'Termine' : 'Nachrichten'}</h1>
-    <div class="seg"><button data-a="nview" data-v="feed" class="${U.newsView === 'feed' ? 'on' : ''}">Nachrichten</button><button data-a="nview" data-v="cal" class="${U.newsView === 'cal' ? 'on' : ''}">Kalender</button></div></div>
+    <div class="seg"><button data-a="nview" data-v="feed" class="${U.newsView === 'feed' ? 'on' : ''}">Nachrichten</button><button data-a="nview" data-v="cal" class="${U.newsView === 'cal' ? 'on' : ''}">Kalender</button><button data-go="pulse">Pulse</button></div></div>
     ${U.newsView === 'feed' ? `<div class="chips" role="tablist">${CATS.map(c => `<button class="chip ${U.newsCat === c[0] ? 'on' : ''}" data-a="ncat" data-v="${c[0]}">${c[1]}</button>`).join('')}</div><div id="n-list"></div>`
       : `<p class="lead" style="margin:0">Was in den nächsten Wochen ansteht. Bereite dein Depot vor: Vor Quartalszahlen und Zinsentscheiden schwanken die Kurse stärker.</p><div id="n-cal"></div>`}
   </div><aside class="stack"><section class="sec"><h2>So liest du die Nachrichten</h2>
