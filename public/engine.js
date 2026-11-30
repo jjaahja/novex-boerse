@@ -22,7 +22,7 @@ const SIG_M = 0.14, SIG_S = 0.09, SIG_C = 0.10, VS = 0.76, VSH = VS * Math.sqrt(
 
 export let M = null;
 // Erweiterungspunkte für events.js (Marktphasen, Quartalszahlen, Termine) und wealth.js (Konto-Funktionen)
-const HOOK = { init: [], gap: [], open: [], close: [], step: [], mark: [] };
+const HOOK = { init: [], gap: [], open: [], close: [], step: [], mark: [], trade: [], news: [] };
 export function hook(name, fn) { HOOK[name].push(fn); }
 const run = (name, ...a) => { for (const f of HOOK[name]) f(...a); };
 // Beim Laden: abgeleitete Parameter neu berechnen und neu hinzugekommene Produkte in den laufenden Markt einfügen
@@ -329,6 +329,7 @@ export function addNews(txt, tone, ids, o = {}) {
   ids = ids ? (Array.isArray(ids) ? ids : [ids]) : [];
   M.news.unshift({ n: M.nseq++, t: M.t, txt, sub: o.sub || '', tone, ids, id: ids[0] || null, cat: o.cat || (ids.length ? 'company' : 'macro'), eff: o.eff === undefined ? null : o.eff, rumor: !!o.rumor, p: o.p === undefined ? null : o.p });
   if (M.news.length > 300) M.news.length = 300;
+  run('news', M.news[0]);
 }
 // Grund für die heutige Kursbewegung merken („Warum bewegt sich der Kurs?“)
 export function setWhy(x, txt, eff) { x.why = { t: M.t, txt, eff }; }
@@ -526,7 +527,7 @@ export function normalizeAccount(A) {
 export const NF_KINDS = { risk: 'Risiko', order: 'Orders', money: 'Erträge', venture: 'Startup', info: 'Sonstiges' };
 export function noteKind(msg, tone) {
   const m = String(msg);
-  if (/Margin Call|Notverkauf|Knock-out|wertlos|insolvent|Zwangsschließung|Warnung|Frist|Liquidation/i.test(m)) return 'risk';
+  if (/Margin Call|Notverkauf|Knock-out|wertlos|insolvent|Zwangsschließung|Warnung|Frist|Liquidation|Bußgeld|Aufsicht|Manipulation/i.test(m)) return 'risk';
   if (/Startup|Board|Gründer/.test(m)) return 'venture';
   if (/ausgeführt|Order|Stopp|Stop-Loss|Take-Profit|Fondskauf|Fondsverkauf|ausgelöst|Fälligkeit|Teilausführung|gestrichen/.test(m)) return 'order';
   if (tone === 'div' || /Dividende|Kupon|Zins|Prämie|Bonus|Tilgung/.test(m)) return 'money';
@@ -637,6 +638,7 @@ export function executeMarket(A, x, side, qty, o = {}) {
   else { const p = A.pos[x.id], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[x.id]; }
   if (e.fee) { ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name); }
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: o.label || (dir > 0 ? 'Kauf' : 'Verkauf'), q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl });
+  run('trade', A, x, side, e.q, e.px, e.amount);
   ENV.dirty(A); return e;
 }
 function fillOrder(A, o) {
@@ -659,6 +661,7 @@ function fillOrder(A, o) {
   ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name);
   o.avg = (o.avg * o.filled + e.px * e.q) / (o.filled + e.q); o.filled += e.q; o.status = o.filled >= o.qty ? 'ausgeführt' : 'teilausgeführt';
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: dir > 0 ? 'Kauf' : 'Verkauf', q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: dir < 0 ? pnl : null });
+  run('trade', A, x, o.side, e.q, e.px, e.amount);
   const mv = x.price / pre - 1;
   if (Math.abs(mv) >= 0.03) addNews(`Großorder bewegt ${x.name}: ${pct(mv, 1)} nach ${dir > 0 ? 'Kauf' : 'Verkauf'} über ${fmtBig(e.amount)} €`, dir, x.id);
   ENV.note(A, `${dir > 0 ? 'Kauf' : 'Verkauf'} ausgeführt: ${fmtQty(x, e.q)} ${x.name} zu ${fmtPx(x, e.px)}${o.status === 'teilausgeführt' ? ' (Teilausführung)' : ''}`, dir > 0 ? 'up' : 'dn');
@@ -667,7 +670,7 @@ function fillOrder(A, o) {
 }
 const okNum = (v, max = 1e15) => typeof v === 'number' && isFinite(v) && v > 0 && v <= max;
 export function placeOrder(A, s) {
-  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (Insider-Verdacht).`;
+  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const x = M.inst[s.iid];
   if (!x || !isTradable(x)) return 'Dieses Wertpapier ist nicht börslich handelbar.';
   if (s.side !== 'buy' && s.side !== 'sell') return 'Ungültige Orderrichtung.';
@@ -716,7 +719,7 @@ export function cancelOrder(A, id) {
   o.status = 'gestrichen'; o.note = 'vom Kunden gelöscht'; ENV.dirty(A); return null;
 }
 export function placeFundOrder(A, iid, side, val) {
-  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (Insider-Verdacht).`;
+  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const x = M.inst[iid]; if (!x || x.cls !== 'fund') return 'Unbekannter Fonds.';
   if (A.orders.filter(isOpen).length >= 50) return 'Maximal 50 offene Orders.';
   if (side === 'buy') {
@@ -847,7 +850,7 @@ export function estDeriv(d) {
   return { Q, units, Se, liq: Se - d.dir * 0.5 * d.margin / (units * fx), move: permRatio(u, d.dir, Q) - 1, tooBig: Q > maxQ(u) };
 }
 export function openDeriv(A, d) {
-  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (Insider-Verdacht).`;
+  if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const u = M.inst[d.und];
   if (!isUnd(u)) return 'Ungültiger Basiswert.';
   if (!M.isOpen) return 'Hebelprodukte sind nur zu Börsenzeiten handelbar (täglich 08:00–22:00).';
