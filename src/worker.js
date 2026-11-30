@@ -9,10 +9,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as E from '../public/market.js';
 import { BUILD } from '../public/version.js';
+import { packSeries, unpackSeries } from '../public/pack.js';
 
 const TICK_MS = 5000;               // Live-Takt bei offener Börse
-const HOT_SAVE_MS = 60000;          // Marktzustand sichern (zusätzlich sofort nach jedem Trade)
-const CANDLE_SAVE_MS = 15 * 60000;  // Kerzenhistorie sichern
+const HOT_SAVE_MS = 120000;         // Marktzustand sichern (nach Trades spätestens nach TOUCH_SAVE_MS, vor dem Einschlafen immer)
+const CANDLE_SAVE_MS = 30 * 60000;  // Kerzenhistorie sichern (zusätzlich zum Börsenschluss und vor dem Einschlafen)
 const LAZY_SAVE_MS = 15 * 60000;    // Vermögensverlauf der Konten sichern
 const IDLE_SAVE_MS = 60000;         // Ohne Verbindungen: Restliches nach 1 Minute sichern, dann schlafen
 const MAX_TABS = 3;                 // gleichzeitige Verbindungen je Spieler
@@ -20,7 +21,10 @@ const CHUNK = 10;                   // Wertpapiere je Kerzen-Zeile
 const SESSION_DAYS = 30;
 const DAY = 86400000;
 // Tageskontingent des Free-Plans (Durable Objects, setzt um 00:00 UTC zurück) – Annahme, siehe README
-export const BUDGET = { req: 100000, wr: 100000 };
+export const BUDGET = { req: 100000, wr: 100000, gbs: 13000 };
+const MEM_GB = 0.125;               // abgerechneter Arbeitsspeicher je aktivem Durable Object (128 MB)
+const ROW_MAX = 1.5e6;              // Sicherheitsgrenze je Zeile (Cloudflare: höchstens 2 MB je Wert)
+const TOUCH_SAVE_MS = 10000;        // nach Trades: Marktzustand spätestens nach 10 s sichern
 
 export default {
   async fetch(req, env) {
@@ -63,7 +67,7 @@ export class Exchange extends DurableObject {
     this.accts = new Map(); this.dirty = new Set(); this.lazy = new Set(); this.inbox = new Map(); this.fails = new Map();
     this.bank = null; this.bankDirty = false; this.hotDirty = false; this.candlesDirty = false; this.touched = false; this.legacy = false;
     this.lastHot = Date.now(); this.lastCandles = Date.now(); this.lastLazy = Date.now(); this.lastBoard = 0; this.savedClose = 0; this.resync = false; this.wasOpen = null;
-    this.usage = { day: utcDay(), req: 0, wr: 0 };
+    this.usage = { day: utcDay(), req: 0, wr: 0, awake: 0, wb: 0 }; this.lastAct = 0; this.ccKeys = null; this.ccOld = false; this.feedSig = '';
     try { ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch { }
     ctx.blockConcurrencyWhile(async () => this.boot());
   }
@@ -73,11 +77,13 @@ export class Exchange extends DurableObject {
   }
 
   /* ---------- Nutzung & Drosselung ---------- */
-  bump(kind, n = 1) { const d = utcDay(); if (this.usage.day !== d) this.usage = { day: d, req: 0, wr: 0 }; this.usage[kind] += n; }
-  pressure() { this.bump('req', 0); return Math.max(this.usage.req / BUDGET.req, this.usage.wr / BUDGET.wr); }
+  bump(kind, n = 1) { const d = utcDay(); if (this.usage.day !== d) this.usage = { day: d, req: 0, wr: 0, awake: 0, wb: 0 }; this.usage[kind] = (this.usage[kind] || 0) + n; }
+  // Laufzeit schätzen: Zeit seit der letzten Aktivität, höchstens 10 s je Abstand (so lange bleibt ein Objekt ohne Arbeit wach)
+  awake() { const now = Date.now(); if (this.lastAct) this.bump('awake', Math.min(now - this.lastAct, 10000) / 1000); this.lastAct = now; }
+  pressure() { this.bump('req', 0); return Math.max(this.usage.req / BUDGET.req, this.usage.wr / BUDGET.wr, (this.usage.awake || 0) * MEM_GB / BUDGET.gbs); }
   tickMs() { const p = this.pressure(); return p < 0.5 ? TICK_MS : p < 0.7 ? 15000 : p < 0.85 ? 60000 : 300000; }
   saveFactor() { const p = this.pressure(); return p < 0.5 ? 1 : p < 0.7 ? 3 : 10; }
-  usageInfo() { return { day: new Date(this.usage.day * DAY).toISOString().slice(0, 10), req: this.usage.req, wr: this.usage.wr, budget: BUDGET, tickMs: this.tickMs(), online: this.ctx.getWebSockets().length }; }
+  usageInfo() { return { day: new Date(this.usage.day * DAY).toISOString().slice(0, 10), req: this.usage.req, wr: this.usage.wr, gbs: Math.round((this.usage.awake || 0) * MEM_GB), mbWritten: Math.round((this.usage.wb || 0) / 1048576), budget: BUDGET, tickMs: this.tickMs(), online: this.ctx.getWebSockets().length }; }
 
   /* ---------- Laden ---------- */
   boot() {
@@ -93,12 +99,15 @@ export class Exchange extends DurableObject {
       if (m._usage && m._usage.day === utcDay()) this.usage = m._usage;
       delete m._usage;
       for (const id in m.inst) { const x = m.inst[id]; x.c1 = []; x.cH = []; x.cD = []; x.ts = []; } // auch von der Börse genommene Werte
-      for (const r of s.exec("SELECT v FROM blob WHERE k LIKE 'cc:%'").toArray()) { try { const o = JSON.parse(r.v); for (const id in o) if (m.inst[id]) Object.assign(m.inst[id], o[id]); } catch { } }
+      const cc2 = s.exec("SELECT k, v FROM blob WHERE k LIKE 'cc2:%'").toArray(); this.ccKeys = new Set(cc2.map(r => r.k));
+      for (const r of cc2) { try { const o = JSON.parse(r.v); for (const id in o) { const x = m.inst[id]; if (!x) continue; const c = o[id]; x.c1 = unpackSeries(c.c1); x.cH = unpackSeries(c.cH); x.cD = unpackSeries(c.cD); x.ts = c.ts || []; } } catch { } }
+      if (!cc2.length) for (const r of s.exec("SELECT v FROM blob WHERE k LIKE 'cc:%'").toArray()) { this.ccOld = true; try { const o = JSON.parse(r.v); for (const id in o) if (m.inst[id]) Object.assign(m.inst[id], o[id]); } catch { } } // altes Format → einmalig umschreiben
+      const fd = get('feed'); if (fd) { try { const f = JSON.parse(fd); if (f.news) m.news = f.news; if (f.nseq) m.nseq = f.nseq; if (f.pulse) m.pulse = f.pulse; } catch { } }
       for (const r of s.exec("SELECT k, v FROM blob WHERE k LIKE 'c:%'").toArray()) { // ältere Speicherform: eine Zeile je Wertpapier
         this.legacy = true; const id = r.k.slice(2); if (m.inst[id] && !m.inst[id].c1.length) { try { Object.assign(m.inst[id], JSON.parse(r.v)); } catch { } }
       }
       E.setMarket(m);
-      if (this.legacy) this.candlesDirty = true;
+      if (this.legacy || this.ccOld) this.candlesDirty = true;
     } else { E.createWorld(berlinNow()); this.hotDirty = true; this.candlesDirty = true; }
     this.savedClose = E.M.lastClose;
     const cfg = this.cfg(), b = get('bank');
@@ -118,30 +127,41 @@ export class Exchange extends DurableObject {
     });
     this.advance();
     this.wasOpen = E.M.isOpen;
-    this.flush(true);
+    this.flush(true, true);
   }
 
   /* ---------- Speichern (nur Geändertes) ---------- */
-  put(k, v) { this.sql.exec('INSERT INTO blob (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); this.bump('wr'); }
+  put(k, v) { this.sql.exec('INSERT INTO blob (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v); this.bump('wr'); this.bump('wb', v.length); }
   saveHot() {
     const M = E.M, inst = {};
     for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
-    this.put('market', JSON.stringify(Object.assign({}, M, { inst, _usage: this.usage }), round9));
+    // News und Pulse in eigener Zeile – nur schreiben, wenn sich dort etwas geändert hat
+    const sig = M.nseq + ':' + (M.pulse && M.pulse.useq || 0);
+    if (sig !== this.feedSig) { this.put('feed', JSON.stringify({ news: M.news, nseq: M.nseq, pulse: M.pulse }, round9)); this.feedSig = sig; }
+    this.put('market', JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined, _usage: this.usage }), round9));
     this.lastHot = Date.now(); this.hotDirty = false; this.touched = false;
   }
+  // Kerzen kompakt (public/pack.js): ~3× kleiner. Zeilen über ROW_MAX werden geteilt, verwaiste Zeilen gelöscht.
   saveCandles() {
-    const ids = E.M.ids;
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const o = {}; for (const id of ids.slice(i, i + CHUNK)) { const x = E.M.inst[id]; o[id] = { c1: x.c1, cH: x.cH, cD: x.cD, ts: x.ts }; }
-      this.put('cc:' + (i / CHUNK), JSON.stringify(o, round8));
-    }
+    const ids = E.M.ids, keys = new Set(); let n = 0;
+    const write = list => {
+      const o = {}; for (const id of list) { const x = E.M.inst[id], dec = E.dig(x) + 1; o[id] = { c1: packSeries(x.c1, dec), cH: packSeries(x.cH, dec), cD: packSeries(x.cD, dec), ts: x.ts }; }
+      const v = JSON.stringify(o, round8);
+      if (v.length > ROW_MAX && list.length > 1) { const h = Math.ceil(list.length / 2); write(list.slice(0, h)); write(list.slice(h)); return; }
+      const k = 'cc2:' + n++; this.put(k, v); keys.add(k);
+    };
+    for (let i = 0; i < ids.length; i += CHUNK) write(ids.slice(i, i + CHUNK));
+    const stale = this.ccKeys ? [...this.ccKeys].filter(k => !keys.has(k)) : []; for (const k of stale) { this.sql.exec('DELETE FROM blob WHERE k = ?', k); this.bump('wr'); }
+    this.ccKeys = keys;
+    if (this.ccOld) { const c = this.sql.exec("SELECT COUNT(*) AS n FROM blob WHERE k LIKE 'cc:%'").one().n; this.sql.exec("DELETE FROM blob WHERE k LIKE 'cc:%'"); this.bump('wr', c); this.ccOld = false; }
     if (this.legacy) { const n = this.sql.exec("SELECT COUNT(*) AS n FROM blob WHERE k LIKE 'c:%'").one().n; this.sql.exec("DELETE FROM blob WHERE k LIKE 'c:%'"); this.bump('wr', n); this.legacy = false; }
     this.lastCandles = Date.now(); this.candlesDirty = false; this.savedClose = E.M.lastClose;
   }
-  saveAcct(A) { this.sql.exec('INSERT INTO accounts (uid, v) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET v = excluded.v', A.uid, JSON.stringify(A, round9)); this.bump('wr'); this.lazy.delete(A.uid); }
+  saveAcct(A) { const v = JSON.stringify(A, round9); this.sql.exec('INSERT INTO accounts (uid, v) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET v = excluded.v', A.uid, v); this.bump('wr'); this.bump('wb', v.length); this.lazy.delete(A.uid); }
   saveBank() { this.put('bank', JSON.stringify(this.bank)); this.bankDirty = false; }
-  // force: alles Ungespeicherte jetzt schreiben (vor dem Einschlafen)
-  flush(force) {
+  // force: alles Ungespeicherte jetzt schreiben (vor dem Einschlafen).
+  // boot: beim Aufwachen die Kerzen nur schreiben, wenn beim Nachholen ein Börsenschluss lag oder das Format migriert wird – sonst im normalen Rhythmus.
+  flush(force, boot) {
     for (const uid of this.dirty) {
       const A = this.accts.get(uid); if (!A) continue;
       this.saveAcct(A);
@@ -151,8 +171,8 @@ export class Exchange extends DurableObject {
     this.dirty.clear();
     if (this.bankDirty) this.saveBank();
     const now = Date.now(), f = this.saveFactor();
-    if (this.hotDirty && (force || this.touched || now - this.lastHot >= HOT_SAVE_MS * f)) this.saveHot();
-    if (this.candlesDirty && (force || this.savedClose !== E.M.lastClose || now - this.lastCandles >= CANDLE_SAVE_MS * f)) this.saveCandles();
+    if (this.hotDirty && (force || (this.touched && now - this.lastHot >= TOUCH_SAVE_MS) || now - this.lastHot >= HOT_SAVE_MS * f)) this.saveHot();
+    if (this.candlesDirty && ((force && !boot) || this.legacy || this.ccOld || this.savedClose !== E.M.lastClose || now - this.lastCandles >= CANDLE_SAVE_MS * f)) this.saveCandles();
     if (this.lazy.size && (force || now - this.lastLazy >= LAZY_SAVE_MS * f)) { for (const uid of [...this.lazy]) { const A = this.accts.get(uid); if (A) this.saveAcct(A); } this.lazy.clear(); this.lastLazy = now; }
   }
   unsaved() { return this.hotDirty || this.candlesDirty || this.bankDirty || this.lazy.size > 0 || this.dirty.size > 0; }
@@ -198,7 +218,8 @@ export class Exchange extends DurableObject {
   macMsg() { const m = E.M.mac; if (!m) return undefined; const { h, ...rest } = m; if (this.sentMacDay !== m.day) { this.sentMacDay = m.day; rest.h = h; } return rest; }
   marketForClient() {
     const M = E.M, inst = {};
-    for (const id in M.inst) { const x = M.inst[id]; inst[id] = Object.assign({}, x, { c1: x.c1.slice(-120), cH: [], cD: x.cD.slice(-30), ts: x.ts.slice(0, 8) }); } // lange Verläufe lädt die Detailansicht bei Bedarf (/api/hist)
+    // lange Verläufe lädt die Detailansicht bei Bedarf (/api/hist); die kurzen Reihen gehen kompakt mit (public/pack.js, der Browser entpackt)
+    for (const id in M.inst) { const x = M.inst[id], dec = E.dig(x) + 1; inst[id] = Object.assign({}, x, { c1: packSeries(x.c1.slice(-120), dec), cH: [], cD: packSeries(x.cD.slice(-30), dec), ts: x.ts.slice(0, 8) }); }
     return Object.assign({}, M, { inst, sec: undefined, seq: this.seq || 0 }); // Geheimnisse (Überraschungen, Gerüchte, nächste Phase) bleiben auf dem Server
   }
   broadcastBoard() { this.lastBoard = Date.now(); this.broadcast({ type: 'board', board: this.board(), bank: this.publicBank() }); }
@@ -212,7 +233,7 @@ export class Exchange extends DurableObject {
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur <= now || cur > at + 1000) { await this.ctx.storage.setAlarm(at); this.bump('wr'); } // abgelaufene Wecker gelten als nicht gesetzt
   }
-  async alarm() { this.acting = null;
+  async alarm() { this.acting = null; this.awake();
     this.bump('req');
     this.advance();
     const online = this.ctx.getWebSockets().length > 0, open = E.M.isOpen;
@@ -221,7 +242,7 @@ export class Exchange extends DurableObject {
     this.flush(!online || !open); // niemand online oder Börse zu → alles sichern, danach darf das Objekt schlafen
     await this.schedule();
   }
-  async webSocketMessage(ws, msg) { this.bump('req'); if (msg === 'ping') this.send(ws, 'pong'); }
+  async webSocketMessage(ws, msg) { this.bump('req'); this.awake(); if (msg === 'ping') this.send(ws, 'pong'); }
   async webSocketClose(ws, code) { this.bump('req'); try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code, 'Verbindung beendet'); } catch { } await this.schedule(); }
   async webSocketError(ws) { try { ws.close(1011, 'Fehler'); } catch { } }
 
@@ -352,7 +373,7 @@ export class Exchange extends DurableObject {
 
   /* ---------- HTTP ---------- */
   async fetch(req) {
-    this.bump('req');
+    this.bump('req'); this.awake();
     let res;
     try { this.advance(); res = await this.handle(req); }
     catch (err) { console.error(err && err.stack || err); res = json({ error: 'Interner Fehler. Bitte noch einmal versuchen.' }, 500); }
@@ -374,7 +395,10 @@ export class Exchange extends DurableObject {
     if (req.method === 'GET') {
       if (path === '/api/session') { const A = await this.auth(req); return json({ user: A ? { name: A.name, admin: this.isAdmin(A) } : null, registration: !!String(this.env.INVITE_CODE || '').trim() }); }
       const A = await this.auth(req); if (!A) return json({ error: 'Bitte anmelden.' }, 401);
-      if (path === '/api/state') return new Response(JSON.stringify({ b: BUILD, me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, M: this.marketForClient(), acct: A, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+      if (path === '/api/state') { // Markt mit 7 gültigen Stellen (wie der Live-Takt), Konto mit 9 (Geldbeträge bleiben centgenau)
+        const head = JSON.stringify({ b: BUILD, me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8);
+        return new Response(head.slice(0, -1) + ',"M":' + JSON.stringify(this.marketForClient(), round7) + ',"acct":' + JSON.stringify(A, round9) + '}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+      }
       if (path === '/api/board') return json({ board: this.board(), bank: this.publicBank() });
       if (path === '/api/hist') { const x = E.M.inst[String(url.searchParams.get('id') || '')]; if (!x) return json({ error: 'Nicht gefunden.' }, 404); return new Response(JSON.stringify({ id: x.id, c1: x.c1, cH: x.cH || [], cD: x.cD.slice(-260) }, round8), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }); } // lange Kursverläufe nur bei Bedarf
       return json({ error: 'Nicht gefunden.' }, 404);

@@ -38,7 +38,7 @@ export function update() {
 }
 function admin() {
   const u = S.adm.usage, bar = (v, m) => `<div class="meter" style="margin:4px 0 10px"><i style="width:${Math.min(100, v / m * 100).toFixed(1)}%;${v / m > 0.7 ? 'background:var(--dn)' : ''}"></i></div>`;
-  $('#p-admin').innerHTML = (u ? `<div class="lines"><div><span>Cloudflare-Anfragen heute</span><b>${fmt(u.req, 0)} / ${fmt(u.budget.req, 0)}</b></div>${bar(u.req, u.budget.req)}<div><span>Geschriebene Zeilen heute</span><b>${fmt(u.wr, 0)} / ${fmt(u.budget.wr, 0)}</b></div>${bar(u.wr, u.budget.wr)}<div><span>Live-Takt</span><b>alle ${fmt(u.tickMs / 1000, 0)} s</b></div></div>` : '') +
+  $('#p-admin').innerHTML = (u ? `<div class="lines"><div><span>Cloudflare-Anfragen heute</span><b>${fmt(u.req, 0)} / ${fmt(u.budget.req, 0)}</b></div>${bar(u.req, u.budget.req)}<div><span>Geschriebene Zeilen heute</span><b>${fmt(u.wr, 0)} / ${fmt(u.budget.wr, 0)}</b></div>${bar(u.wr, u.budget.wr)}${u.budget.gbs ? `<div><span>Laufzeit heute (geschätzt)</span><b>${fmt(u.gbs || 0, 0)} / ${fmt(u.budget.gbs, 0)} GB-s</b></div>${bar(u.gbs || 0, u.budget.gbs)}<div><span>Geschriebene Daten heute</span><b>${fmt(u.mbWritten || 0, 0)} MB</b></div>` : ''}<div><span>Live-Takt</span><b>alle ${fmt(u.tickMs / 1000, 0)} s</b></div></div>` : '') +
     `<div class="tbl"><table><tbody>${S.adm.users.map(x => `<tr><td>${esc(x.name)}</td><td>${x.name === S.ME.name ? '' : `<button class="btn sm ghost" data-a="admdel" data-v="${esc(x.name)}">${S.admConfirm === x.name ? 'Wirklich löschen?' : 'Löschen'}</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 actions.bonus = async el => { el.disabled = true; await act({ type: 'bonus' }); };
