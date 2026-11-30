@@ -16,8 +16,8 @@ hook('open', days => {
     // Guthabenzinsen (täglich berechnet, monatlich gutgeschrieben) und Kreditzinsen
     if (A.cash > 0) A.intAcc += Math.min(A.cash, CASH_RATE_CAP) * Math.max(0, lz) * days / 365;
     for (const c of CCYS) if (A.fxc[c] > 0) A.fxAcc[c] += A.fxc[c] * ccyEur(c) * Math.max(0, rateOf(c)) * days / 365;
-    if (A.cash < 0) { const k = r2(-A.cash * creditRate(A) * days / 365); if (k > 0) { A.cash -= k; ENV.collect(k); book(A, 'debt', -k, 'Zinsen Wertpapierkredit'); ENV.dirty(A); } }
-    for (const l of A.loans || []) { const k = r2(l.amt * (lz + l.spread) * days / 365); if (k > 0) { A.cash -= k; ENV.collect(k); book(A, 'debt', -k, 'Zinsen Unternehmenskredit'); ENV.dirty(A); } }
+    if (A.cash < 0) { const k = r2(-A.cash * creditRate(A) * days / 365); if (k > 0) { A.cash -= k; const pb = ENV.prime ? ENV.prime(k, -A.cash) : 0; ENV.collect(k - pb); book(A, 'debt', -k, 'Zinsen Wertpapierkredit'); ENV.dirty(A); } }
+    for (const l of A.loans || []) { const k = r2(l.amt * (lz + l.spread) * days / 365); if (k > 0) { A.cash -= k; const pb = ENV.prime ? ENV.prime(k, l.amt) : 0; ENV.collect(k - pb); book(A, 'debt', -k, 'Zinsen Unternehmenskredit'); ENV.dirty(A); } }
     const mk = monthKey(M.t);
     if (A.intMonth && A.intMonth !== mk) {
       const eur = r2(A.intAcc), fx = r2(CCYS.reduce((s, c) => s + A.fxAcc[c], 0));

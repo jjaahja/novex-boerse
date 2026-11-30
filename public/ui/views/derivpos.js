@@ -6,8 +6,10 @@ import { drawChart } from '../chart.js';
 import { av, sinceBars, newsItem, whyText } from '../parts.js';
 import { autoRow } from './detail.js';
 const { fmt, fmtE, fmtPx, fDate, fTime, dig, derivValue, derivLev, derivName, q2e } = E;
-const KIND = { ko: 'Turbo-Optionsschein (Knock-out)', fac: 'Faktor-Zertifikat', opt: 'Optionsschein', cfd: 'CFD' };
-const TERM = { ko: 'ko', fac: 'fac', opt: 'opt', cfd: 'cfd' };
+const KIND = { ko: 'Turbo-Optionsschein (Knock-out)', fac: 'Faktor-Zertifikat', opt: 'Optionsschein', cfd: 'CFD', disc: 'Discount-Zertifikat', bonus: 'Bonus-Zertifikat' };
+const TERM = { ko: 'ko', fac: 'fac', opt: 'opt', cfd: 'cfd', disc: 'disc', bonus: 'bonus' };
+// Emittent mit Rating (nur bei Produkten aus dem Emittenten-Katalog)
+const issTag = p => p.iss && E.issuer(p.iss) ? ` · Emittent ${esc(E.issuer(p.iss).nm)} <span class="pill ${E.issRating(p.iss)[2] >= 0.03 ? 'crit' : E.issRating(p.iss)[2] >= 0.01 ? 'warn' : 'ok'}">${E.issRating(p.iss)[0]}</span>${p.hc ? ` <span class="pill crit">Haircut ${Math.round(p.hc * 100)} %</span>` : ''}` : '';
 
 export const posOf = pid => (S.A.derivs || []).find(p => String(p.pid) === String(pid));
 // Kurs des Basiswerts beim Kauf: gespeichert (neue Positionen) oder aus dem Kursverlauf (ältere)
@@ -40,7 +42,7 @@ export function render(pid) {
   const p = posOf(pid), U = S.UI; if (!p) return `<div class="stack"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button><p class="empty">Diese Hebelposition gibt es nicht mehr – sie wurde geschlossen oder ist ausgeknockt. Details stehen im Geldfluss und unter Orders.</p></div>`;
   const u = E.I(p.und), mode = p.kind === 'opt' ? 'und' : (U.dpMode || 'val');
   return `<div class="grid2"><div class="stack" style="gap:0">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button>${av(u)}<div style="min-width:0"><h1 class="h1" style="font-size:22px">${esc(derivName(p))}</h1><span class="small fg2">${KIND[p.kind]} ${info(TERM[p.kind])} · auf <button class="link" data-go="i-${u.id}">${esc(u.name)}</button></span></div></div>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button>${av(u)}<div style="min-width:0"><h1 class="h1" style="font-size:22px">${esc(derivName(p))}</h1><span class="small fg2">${KIND[p.kind]} ${info(TERM[p.kind])} · auf <button class="link" data-go="i-${u.id}">${esc(u.name)}</button>${issTag(p)}</span></div></div>
     <div id="dp-me"></div>
     <div class="ranges" style="margin:18px 0 6px"><span class="small fg2" id="dp-span"></span><span class="sp"></span>${p.kind !== 'opt' ? `<button data-a="dpmode" data-v="val" class="${mode === 'val' ? 'on' : ''}">Mein Wert</button><button data-a="dpmode" data-v="und" class="${mode === 'und' ? 'on' : ''}">Basiswert</button>` : ''}</div>
     <div class="chart-wrap"><canvas id="dp-chart" class="chart" aria-label="Verlauf seit dem Kauf"></canvas></div>
@@ -63,12 +65,13 @@ export function update(pid) {
       <div><span class="label">Aktueller Wert</span><b>${fmtE(v)}</b><span class="small fg2">${p.kind === 'cfd' ? 'Eigenkapital der Position' : fmt(p.n, 0) + ' Stück'}</span></div>
       <div><span class="label">Rendite ${info('unreal')}</span><b class="${sc(g)}">${signE(g)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
       <div><span class="label">Einsatz</span><b>${fmtE(p.cost)}</b><span class="small fg2">gekauft ${fDate(p.t)} ${fTime(p.t)}</span></div>
-      <div><span class="label">Hebel aktuell ${info('lever')}</span><b>${isFinite(lev) && lev > 0 ? fmt(lev, 1) + '×' : '–'}</b><span class="small fg2">${p.dir > 0 ? 'Long – setzt auf steigende Kurse' : 'Short – setzt auf fallende Kurse'}</span></div></div>
+      <div><span class="label">Hebel aktuell ${info('lever')}</span><b>${isFinite(lev) && lev > 0 ? fmt(lev, 1) + '×' : '–'}</b><span class="small fg2">${p.kind === 'disc' || p.kind === 'bonus' ? 'Seitwärts – Rendite bei stabilen Kursen' : p.kind === 'opt' ? (p.cp === 'C' ? 'Call – setzt auf steigende Kurse' : 'Put – setzt auf fallende Kurse') : p.dir > 0 ? 'Long – setzt auf steigende Kurse' : 'Short – setzt auf fallende Kurse'}</span></div></div>
     <div class="lines" style="margin-top:8px">
       <div><span>Basiswert beim Kauf → jetzt</span><b>${S0 ? fmtPx(u, S0) + ' → ' : ''}${fmtPx(u, u.price)}${du !== null ? ` <span class="${sc(du * p.dir)}">(${pctS(du, 1)})</span>` : ''}</b></div>
       ${p.kind === 'ko' ? `<div><span>Knock-out-Schwelle ${info('ko')}</span><b>${fmtPx(u, p.K)}</b></div><div><span>Abstand zum Knock-out</span><b class="${koDist < 0.03 ? 'dn' : koDist < 0.08 ? 'amb' : ''}">${pctS(koDist, 1)}${koDist < 0.08 ? ' – knapp' : ''}</b></div>` : ''}
       ${p.kind === 'opt' ? `<div><span>Basispreis</span><b>${fmtPx(u, p.K)}</b></div><div><span>Verfall</span><b>${fDate(p.exp)} · noch ${Math.max(0, Math.ceil((p.exp - E.M.t) / 864e5))} Tage</b></div>` : ''}
       ${p.kind === 'fac' ? `<div><span>Faktor</span><b>${p.F}× täglich angepasst</b></div>` : ''}
+      ${p.kind === 'disc' || p.kind === 'bonus' ? `${p.kind === 'bonus' ? `<div><span>Bonuslevel / Barriere ${info('bonus')}</span><b>${fmtPx(u, p.B)} / ${fmtPx(u, p.bar)}${p.hit ? ' – berührt' : ` · Abstand ${pctS((u.price - p.bar) / u.price, 1)}`}</b></div>` : ''}<div><span>Cap ${info('disc')}</span><b>${fmtPx(u, p.cap)}</b></div><div><span>Fälligkeit</span><b>${fDate(p.exp)} · noch ${Math.max(0, Math.ceil((p.exp - E.M.t) / 864e5))} Tage</b></div>` : ''}
       ${p.kind === 'cfd' ? `<div><span>Einstieg</span><b>${fmtPx(u, p.entry)}</b></div><div><span>Sicherheitsleistung (Margin)</span><b>${fmtE(p.margin)} · ${isFinite(mc) ? fmt(mc * 100, 0) + ' % gedeckt' : '–'}</b></div><div><span>Finanzierungskosten bisher</span><b>${fmtE(p.fin || 0)}</b></div>` : ''}
     </div></section>`;
   const s = series(p, u, mode);
@@ -88,6 +91,8 @@ export function update(pid) {
   $('#dp-how').textContent = p.kind === 'ko' ? `Du gewinnst ${p.dir > 0 ? 'bei steigenden' : 'bei fallenden'} Kursen von ${u.name} – mit Hebel. Erreicht der Kurs ${fmtPx(u, p.K)}, verfällt der Turbo sofort (Knock-out) und der Einsatz ist weg.`
     : p.kind === 'fac' ? `Jede Tagesbewegung von ${u.name} wirkt ${p.F}-fach ${p.dir > 0 ? '' : 'umgekehrt '}auf deinen Wert. Weil der Hebel täglich neu angepasst wird, kostet Seitwärtsgeschwanke über die Zeit Geld.`
     : p.kind === 'opt' ? `Ein ${p.cp === 'C' ? 'Call' : 'Put'} gewinnt, wenn ${u.name} ${p.cp === 'C' ? 'über' : 'unter'} ${fmtPx(u, p.K)} steht. Mit jedem Tag verliert er an Zeitwert – bis zum Verfall am ${fDate(p.exp)}.`
+    : p.kind === 'disc' ? `Du kaufst ${u.name} mit Rabatt, dafür ist der Gewinn bei ${fmtPx(u, p.cap)} gedeckelt. Am ${fDate(p.exp)} bekommst du den Kurs, höchstens aber den Cap ausgezahlt – ideal für seitwärts laufende Kurse.`
+    : p.kind === 'bonus' ? (p.hit ? `Die Barriere ${fmtPx(u, p.bar)} wurde berührt – der Bonus ist weg. Das Zertifikat zahlt am ${fDate(p.exp)} den Kurs, höchstens ${fmtPx(u, p.cap)}.` : `Bleibt ${u.name} bis ${fDate(p.exp)} immer über ${fmtPx(u, p.bar)}, bekommst du mindestens ${fmtPx(u, p.B)} (höchstens ${fmtPx(u, p.cap)}) – auch wenn der Kurs leicht fällt. Berührt er die Barriere, entfällt der Bonus.`)
     : `Ein CFD bildet ${u.name} ${p.lev}-fach ab. Sinkt deine Sicherheit auf 50 %, wird die Position automatisch geschlossen.`;
   $('#dp-und').innerHTML = `<div class="lines"><div><span><button class="link" data-go="i-${u.id}">${esc(u.name)}</button></span><b>${fmtPx(u, u.price)} <span class="${sc(E.chg(u))}">${pctS(E.chg(u))}</span></b></div></div><p class="note" style="margin-top:6px">${esc(whyText(u))}</p>`;
   const news = E.M.news.filter(n => (n.ids || [n.id]).includes(u.id)).slice(0, 5);

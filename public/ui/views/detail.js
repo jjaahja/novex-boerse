@@ -5,6 +5,7 @@ import { drawChart, drawBars } from '../chart.js';
 import { av, subOf, whyText, newsItem, row, CLS, isEtc, sinceBars } from '../parts.js';
 import { openOrder, openReview, openAuto } from './order.js';
 import * as Pulse from './pulse.js';
+import * as Dx from './dx.js';
 const { fmt, fmtE, fmtBig, fmtPx, fmtQty, dig, fDate, fTime, chg, dayStart, posValue, SECTORS, STORY, OWNER, ownerLevel, members, bookP, isBook, marginal, maxQ, qAtLimit, unitVal, q2e, bidAsk, rateOf } = E;
 const RANGES = [['1T', '1T'], ['1W', '1W'], ['1M', '1M'], ['1J', '1J'], ['Max', 'Max']];
 
@@ -28,6 +29,7 @@ export function render(id) {
     ${x.comp ? `<section class="sec"><h2>Größte Bestandteile</h2><div class="rows" id="d-comp"></div></section>` : ''}
   </div><aside class="stack side-sticky">
     <section class="sec"><h2>Nachrichten</h2><p class="note" style="margin:-6px 0 8px">Zu diesem Wert, seiner Branche und Politik, die ihn betrifft.</p><div id="d-news"></div></section>
+    ${x.cls === 'stock' || x.cls === 'index' ? Dx.detailHTML(x.id) : ''}
     ${x.cls === 'stock' ? Pulse.detailHTML(x.id) : ''}
     ${isBook(x) || x.cls === 'etf' ? `<details class="more"><summary>Für Profis: Orderbuch & Umsätze</summary><div class="stack" style="padding-bottom:16px"><p class="note">Jede Order läuft durch dieses Buch. Große Orders kaufen sich durch mehrere Preisstufen ${info('impact')}</p><div id="d-book"></div><h2 class="sh" style="margin-top:12px">Letzte Umsätze</h2><div id="d-ts"></div></div></details>` : ''}
   </aside></div>`;
@@ -73,6 +75,7 @@ export function update(id) {
   $('#d-hint').innerHTML = h ? `<div class="celebrate" style="margin:16px 0 0"><span class="av">${h.dir > 0 ? '↑' : h.dir < 0 ? '↓' : '→'}</span><span><b>${esc(h.src)}: Die Zahlen am ${fDate(h.date, true).slice(0, 9)} werden ${h.dir > 0 ? 'eher besser' : h.dir < 0 ? 'eher schlechter' : 'eher im Rahmen'} als erwartet ausfallen.</b><br><span class="small fg2">Trefferquote etwa ${fmt(h.acc * 100, 0)} % – keine Garantie.</span></span></div>` : '';
   $('#d-kv').innerHTML = kv(x);
   if (x.cls === 'stock') { earnings(x); ownership(x); Pulse.detailUpdate(x.id); }
+  if (x.cls === 'stock' || x.cls === 'index') Dx.detailUpdate(x.id);
   const cp = $('#d-comp'); if (cp) cp.innerHTML = members(x).sort((a, b) => b.w - a.w).slice(0, 8).map(({ m, w }) => row(m, { right: `<b>${fmt(w * 100, 1)} %</b><small class="${sc(chg(m))}">${pctS(chg(m))}</small>`, noSpark: true })).join('');
   const peers = x.cls === 'stock' ? new Set(E.byCls('stock').filter(y => y.sector === x.sector).map(y => y.id)) : null, mine = (A.feed || []).filter(n => (n.ids || []).includes(x.id));
   const news = mine.concat(E.M.news.filter(n => { const ids = n.ids || [n.id]; return ids.includes(x.id) || (peers && (n.cat === 'politics' || n.cat === 'earn') && ids.some(id => peers.has(id)) && n.cat !== 'earn') || (x.comp && ids.some(id => x.comp.some(c => c.id === id)) && n.cat === 'politics'); })).sort((a, b) => b.t - a.t).slice(0, 8);

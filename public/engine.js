@@ -36,6 +36,8 @@ function normalize() {
   }
 }
 export const ENV = { accounts: () => [], note() { }, dirty() { }, fee() { }, event() { }, pay: () => 0, collect() { } };
+// Emittenten-Derivate (issuers.js) hängen sich hier ein: Bewertung, Kauf, Verkauf, Schwellen der Katalogprodukte
+export const DX = { own: null, value: null, quote: null, open: null, name: null, lev: null, prodLevels: null, prodHit: null, delta: null };
 export function setEnv(e) { Object.assign(ENV, e); }
 
 /* ---------- Hilfen ---------- */
@@ -70,13 +72,13 @@ export function fmtD(p) { return fmt(p, p < 1 ? 4 : p < 10 ? 3 : 2) + ' €'; }
 export const r2 = n => Math.round(n * 100) / 100;
 
 /* ---------- Black-Scholes ---------- */
-function ncdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989422804014327 * Math.exp(-x * x / 2); const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; }
-function bs(cp, S, K, T, r, q, v) {
+export function ncdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989422804014327 * Math.exp(-x * x / 2); const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x > 0 ? 1 - p : p; }
+export function bs(cp, S, K, T, r, q, v) {
   if (T <= 0 || v <= 0) return Math.max(0, cp === 'C' ? S - K : K - S);
   const sq = v * Math.sqrt(T), d1 = (Math.log(S / K) + (r - q + 0.5 * v * v) * T) / sq, d2 = d1 - sq;
   return cp === 'C' ? S * Math.exp(-q * T) * ncdf(d1) - K * Math.exp(-r * T) * ncdf(d2) : K * Math.exp(-r * T) * ncdf(-d2) - S * Math.exp(-q * T) * ncdf(-d1);
 }
-function bsDelta(cp, S, K, T, r, q, v) {
+export function bsDelta(cp, S, K, T, r, q, v) {
   if (T <= 0 || v <= 0) return cp === 'C' ? (S > K ? 1 : 0) : (S < K ? -1 : 0);
   const d1 = (Math.log(S / K) + (r - q + 0.5 * v * v) * T) / (v * Math.sqrt(T));
   return cp === 'C' ? Math.exp(-q * T) * ncdf(d1) : Math.exp(-q * T) * (ncdf(d1) - 1);
@@ -204,6 +206,11 @@ function compOf(spec) {
   else if (spec === 'TECHCAP') core.filter(s => s.sector === 'tech' || s.sector === 'semi').forEach(s => w[s.id] = s.shares * s.price);
   else w = Object.assign({}, spec);
   const tot = Object.values(w).reduce((a, b) => a + b, 0); return Object.keys(w).map(id => ({ id, w: w[id] / tot }));
+}
+// Eigener ETF einer Spielerbank (Produkt-Fabrik): handelbar wie jeder ETF, NAV aus den Bestandteilen
+export function addEtf(d) {
+  const x = addInst({ id: d.id, cls: 'etf', name: d.name, ter: d.ter, sprd: 0.0008, adv: d.adv || 5e6, comp: d.comp, ff: 1, prem: 0, price: d.px, nav: d.px, desc: d.desc || '', isin: isin(d.id, 950 + M.ids.length), volA: 0.18, iss: d.iss });
+  M.idsV = (M.idsV || 0) + 1; recomputeDerived(); return x;
 }
 // Legt alle definierten, aber noch fehlenden Produkte an (neue Welt oder Erweiterung eines gespeicherten Markts)
 function buildMissing() {
@@ -438,7 +445,7 @@ function step(dtMs) {
   }
   bondEvents();
   M.t += dtMs;
-  updateFactors(); processOrders(); checkDerivs();
+  processOrders(); checkDerivs();
   run('step', dtMs);
   const mark = Math.floor(M.t / (15 * MIN));
   if (mark !== M.eqMark) {
@@ -500,7 +507,7 @@ function openDay() {
   M.isOpen = true;
   bondEvents();
   run('open', days); // Zinsen, Festgeld, Sparpläne
-  updateFactors(); checkDerivs();
+  updateFactors(); M.dxDirty = 1; checkDerivs();
 }
 
 /* ---------- Konto ---------- */
@@ -602,9 +609,9 @@ export function totals(A) {
   for (const id in A.pos) sec += posValue(id, A.pos[id]);
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0;
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0;
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent, vent, liquid: A.cash + sec + der + pend + fxv + dep, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent - loans };
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank, vent, bank, liquid: A.cash + sec + der + pend + fxv + dep, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank - loans };
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }
@@ -761,13 +768,13 @@ function processFundOrders() {
 
 /* ---------- Derivate (Emittent sichert am Basiswert ab → Marktwirkung) ---------- */
 export const undList = () => [I('WELTIX'), ...byCls('stock'), ...byCls('fx'), ...byCls('cmd')];
-const isUnd = u => !!u && (u.cls === 'index' || u.cls === 'stock' || u.cls === 'fx' || u.cls === 'cmd');
-const undVol = u => u.cls === 'stock' || u.cls === 'cmd' ? u.vol : u.cls === 'index' ? 0.17 : u.volA;
+export const isUnd = u => !!u && (u.cls === 'index' || u.cls === 'stock' || u.cls === 'fx' || u.cls === 'cmd');
+export const undVol = u => u.cls === 'stock' || u.cls === 'cmd' ? u.vol : u.cls === 'index' ? 0.17 : u.volA;
 export const undCarry = u => u.cls === 'fx' ? rateOf(u.quote) - rateOf(u.base) : u.cls === 'cmd' ? rateOf('USD') : M.r;
-const undQ = u => u.cls === 'fx' ? rateOf(u.base) : u.cls === 'stock' ? u.dy : u.cls === 'cmd' ? 0 : 0.018;
-const undR = u => u.cls === 'fx' ? rateOf(u.quote) : u.cls === 'cmd' ? rateOf('USD') : M.r;
+export const undQ = u => u.cls === 'fx' ? rateOf(u.base) : u.cls === 'stock' ? u.dy : u.cls === 'cmd' ? 0 : 0.018;
+export const undR = u => u.cls === 'fx' ? rateOf(u.quote) : u.cls === 'cmd' ? rateOf('USD') : M.r;
 export const ratioFor = u => Math.pow(10, Math.floor(Math.log10(1000 / (u.price * q2e(u)))));
-const sig = (v, n = 5) => +v.toPrecision(n);
+export const sig = (v, n = 5) => +v.toPrecision(n);
 export const cfdRate = (u, dir) => u.cls === 'fx' ? (dir > 0 ? rateOf(u.quote) - rateOf(u.base) : rateOf(u.base) - rateOf(u.quote)) + 0.005 : (dir > 0 ? undCarry(u) + 0.03 : 0.03 - undCarry(u));
 /* Faktor-Zertifikate: konstanter Hebel, laufend angepasst (pfadabhängig), Ausgabe zu 10 € je Stück */
 export const FACTORS = [2, 3, 4, 5, 8, 10, 15, 20];
@@ -796,6 +803,7 @@ export function optQuote(p, n, side, hedgeUnits) {
 }
 export function cfdEquity(p, S) { const u = I(p.und); return p.margin + p.dir * p.units * ((S === undefined ? u.price : S) - p.entry) * q2e(u) - p.fin; }
 export function derivValue(p) {
+  if ((p.iss || p.kind === 'disc' || p.kind === 'bonus') && DX.value) return DX.value(p);
   const u = I(p.und);
   if (p.kind === 'ko') return p.n * Math.max(0, koIntr(p, u.price) - KO_SPR * u.price * p.r * q2e(u));
   if (p.kind === 'opt') return p.n * Math.max(0, optUnit(p, u.price) * 0.99 - 0.0001);
@@ -803,6 +811,7 @@ export function derivValue(p) {
   return Math.max(0, cfdEquity(p));
 }
 export function derivLev(p) {
+  if ((p.kind === 'disc' || p.kind === 'bonus') && DX.lev) return DX.lev(p);
   const u = I(p.und), S = u.price;
   if (p.kind === 'ko') { const d = p.dir * (S - p.K); return d > 0 ? S / d : Infinity; }
   if (p.kind === 'opt') { const v = optUnit(p, S); return v > 0 ? Math.abs(optDelta(p)) * S * p.r * q2e(u) / v : 0; }
@@ -810,6 +819,7 @@ export function derivLev(p) {
   const eq = cfdEquity(p); return eq > 0 ? p.units * S * q2e(u) / eq : Infinity;
 }
 export function derivName(p) {
+  if ((p.kind === 'disc' || p.kind === 'bonus') && DX.name) return DX.name(p);
   const u = I(p.und);
   if (p.kind === 'ko') return `Turbo ${p.dir > 0 ? 'Long' : 'Short'} ${u.name} · KO ${fmtPx(u, p.K)}`;
   if (p.kind === 'opt') return `${p.cp === 'C' ? 'Call' : 'Put'} ${u.name} ${fmtPx(u, p.K)} · ${fDate(p.exp)}`;
@@ -856,6 +866,7 @@ export function openDeriv(A, d) {
   if (!M.isOpen) return 'Hebelprodukte sind nur zu Börsenzeiten handelbar (täglich 08:00–22:00).';
   if (A.derivs.length >= 50) return 'Maximal 50 offene Hebelpositionen.';
   const L = LIC[A.lic || 0], av = availCash(A, undefined, true); // Hebelprodukte nur mit eigenem Geld
+  if (d.prod && DX.open) { const e = DX.open(A, d, L, av); if (e) return e; M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null; }
   if (d.kind === 'ko' || d.kind === 'opt') {
     if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
     if (d.budget > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;
@@ -905,7 +916,7 @@ export function openDeriv(A, d) {
     logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: d.dir > 0 ? 'Long' : 'Short', q: units, px: Se, amt: d.margin, fee: 0, pnl: null });
     ENV.note(A, `${derivName(pos)} eröffnet zu ${fmtPx(u, Se)}`, d.dir > 0 ? 'up' : 'dn');
   } else return 'Unbekannter Produkttyp.';
-  ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
+  M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
 }
 export function closeDeriv(A, pid, frac, reason) {
   const p = A.derivs.find(p => p.pid === pid); if (!p) return 'Position nicht gefunden.';
@@ -916,11 +927,12 @@ export function closeDeriv(A, pid, frac, reason) {
     p.val = facMark(p, u.price); p.ref = u.price;
     const Q = p.F * n * p.val, Se = u.price * avgRatio(u, -p.dir, Q);
     applyTrade(u, -p.dir, Q, true);
-    px = facMark(p, Se) * (1 - FAC_SPR); payout = n * px; q = n; p.n -= n;
-  } else if (p.kind === 'ko' || p.kind === 'opt') {
+    px = facMark(p, Se) * (1 - FAC_SPR) * (p.iss && DX.value ? DX.value(p, true) : 1); payout = n * px; q = n; p.n -= n;
+  } else if (p.kind === 'ko' || p.kind === 'opt' || p.kind === 'disc' || p.kind === 'bonus') {
     let n = Math.round(p.n * frac); if (n < 1) n = Math.min(1, p.n); frac = n / p.n; costPart = p.cost * frac;
-    const qq = p.kind === 'ko' ? koQuote(p, n, -1) : optQuote(p, n, -1, p.hu * frac);
+    const qq = (p.iss || p.kind === 'disc' || p.kind === 'bonus') && DX.quote ? DX.quote(p, n, -1, p.hu ? p.hu * frac : undefined) : p.kind === 'ko' ? koQuote(p, n, -1) : optQuote(p, n, -1, p.hu * frac);
     applyTrade(u, qq.hd, qq.Q, true); payout = n * qq.px; px = qq.px; q = n; p.n -= n; if (p.kind === 'opt') p.hu -= p.hu * frac;
+    if (p.iss && p.iss[0] === 'b' && DX.own && qq.fair !== undefined) DX.own(p, n * Math.max(0, qq.fair - qq.px)); // Spread an die emittierende Spielerbank
   } else {
     const units = p.units * frac, Q = units * u.price * q2e(u), Se = u.price * avgRatio(u, -p.dir, Q);
     applyTrade(u, -p.dir, Q, true);
@@ -933,13 +945,54 @@ export function closeDeriv(A, pid, frac, reason) {
   if (frac >= 0.999 || (p.kind !== 'cfd' && p.n <= 0) || (p.kind === 'cfd' && p.units <= 1e-12)) A.derivs.splice(A.derivs.indexOf(p), 1);
   else if (p.kind === 'fac') p.ref = u.price; // Restbestand ab jetzt vom Kurs nach dem Verkauf
   ENV.note(A, `${reason || (p.kind === 'cfd' ? 'Schließung' : 'Verkauf')}: ${derivName(p)} · Erlös ${fmtE(payout)} (${pnl >= 0 ? '+' : ''}${fmtE(pnl)})`, pnl >= 0 ? 'up' : 'dn');
-  ENV.event(A, 'derivClose', { pnl, cost: costPart }); ENV.dirty(A); return null;
+  M.dxDirty = 1; ENV.event(A, 'derivClose', { pnl, cost: costPart }); ENV.dirty(A); return null;
 }
+/* ---------- Schwellen-Index: der Tick prüft je Basiswert nur [lo, hi] statt aller Positionen ---------- */
+// Für jede Position die Kurse, bei denen etwas passiert (Knock-out, Warnung, Margin Call, Stop/Take-Profit, Totalverlust, Barriere).
+// lo = höchster Auslöser bei fallendem Kurs, hi = niedrigster bei steigendem. Zeitereignisse (Fälligkeiten) über M.dxNext.
+const LVL_BUF = 0.002; // Puffer für Währungseffekte (CFDs auf Fremdwährung)
+function posLevels(p, u, out) {
+  const S = u.price, lo = v => { if (v > out[0]) out[0] = v; }, hi = v => { if (v < out[1]) out[1] = v; };
+  if (p.kind === 'ko') { if (p.dir > 0) { lo(p.w ? p.K : p.K * 1.03); if (p.w) hi(p.K * 1.06); } else { hi(p.w ? p.K : p.K * 0.97); if (p.w) lo(p.K * 0.94); } }
+  else if (p.kind === 'fac') { const tgt = 0.005 / Math.max(1e-9, p.val), lvl = p.ref * (1 + (tgt - 1) / (p.F * p.dir)); if (p.dir > 0) lo(lvl); else hi(lvl); }
+  else if (p.kind === 'bonus') { if (!p.hit) lo(p.bar); }
+  else if (p.kind === 'cfd') {
+    const q = q2e(u), k = p.units * q; if (!(k > 0)) { lo(Infinity); return; }
+    const at = f => p.entry + p.dir * (f * p.margin - p.margin + (p.fin || 0)) / k; // Kurs, bei dem das Eigenkapital f × Margin erreicht
+    if (p.dir > 0) { lo(at(p.w ? 0.5 : 0.7) * (1 + LVL_BUF)); if (p.w) hi(at(0.85)); if (p.sl > 0) lo(p.sl); if (p.tp > 0) hi(p.tp); }
+    else { hi(at(p.w ? 0.5 : 0.7) * (1 - LVL_BUF)); if (p.w) lo(at(0.85)); if (p.sl > 0) hi(p.sl); if (p.tp > 0) lo(p.tp); }
+  }
+  if ((p.kind === 'opt' || p.kind === 'disc' || p.kind === 'bonus') && p.exp < M.dxNext) M.dxNext = p.exp;
+}
+function rebuildLevels() {
+  const L = {}; M.dxNext = Infinity;
+  const get = id => L[id] || (L[id] = [-Infinity, Infinity]);
+  for (const A of ENV.accounts()) for (const p of A.derivs) { const u = I(p.und); if (u) posLevels(p, u, get(p.und)); }
+  if (DX.prodLevels) DX.prodLevels(get);
+  M.dxLv = L; M.dxDirty = 0;
+}
+export const derivLevels = () => { if (!M.dxLv || M.dxDirty) rebuildLevels(); return M.dxLv; };
 function checkDerivs() {
+  if (!M.dxLv || M.dxDirty || (M.dxTick = (M.dxTick || 0) + 1) % 120 === 0) rebuildLevels(); // Sicherheitsnetz: regelmäßig neu aufbauen
+  if (M.t >= M.dxNext) { scanDerivs(null); return; }
+  const L = M.dxLv; let hit = null;
+  for (const id in L) { const S = M.inst[id] ? M.inst[id].price : NaN, l = L[id]; if (S <= l[0] || S >= l[1] || S !== S) (hit || (hit = new Set())).add(id); }
+  if (hit) scanDerivs(hit);
+}
+function scanDerivs(only) {
+  if (DX.prodHit) DX.prodHit(only);
+
   for (const A of ENV.accounts()) {
     let guard = 0;
     for (let i = 0; i < A.derivs.length && guard++ < 2000;) {
       const p = A.derivs[i], u = I(p.und), S = u.price;
+      if (only && !only.has(p.und)) { i++; continue; }
+      if (p.kind === 'bonus' && !p.hit && S <= p.bar) { p.hit = 1; ENV.note(A, `Barriere berührt: ${derivName(p)} – der Bonus entfällt, das Zertifikat läuft wie ein Discount weiter.`, 'dn', 'risk'); ENV.dirty(A); }
+      if ((p.kind === 'disc' || p.kind === 'bonus') && M.t >= p.exp) {
+        A.derivs.splice(i, 1); const pay = DX.value ? DX.value(p, false, S, true) : 0; A.cash += pay; const pnl = pay - p.cost; A.realized += pnl;
+        logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: 'Fälligkeit', q: p.n, px: p.n ? pay / p.n : 0, amt: pay, fee: 0, pnl });
+        ENV.note(A, `Fälligkeit ${derivName(p)}: Auszahlung ${fmtE(pay)}`, pay >= p.cost ? 'up' : 'dn'); ENV.event(A, 'derivClose', { pnl, cost: p.cost }); ENV.dirty(A); i = 0; continue;
+      }
       if (p.kind === 'ko' && p.dir * (S - p.K) <= 0) {
         A.derivs.splice(i, 1); applyTrade(u, -p.dir, p.n * p.r * S * q2e(u), false);
         A.realized -= p.cost; logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: 'Knock-out', q: p.n, px: 0, amt: 0, fee: 0, pnl: -p.cost });
@@ -973,12 +1026,14 @@ function checkDerivs() {
       i++;
     }
   }
+  rebuildLevels();
 }
 function overnightDerivs(days) {
   for (const A of ENV.accounts()) for (const p of A.derivs) {
     const u = I(p.und), c = undCarry(u);
-    if (p.kind === 'ko') { p.K = p.dir > 0 ? p.K * (1 + (c + 0.03) * days / 360) : p.K * (1 + (c - 0.03) * days / 360); ENV.dirty(A); }
+    if (p.kind === 'ko') { const f = p.fin ?? 0.03; p.K = p.dir > 0 ? p.K * (1 + (c + f) * days / 360) : p.K * (1 + (c - f) * days / 360); ENV.dirty(A); }
     if (p.kind === 'cfd') { p.fin += p.units * u.price * q2e(u) * cfdRate(u, p.dir) * days / 360; ENV.dirty(A); }
-    if (p.kind === 'fac') { p.val *= Math.exp(-facRate(u, p.dir, p.F) * days / 360); ENV.dirty(A); }
+    if (p.kind === 'fac') { p.val *= Math.exp(-(facRate(u, p.dir, p.F) + (p.fin ? p.fin - 0.01 : 0)) * days / 360); ENV.dirty(A); }
   }
+  M.dxDirty = 1;
 }
