@@ -37,7 +37,7 @@ function normalize() {
 }
 export const ENV = { accounts: () => [], note() { }, dirty() { }, fee() { }, event() { }, pay: () => 0, collect() { } };
 // Emittenten-Derivate (issuers.js) hängen sich hier ein: Bewertung, Kauf, Verkauf, Schwellen der Katalogprodukte
-export const DX = { value: null, quote: null, open: null, name: null, lev: null, prodLevels: null, prodHit: null, delta: null };
+export const DX = { own: null, value: null, quote: null, open: null, name: null, lev: null, prodLevels: null, prodHit: null, delta: null };
 export function setEnv(e) { Object.assign(ENV, e); }
 
 /* ---------- Hilfen ---------- */
@@ -932,6 +932,7 @@ export function closeDeriv(A, pid, frac, reason) {
     let n = Math.round(p.n * frac); if (n < 1) n = Math.min(1, p.n); frac = n / p.n; costPart = p.cost * frac;
     const qq = (p.iss || p.kind === 'disc' || p.kind === 'bonus') && DX.quote ? DX.quote(p, n, -1, p.hu ? p.hu * frac : undefined) : p.kind === 'ko' ? koQuote(p, n, -1) : optQuote(p, n, -1, p.hu * frac);
     applyTrade(u, qq.hd, qq.Q, true); payout = n * qq.px; px = qq.px; q = n; p.n -= n; if (p.kind === 'opt') p.hu -= p.hu * frac;
+    if (p.iss && p.iss[0] === 'b' && DX.own && qq.fair !== undefined) DX.own(p, n * Math.max(0, qq.fair - qq.px)); // Spread an die emittierende Spielerbank
   } else {
     const units = p.units * frac, Q = units * u.price * q2e(u), Se = u.price * avgRatio(u, -p.dir, Q);
     applyTrade(u, -p.dir, Q, true);

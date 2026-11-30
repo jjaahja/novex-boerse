@@ -91,23 +91,26 @@ DX.open = (A, d, L, av) => {
   if (p.kind === 'ko') { const lev = u.price / Math.abs(u.price - p.K); if (lev > L.ko) return `Hebel ${fmt(lev, 1)} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.ko}).`; }
   if (p.kind === 'opt' && !L.opt) return 'Optionsscheine brauchen die Derivate-Lizenz (Bank → Lizenzen).';
   if (p.kind === 'fac' && p.F > (L.fac || 3)) return `Faktor ${p.F} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.fac || 3}).`;
+  const own = p.iss && p.iss[0] === 'b' && DX.own; // Produkt einer Spielerbank: Risikolimit und Spread-Ertrag
   if (p.kind === 'fac') {
     const unit = FAC_PX * (1 + FAC_SPR + issuer(p.iss).spr), n = Math.floor(d.budget / unit + 1e-9); if (n < 1) return `Ein Faktor-Zertifikat kostet ${fmtE(unit)}.`;
+    if (own) { const e = DX.own(p, 0, p.dir * p.F * n * FAC_PX); if (e) return e; }
     const Q = p.F * n * FAC_PX, Se = u.price * avgRatio(u, p.dir, Q); applyTrade(u, p.dir, Q, true); A.cash -= n * unit;
     const pos = { pid: A.seq++, kind: 'fac', und: u.id, dir: p.dir, F: p.F, n, val: FAC_PX, ref: Se, cost: r2(n * unit), t: M.t, entryPx: unit, S0: Se, iss: p.iss, pr: p.id, fin: issuer(p.iss).fin };
-    A.derivs.push(pos); booked(A, pos, n, unit); gammaPush(u, p.dir * Q); return null;
+    A.derivs.push(pos); booked(A, pos, n, unit); gammaPush(u, p.dir * Q); if (own) DX.own(p, n * FAC_PX * issuer(p.iss).spr); return null;
   }
   // Stückzahl so, dass der Betrag inklusive Hedge-Slippage reicht
   let n = Math.floor(d.budget / Math.max(1e-6, dxQuote(p, 1, 1).px)); const cap = maxQ(u) / Math.max(1e-6, Math.abs(deltaOf(p, u.price)) * u.price * q2e(u)); n = Math.min(n, Math.floor(cap));
   while (n > 0 && n * dxQuote(p, n, 1).px > d.budget + 1e-6) n = Math.floor(n * 0.97);
   if (n < 1) return 'Betrag reicht nicht für ein Zertifikat.';
   const q = dxQuote(p, n, 1), cost = n * q.px; if (cost > av + 1e-6) return 'Nicht genug Guthaben.';
+  if (own) { const e = DX.own(p, 0, deltaOf(p, u.price) * n * u.price * q2e(u)); if (e) return e; }
   applyTrade(u, q.hd, q.Q, true); A.cash -= cost;
   const spec = { kind: p.kind, und: u.id, r: p.r, iss: p.iss, pr: p.id };
   for (const k of ['dir', 'cp', 'K', 'cap', 'B', 'bar', 'exp']) if (p[k] !== undefined) spec[k] = p[k];
   if (p.kind === 'ko') spec.fin = issuer(p.iss).fin;
   const pos = Object.assign({ pid: A.seq++, n, cost: r2(cost), t: M.t, entryPx: q.px, S0: u.price, hu: q.hu }, spec);
-  A.derivs.push(pos); booked(A, pos, n, q.px); gammaPush(u, q.hd * q.Q); return null;
+  A.derivs.push(pos); booked(A, pos, n, q.px); gammaPush(u, q.hd * q.Q); if (own) DX.own(p, n * Math.max(0, q.px - q.fair)); return null;
 };
 function booked(A, pos, n, px) {
   logHist(A, { t: M.t, id: pos.und, nm: productName(pos) + ' · ' + issuer(pos.iss).nm, side: 'Kauf', q: n, px, amt: r2(n * px), fee: 0, pnl: null });
@@ -168,7 +171,8 @@ hook('open', () => {
 function refill() {
   const X = dx(); const pool = byCls('stock').filter(u => !u.delisted && !u.player).sort((a, b) => b.price * b.shares * (b.advPct || 0.006) - a.price * a.shares * (a.advPct || 0.006)).slice(0, 14), hot = hypeList().map(I);
   for (const k in X.iss) { const i = X.iss[k]; if (i.own) continue; let have = X.prod.filter(p => p.iss === k).length, guard = 0;
-    while (have < DXCFG.perIss && X.prod.length < DXCFG.max && guard++ < 40) { const u = hot.length && Math.random() < 0.35 ? pick(hot) : Math.random() < 0.15 && I('WELTIX') ? I('WELTIX') : pick(pool); if (!u) break; X.prod.push(newProduct(i, u)); have++; } }
+    const cap = Math.min(DXCFG.max, 40 - X.prod.filter(p => p.iss[0] === 'b').length);
+    while (have < DXCFG.perIss && X.prod.length < cap && guard++ < 40) { const u = hot.length && Math.random() < 0.35 ? pick(hot) : Math.random() < 0.15 && I('WELTIX') ? I('WELTIX') : pick(pool); if (!u) break; X.prod.push(newProduct(i, u)); have++; } }
 }
 // Emittent fällt aus: Haircut auf alle seine Zertifikate, danach Rettung mit frischem Kapital
 function defaultIssuer(i) {

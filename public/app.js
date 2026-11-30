@@ -77,7 +77,7 @@ function update() {
 setRefresh(update);
 function updateStatus() {
   const M = E.M, now = berlinNow(), open = M.isOpen;
-  const st = open ? `<span><span class="dot on"></span>Börse offen</span>` : `<span><span class="dot"></span>Geschlossen<span class="hide-m"> · ab ${dayStart(nextOpenFrom(M.t)) === dayStart(now) ? '' : fDate(nextOpenFrom(M.t), true).slice(0, 2) + ' '}08:00</span></span>`;
+  const st = open ? `<span title="Börse offen"><span class="dot on"></span><span class="stl">Börse offen</span></span>` : `<span title="Geschlossen"><span class="dot"></span><span class="stl">Geschlossen</span><span class="hide-m stl"> · ab ${dayStart(nextOpenFrom(M.t)) === dayStart(now) ? '' : fDate(nextOpenFrom(M.t), true).slice(0, 2) + ' '}08:00</span></span>`;
   $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span>${Notify.bellHTML()}<button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
 }
 
@@ -139,7 +139,7 @@ async function applyTickInner(m) {
   S.seq = m.seq;
   Object.assign(M, { t: m.t, isOpen: m.isOpen, lv: m.lv, r: m.r, slope: m.slope, U: m.U, week: m.week, lastClose: m.lastClose, eqMark: m.eqMark });
   if (m.idsV !== undefined && M.idsV !== undefined && m.idsV !== M.idsV) { await loadState(); update(); return; } // Börsengang oder Delisting
-  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma']) if (m[k] !== undefined) M[k] = m[k];
+  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo']) if (m[k] !== undefined) M[k] = m[k];
   if (m.mac) M.mac = m.mac.h ? m.mac : Object.assign({}, m.mac, { h: (M.mac && M.mac.h) || [] });
   if (m.bank) S.BANK = m.bank;
   for (const id in m.d) {

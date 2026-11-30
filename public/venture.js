@@ -1046,7 +1046,7 @@ export function vIpo(A, b) {
   const gQ = last4.length > 1 && last4[0].arr > 0 ? Math.pow(v.arr / last4[0].arr, 1 / (last4.length - 1)) - 1 : 0.1;
   x.fin = { g: clamp(gQ * 4, -0.2, 1.2), fy: 0, rev: v.arr / 4, eps: ebitA * 0.75 / 4 / q.shares, hist, next: 0, nq: 0, fv: 1 };
   scheduleReport(x); M.idsV = (M.idsV || 0) + 1; recomputeDerived();
-  v.cash += q.raise; v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.ipoIx = M.inst.WELTIX ? M.inst.WELTIX.price : 0; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
+  v.cash += q.raise; if (ENV.ipoMandate) v.cash -= ENV.ipoMandate(A, id, v.name, q.raise); v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.ipoIx = M.inst.WELTIX ? M.inst.WELTIX.price : 0; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
   A.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
   book(A, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`);
   setWhy(x, `Börsengang zu ${fmt(q.P, 2)} €`, 0);

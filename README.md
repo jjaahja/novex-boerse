@@ -81,6 +81,25 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - VC-Runden mit Term Sheets, Cap Table, Führungskräfte gegen Gehalt oder ESOP, Gründerkredit über das Depot.
   - Börsengang als echte Aktie im Depot (Lock-up, Beleihung 55 %), danach CEO mit Guidance, Rückkauf und Dividende.
   - Im Nettovermögen zählt das Startup bis zum Börsengang mit Illiquiditätsabschlag (60 / 75 / 85 %).
+- **Emittenten-Derivate:** Drei KI-Investmentbanken (Novadex Capital Markets, RheinMain Investment, Nordic Quant Bank) emittieren Turbos, Optionsscheine, Faktor-, Discount- und Bonus-Zertifikate. Jede Aktie hat in der Detailansicht den Abschnitt „Derivate auf $TICKER“.
+  - Höchstens 40 aktive Produkte, aufgelegt auf liquide Werte und Pulse-Hype-Werte.
+  - Das Emittenten-Rating (AAA–CCC) folgt der Kernkapitalquote. Schlechte Bonität bedeutet einen Kursabschlag, eine Pleite einen Haircut.
+  - Die Banken hedgen per Delta. Viel einseitige Kundennachfrage erzeugt gedeckelten Gamma-Druck auf den Basiswert.
+  - Knock-outs werden je Tick über einen Schwellen-Index geprüft (O(1) je Basiswert).
+- **Meine Bank (Endgame):** Lizenz ab 5 Mio. € Nettovermögen und eigenem Börsengang oder 10.000 Pulse-Followern. Gegründet wird mit mindestens 2 Mio. € Kernkapital.
+  - *Bilanz & Zinsen:*
+    - T-Konto: Zentralbank-Reserve, Staatsanleihen, IG/HY-Kredite, Margin, Eigenbestand gegenüber Einlagen, Repo, Anleihen und Kernkapital.
+    - Giralgeldschöpfung begrenzt durch 8,5 % CET1 und 2 % Mindestreserve.
+    - Vier Regler, Stresstest, Bank Run und Rückkopplung auf die Geldmenge M2.
+  - *Research Desk:* Ratings mit Kursziel, Horizont und Investment-Case bewegen den Kurs und erscheinen als News und Pulse-Post. Trefferquote und Research-Ruf werden mitgeführt. Chinese Walls ahnden Interessenkonflikte mit Bußgeldern.
+  - *Produkt-Fabrik:*
+    - Eigene ETFs (3–8 Aktien, TER 0,15–1,20 %), handelbar für alle, mit AUM-Flüssen.
+    - Bank-Anleihen, deren Kupon vom Rating abhängt.
+    - Derivate-Desk: eigene Turbos und Zertifikate mit Risikolimit sowie Voll- oder Teil-Hedge.
+  - *Investment Banking:*
+    - Mandate für Börsengänge und Kapitalerhöhungen der KI-Firmen (etwa alle 4–6 Wochen) und für Spieler-Startups. Neue Aktien kommen in den Markt.
+    - Prime Brokerage (Anteil an allen Lombard- und Kreditzinsen) und Vermögensverwaltungs-Mandate.
+  - Der Bankwert (Kurs-Buchwert aus ROE und Ruf) zählt zum Nettovermögen.
 - **Depot-Analyse:** Aufteilung, Währungen, Streuung, Beta, Schwankung und Vergleich mit dem WELTIX (zeitgewichtete Rendite).
 
 Neue Produkte, die nach dem ersten Start hinzukommen, werden beim nächsten Deploy automatisch in den laufenden Markt eingefügt. Konten und Kurse bleiben dabei erhalten.

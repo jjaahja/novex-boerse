@@ -209,7 +209,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV };
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -504,6 +504,10 @@ export class Exchange extends DurableObject {
       else if (t === 'brate') err = E.publishRating(A, { id: String(b.id || ''), rt: n(b.rt), pt: n(b.pt), h: n(b.h), tag: b.tag ? String(b.tag) : null });
       else if (t === 'betf') err = E.createEtf(A, { tk: String(b.tk || ''), nm: String(b.nm || ''), ter: n(b.ter), comp: Array.isArray(b.comp) ? b.comp.slice(0, 8).map(c => ({ id: String(c && c.id || ''), w: n(c && c.w) })) : [] });
       else if (t === 'bbond') err = E.issueBond(A, { yrs: n(b.yrs), amt: n(b.amt), cpn: n(b.cpn) });
+      else if (t === 'bbid') err = E.bidMandate(A, { id: String(b.id || ''), fee: n(b.fee), band: String(b.band || '') });
+      else if (t === 'bwm') err = E.setWealth(A, { k: String(b.k || ''), on: !!b.on });
+      else if (t === 'bdx') err = E.issueDerivative(A, { und: String(b.und || ''), kind: String(b.kind || ''), dir: n(b.dir), lev: n(b.lev), mny: n(b.mny), h: n(b.h), spr: n(b.spr), fin: n(b.fin) });
+      else if (t === 'bdxset') err = E.setDesk(A, { hedge: b.hedge === undefined ? undefined : n(b.hedge), lim: b.lim === undefined ? undefined : n(b.lim) });
       else if (t === 'pvote') err = E.pulseVote(A, { n: n(b.n), v: n(b.v) });
       else if (t === 'preply') err = E.pulseReply(A, { n: n(b.n), tx: String(b.tx || ''), s: n(b.s) });
       else if (t === 'pedit') err = E.pulseEdit(A, { n: n(b.n), tx: String(b.tx || ''), s: n(b.s) });
@@ -519,7 +523,7 @@ export class Exchange extends DurableObject {
       else err = this.economy(A, b);
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }

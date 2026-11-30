@@ -146,3 +146,54 @@ actions.bkfeq = () => { const f = FB(), n = f.rows.filter(r => r.id).length || f
 actions.bkfgo = async el => { const f = FB(); el.disabled = true; const r = await act({ type: 'betf', nm: f.nm, tk: f.tk, ter: f.ter / 100, comp: f.rows.filter(x => x.id).map(x => ({ id: x.id, w: parseNum(x.w) })) }); el.disabled = false; if (r.ok) { S.UI.bkf = null; S.rebuild(); } };
 actions.bkby = el => { FB().yrs = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); last['bk-bt'] = ''; update(); };
 actions.bkbond = () => act({ type: 'bbond', yrs: FB().yrs, amt: parseNum(($('#bkb-amt') || {}).value || ''), cpn: (parseNum(($('#bkb-cpn') || {}).value || '') || 0) / 100 });
+
+/* ---------- Investment Banking ---------- */
+const IBU = () => S.UI.bki || (S.UI.bki = { fee: 3, band: 'fair' });
+TAB_HTML.ib = () => `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Offene Mandate ${info('ibank')}</h2><div id="bk-deals"></div></section>
+    <section class="sec"><h2>Begleitete Emissionen</h2><div id="bk-mand"></div></section></div>
+  <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Erträge</h2><div id="bk-inc"></div></section>
+    <section class="sec"><h2>Vermögensverwaltung ${info('wealth')}</h2><div id="bk-wm"></div></section>
+    <section class="sec"><h2>Compliance</h2><div id="bk-cpl"></div></section></aside></div>`;
+TAB_UPD.ib = b => {
+  const D = (E.M.ipo && E.M.ipo.list) || [], me = 'u' + S.A.uid, u = IBU();
+  put('bk-deals', D.length ? D.map(d => { const mine = d.bids.find(q => q.b === me);
+    return `<div class="dxc" style="margin-bottom:8px"><div class="dxh"><b>${d.kind === 'ipo' ? 'Börsengang' : 'Kapitalerhöhung'}: ${esc(d.nm)}</b><span class="sp"></span><span class="small fg2">Abschluss ${E.fDate(d.close)}</span></div>
+      <span class="small fg2">Volumen ${big(d.raise)}${d.sector ? ' · ' + esc(E.SECTORS[d.sector] || '') : ''} · ${d.bids.length} Gebot${d.bids.length === 1 ? '' : 'e'} von Spielerbanken</span>
+      ${mine ? `<span class="small">Dein Gebot: ${fmt(mine.fee * 100, 1)} % Gebühr, Spanne ${esc({ cons: 'konservativ', fair: 'marktgerecht', aggr: 'aggressiv' }[mine.band])}</span>` : ''}
+      <div class="pcrow"><label class="ptog">Gebühr <input class="inp" style="width:70px" id="bki-fee-${d.id}" inputmode="decimal" value="${fmt(u.fee, 1)}"> %</label><select class="inp sel" id="bki-band-${d.id}">${[['cons', 'Konservativ'], ['fair', 'Marktgerecht'], ['aggr', 'Aggressiv']].map(([k, l]) => `<option value="${k}" ${u.band === k ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn sm" data-a="bkbid" data-v="${d.id}">${mine ? 'Gebot ändern' : 'Bewerben'}</button></div></div>`; }).join('')
+    : '<p class="note">Gerade keine Emissionen. Etwa alle 4–6 Wochen plant eine KI-Firma einen Börsengang oder eine Kapitalerhöhung.</p>');
+  put('bk-mand', (b.mand || []).length ? `<div class="lines">${b.mand.slice().reverse().map(m => `<div><span>${m.id && E.I(m.id) ? `<button class="link ptk" data-go="i-${m.id}">${esc(m.nm)}</button>` : esc(m.nm)} <span class="small fg2">${E.fDate(m.t)}</span></span><b class="${m.ok ? 'up' : 'dn'}">${big(m.fee)}</b></div>`).join('')}</div>` : '<p class="note">Noch keine Mandate.</p>');
+  put('bk-inc', `<div class="lines"><div><span>Emissionsgebühren</span><b>${big(b.ibInc || 0)}</b></div><div><span>Prime Brokerage (Kreditzinsen der Trader)</span><b>${big(b.pbInc || 0)}</b></div><div><span>Margin-Finanzierung (Bilanz)</span><b>${big(b.mrg || 0)}</b></div><div><span>Derivate-Desk</span><b class="${sc(b.dxPnl || 0)}">${big((b.dxInc || 0) + (b.dxPnl || 0))}</b></div></div>`);
+  put('bk-wm', Object.entries(E.WM).map(([k, D]) => { const m = (b.wm || {})[k] || { aum: 0, on: 0, fees: 0, hw: 0 }, dd = m.hw > 0 ? 1 - m.aum / m.hw : 0;
+    return `<div class="rrow" style="grid-template-columns:1fr auto"><span><b>${D.name}</b> <span class="small fg2">${pct(D.eq, 0)} Aktien · Gebühr ${pct(D.fee, 1)} · max. Drawdown ${pct(D.dd, 0)}</span><br><span class="small">AUM ${big(m.aum)} · Gebühren ${big(m.fees)}${dd > 0.01 ? ` · <span class="${dd > D.dd ? 'dn' : 'amb'}">Drawdown ${pct(dd, 1)}</span>` : ''}</span></span><button class="pfb ${m.on ? 'on' : ''}" data-a="bkwm" data-v="${k}" aria-pressed="${!!m.on}">${m.on ? 'Angeboten' : 'Anbieten'}</button></div>`; }).join(''));
+  const c = b.cpl || 0; put('bk-cpl', `<div class="lines"><div><span>Compliance-Meter</span><b class="${c >= 50 ? 'dn' : c >= 25 ? 'amb' : 'up'}">${c >= 50 ? 'im Visier der Aufsicht' : c >= 25 ? 'erhöht' : 'unauffällig'}</b></div></div><div class="meter"><i style="width:${Math.min(100, c)}%"></i></div><p class="note">Kaufempfehlungen für eigene Positionen, eigene ETFs oder frisch begleitete Emissionen fallen auf. Ab 70: Bußgeld und Ruf-Verlust.</p>`);
+};
+actions.bkbid = el => { const id = el.dataset.v, fee = parseNum(($('#bki-fee-' + id) || {}).value || '3'), band = ($('#bki-band-' + id) || {}).value || 'fair'; IBU().fee = fee; IBU().band = band; act({ type: 'bbid', id, fee: fee / 100, band }); };
+actions.bkwm = el => { const k = el.dataset.v, on = el.getAttribute('aria-pressed') !== 'true'; act({ type: 'bwm', k, on }); };
+
+/* ---------- Derivate-Desk (in der Produkt-Fabrik) ---------- */
+const DK = () => S.UI.bkd || (S.UI.bkd = { und: '', kind: 'ko', dir: 1, lev: 5, mny: 1, h: 8, spr: 0.3, fin: 3 });
+const deskHTML = () => { const d = DK(), st = E.byCls('stock').filter(x => !x.delisted).sort((a, b) => a.name.localeCompare(b.name)), hot = E.hypeList(); if (!d.und && st.length) d.und = hot[0] || st[0].id;
+  return `<section class="sec"><h2>Derivate-Desk ${info('desk')}</h2>${hot.length ? `<p class="small" style="margin:0 0 8px">Pulse-Hype gerade: ${hot.map(id => `<button class="link ptk" data-a="bkdund" data-v="${id}">$${id}</button>`).join(' ')}</p>` : ''}
+    <div class="row2"><label class="field"><span>Basiswert</span><select class="inp" id="bkd-und">${st.map(x => `<option value="${x.id}" ${x.id === d.und ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Produkt</span><select class="inp" id="bkd-kind">${[['ko', 'Knock-Out'], ['opt', 'Optionsschein'], ['fac', 'Faktor'], ['disc', 'Discount'], ['bonus', 'Bonus']].map(([k, l]) => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="pcrow" style="margin:8px 0"><span class="chips">${[[1, 'Long / Call'], [-1, 'Short / Put']].map(([v, l]) => `<button class="chip ${d.dir === v ? 'on' : ''}" data-a="bkddir" data-v="${v}">${l}</button>`).join('')}</span>
+      <label class="ptog">Hebel <input class="inp" style="width:60px" id="bkd-lev" inputmode="decimal" value="${d.lev}"></label><label class="ptog">Strike/Cap/Barriere × Kurs <input class="inp" style="width:64px" id="bkd-mny" inputmode="decimal" value="${String(d.mny).replace('.', ',')}"></label></div>
+    <div class="pcrow"><label class="ptog">Spread % <input class="inp" style="width:60px" id="bkd-spr" inputmode="decimal" value="${String(d.spr).replace('.', ',')}"></label><label class="ptog">Finanzierung % p. a. <input class="inp" style="width:60px" id="bkd-fin" inputmode="decimal" value="${String(d.fin).replace('.', ',')}"></label><span class="chips">${[4, 8, 12].map(h => `<button class="chip ${d.h === h ? 'on' : ''}" data-a="bkdh" data-v="${h}">${h} Wo.</button>`).join('')}</span></div>
+    <div class="btns" style="margin-top:8px"><button class="btn sm" data-a="bkdgo">Derivat auflegen</button></div>
+    <h2 style="margin-top:16px">Risiko je Basiswert</h2><div id="bk-risk"></div>
+    <div class="pcrow" style="margin-top:8px"><span class="small fg2">Absicherung</span><span class="chips"><button class="chip" data-a="bkdhedge" data-v="1" id="bkdh-1">Voll-Hedge</button><button class="chip" data-a="bkdhedge" data-v="0.5" id="bkdh-05">Teil-Hedge</button></span><label class="ptog">Limit je Basiswert <input class="inp" style="width:110px" id="bkd-lim" inputmode="decimal"></label><button class="btn sm ghost" data-a="bkdlim">Setzen</button></div></section>`; };
+const prevFab = TAB_HTML.fab; TAB_HTML.fab = () => prevFab().replace('</aside></div>', deskHTML() + '</aside></div>');
+const prevFabU = TAB_UPD.fab; TAB_UPD.fab = b => { prevFabU(b); const own = ((E.M.dx && E.M.dx.prod) || []).filter(p => p.iss === 'b' + S.A.uid), net = b.net || {}, desk = b.desk || { hedge: 1, lim: E.DESK.lim };
+  put('bk-risk', `${own.length ? `<div class="lines">${own.map(p => `<div><span>${esc(E.productName(p))}</span><b class="small">${p.und}</b></div>`).join('')}</div>` : '<p class="note">Noch keine eigenen Derivate.</p>'}
+    ${Object.keys(net).length ? `<div class="lines" style="margin-top:8px">${Object.entries(net).map(([id, v]) => `<div><span>Netto-Kundendelta $${id}</span><b class="${Math.abs(v) > desk.lim * 0.8 ? 'dn' : ''}">${big(v)} / Limit ${big(desk.lim)}</b></div>`).join('')}</div>` : ''}
+    <div class="lines" style="margin-top:8px"><div><span>Spread-Erträge (Kundenhandel)</span><b>${big(b.dxInc || 0)}</b></div><div><span>Hedge-/Finanzierungs-Ergebnis</span><b class="${sc(b.dxPnl || 0)}">${big(b.dxPnl || 0)}</b></div></div>`);
+  for (const [v, id] of [[1, 'bkdh-1'], [0.5, 'bkdh-05']]) { const el = $('#' + id); if (el) el.classList.toggle('on', desk.hedge === v); } };
+changes['bkd-und'] = el => { DK().und = el.value; }; changes['bkd-kind'] = el => { DK().kind = el.value; };
+for (const k of ['lev', 'mny', 'spr', 'fin']) inputs['bkd-' + k] = el => { DK()[k] = parseNum(el.value) || DK()[k]; };
+actions.bkdund = el => { DK().und = el.dataset.v; const s = $('#bkd-und'); if (s) s.value = el.dataset.v; };
+actions.bkddir = el => { DK().dir = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); };
+actions.bkdh = el => { DK().h = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); };
+actions.bkdgo = () => { const d = DK(); act({ type: 'bdx', und: d.und, kind: d.kind, dir: d.dir, lev: d.lev, mny: d.mny, h: d.h, spr: d.spr / 100, fin: d.fin / 100 }); };
+actions.bkdhedge = el => act({ type: 'bdxset', hedge: +el.dataset.v });
+actions.bkdlim = () => act({ type: 'bdxset', lim: parseNum(($('#bkd-lim') || {}).value || '') });
