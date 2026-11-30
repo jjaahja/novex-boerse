@@ -54,9 +54,9 @@ export function go(route) {
 }
 S.go = go;
 function navHTML(bottom) {
-  const r = S.UI.route, act0 = isDetail(r) ? S.UI.back : r, badge = S.A && S.A.bonus.day !== dayStart(berlinNow());
+  const r = S.UI.route, act0 = isDetail(r) ? S.UI.back : r, badge = S.A && S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A);
   const active = bottom && ['ventures', 'makro', 'firmen', 'fortschritt'].includes(act0) ? 'mehr' : bottom && act0 === 'pulse' ? 'news' : act0;
-  return (bottom ? BNAV : NAV).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}</button>`).join('');
+  return (bottom ? BNAV : NAV).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
 }
 function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
 function buildView() {
@@ -70,7 +70,7 @@ S.redraw = updateView;
 function update() {
   if (!S.booted) return;
   updateStatus(); updateView(); Order.updateOrder(); Notify.syncTitle();
-  const badge = S.A.bonus.day !== dayStart(berlinNow()); if (badge !== !!$('#tabs .badge')) buildNav();
+  const badge = S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A); if (badge !== !!$('#tabs .badge') || pn !== S.navPn) { S.navPn = pn; buildNav(); }
 }
 setRefresh(update);
 function updateStatus() {
@@ -154,7 +154,7 @@ async function applyTickInner(m) {
   }
   for (const n of (m.news || []).slice().reverse()) if (!M.news.some(o => o.n === n.n)) M.news.unshift(n);
   M.news.sort((a, b) => b.n - a.n); if (M.news.length > 300) M.news.length = 300;
-  if (m.pulse && m.pulse.length) { const P = M.pulse || (M.pulse = { seq: 1, posts: [], cd: {} }), have = new Set(P.posts.map(p => p.n)); for (const p of m.pulse) if (!have.has(p.n)) P.posts.push(p); P.posts.sort((a, b) => a.n - b.n); if (P.posts.length > E.PULSE.max) P.posts.splice(0, P.posts.length - E.PULSE.max); P.seq = Math.max(P.seq, P.posts[P.posts.length - 1].n + 1); }
+  if (m.pulse) { E.pulseMerge(m.pulse); S.pulseV = (S.pulseV || 0) + 1; }
   S.lastTick = Date.now();
   update();
 }
