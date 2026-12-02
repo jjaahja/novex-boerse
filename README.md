@@ -115,6 +115,13 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
   - **Startup:** Kennzahlen (Kasse, PMF, Qualität, Kunden, Fokus, Moral …) und Phase setzen, Krise auslösen, Börsengang auslösen, schließen.
   - **Bank:** Bilanzposten ändern (Gegenbuchung über die Zentralbank-Reserve, die Bilanz bleibt ausgeglichen), Ruf und Regler setzen, Stresstest, Bank Run auslösen, abwickeln.
   - **Als Spieler ansehen:** zeigt alle Seiten genau so, wie der Spieler sie sieht, nur lesend.
+- **Startups:** Übersicht aller Spieler-Startups (Bewertung bzw. Marktkapitalisierung, ARR, Wachstum, EBIT, Kasse, Runway, PMF, Kunden), sortierbar.
+  - Ein Klick zeigt den Verlauf als Diagramm.
+  - **Prognose berechnen** (4, 8 oder 12 Perioden): Monte-Carlo-Fortschreibung des bisherigen Verlaufs mit 400 Pfaden.
+    - Diagramm mit Median und Spanne P10–P90.
+    - Tabelle für Bewertung, ARR, Umsatz, EBIT, Kasse, Kunden und Gründeranteil.
+    - Dazu Insolvenzrisiko und Chance auf Börsenreife.
+  - Gerechnet wird im Browser, ohne Serverlast.
 - **Markt:**
   - Kurs eines Werts um bis zu ±50 % bewegen (optional mit Schlagzeile), Crash oder Rally, Marktphase starten.
   - Leitzins setzen, eigene Breaking News.

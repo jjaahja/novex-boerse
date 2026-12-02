@@ -100,3 +100,42 @@ export function drawBars(cv, groups, o = {}) {
     g.textAlign = 'left';
   });
 }
+
+// Prognose-Fächer: Historie als Linie, Prognose als gestrichelter Median mit Band P10–P90.
+// hist: [[t, v]], fc: { t: [], p10: [], p50: [], p90: [] } oder null; o: { fmt }
+const dd = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'UTC' });
+export function drawFan(cv, hist, fc, o = {}) {
+  if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css(), f = o.fmt || (v => fmt(v, 0));
+  g.font = `12px ${C.f}`;
+  if (!hist.length && !fc) { g.fillStyle = C.mute; g.fillText('Noch keine Perioden abgeschlossen', 4, 20); return; }
+  const padR = 70, padT = 12, padB = 22, pw = W - padR, ph = H - padT - padB;
+  const ts = hist.map(h => h[0]).concat(fc ? fc.t : []), t0 = ts[0], t1 = ts[ts.length - 1] > t0 ? ts[ts.length - 1] : t0 + 1;
+  let hi = -Infinity, lo = Infinity; for (const h of hist) { hi = Math.max(hi, h[1]); lo = Math.min(lo, h[1]); }
+  if (fc) for (let i = 0; i < fc.t.length; i++) { hi = Math.max(hi, fc.p90[i]); lo = Math.min(lo, fc.p10[i]); }
+  if (lo > 0) lo = 0; if (hi - lo < 1e-9) hi = lo + 1; hi += (hi - lo) * 0.06;
+  const X = t => (t - t0) / (t1 - t0) * pw, Y = v => padT + (hi - v) / (hi - lo) * ph;
+  const st = niceStep((hi - lo) / 4); g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.mute; g.textBaseline = 'middle';
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(f(v), pw + 8, y); }
+  const last = hist.length ? hist[hist.length - 1] : null;
+  if (fc && fc.t.length) {
+    const pts = (k) => (last ? [[last[0], last[1]]] : []).concat(fc.t.map((t, i) => [t, fc[k][i]]));
+    const up = pts('p90'), dn = pts('p10').reverse();
+    g.beginPath(); up.forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); dn.forEach(([t, v]) => g.lineTo(X(t), Y(v))); g.closePath();
+    g.fillStyle = C.up + '2e'; g.fill();
+    g.beginPath(); pts('p50').forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); g.strokeStyle = C.up; g.lineWidth = 2; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
+    if (last) { const x = Math.round(X(last[0])) + 0.5; g.strokeStyle = C.line2; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke(); g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.fillText('heute', Math.min(x + 4, pw - 34), padT + 10); }
+  }
+  if (hist.length) { g.beginPath(); hist.forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); g.strokeStyle = C.fg; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); if (hist.length === 1) { g.fillStyle = C.fg; g.beginPath(); g.arc(X(hist[0][0]), Y(hist[0][1]), 3, 0, Math.PI * 2); g.fill(); } }
+  g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(dd(t0), 0, H - 5); g.textAlign = 'right'; g.fillText(dd(t1), pw, H - 5); g.textAlign = 'left';
+  // Fadenkreuz: nächster Punkt (Historie oder Prognose)
+  if (hover.id === cv.id && hover.x >= 0 && hover.x <= pw) {
+    const pts = hist.map(h => ({ t: h[0], v: h[1] })).concat(fc ? fc.t.map((t, i) => ({ t, v: fc.p50[i], lo: fc.p10[i], hi: fc.p90[i] })) : []);
+    let best = pts[0]; for (const p of pts) if (Math.abs(X(p.t) - hover.x) < Math.abs(X(best.t) - hover.x)) best = p;
+    const x = X(best.t), y = Y(best.v); g.strokeStyle = C.line2; g.beginPath(); g.moveTo(Math.round(x) + 0.5, padT); g.lineTo(Math.round(x) + 0.5, padT + ph); g.stroke();
+    g.fillStyle = C.bg; g.strokeStyle = best.lo !== undefined ? C.up : C.fg; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); g.stroke();
+    const l1 = (best.lo !== undefined ? 'Median ' : '') + f(best.v), l2 = dd(best.t) + (best.lo !== undefined ? ` · ${f(best.lo)} – ${f(best.hi)}` : '');
+    g.font = `600 13px ${C.f}`; const w1 = g.measureText(l1).width; g.font = `12px ${C.f}`; const w2 = g.measureText(l2).width, bw = Math.max(w1, w2) + 20, bx = clamp(x - bw / 2, 0, pw - bw);
+    g.fillStyle = C.bg; g.strokeStyle = C.line2; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, 38, 8) : g.rect(bx, 0, bw, 38); g.fill(); g.stroke();
+    g.fillStyle = C.fg; g.font = `600 13px ${C.f}`; g.fillText(l1, bx + 10, 16); g.fillStyle = C.mute; g.font = `12px ${C.f}`; g.fillText(l2, bx + 10, 31);
+  }
+}

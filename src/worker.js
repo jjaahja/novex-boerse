@@ -395,6 +395,15 @@ export class Exchange extends DurableObject {
     // Übersicht
     if (t === 'users') return json({ users: this.sql.exec('SELECT id, name, created FROM users ORDER BY id').toArray().map(r => this.playerInfo(r)), usage: this.usageInfo() });
     if (t === 'meta') return json({ cfg: this.cfg(), env: { start: num(this.env.START_CAPITAL, 10000), bonus: num(this.env.DAILY_BONUS, 250), relief: num(this.env.RELIEF_AMOUNT, 2000), maxUsers: num(this.env.MAX_USERS, 30) }, ann: this.adm.ann || null, regimes: E.REGIME_LIST(), crises: E.CRISIS_LIST(), vfields: E.VFIELDS, sliders: E.SLIDERS, halt: !!M.halt, lz: M.lz, reg: M.reg });
+    if (t === 'ventures') { // Startup-Monitor: alle Spieler-Startups mit Verlauf (nur lesen)
+      const list = [];
+      for (const V of this.accts.values()) {
+        const v = V.venture; if (!v) continue; const x = v.listedId ? M.inst[v.listedId] : null, listed = v.status === 'public_listed';
+        const val = listed && x ? x.price * x.shares : E.valuation(v), rw = E.runway(v);
+        list.push({ owner: V.name, name: v.name, model: v.model, sector: v.sector, status: v.status, stage: v.stage, arr: v.arr, cash: v.cash, runway: isFinite(rw) ? rw : null, pmf: v.pmf, quality: v.quality, cust: v.customers, moral: v.moral ?? null, board: v.board, founder: E.founderPct(v), val, tk: x ? x.id : null, px: x ? x.price : null, shares: x ? x.shares : null, qd: E.qDays(v), now: M.t, hist: v.q || [] });
+      }
+      return new Response(JSON.stringify({ list }, round9), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    }
     if (t === 'monitor') {
       const socks = this.ctx.getWebSockets(), on = new Set(); for (const ws of socks) for (const g of this.ctx.getTags(ws)) on.add(+g.slice(1));
       const names = Object.fromEntries([...this.accts.values()].map(V => [V.uid, V.name]));
