@@ -117,10 +117,11 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
   - **Als Spieler ansehen:** zeigt alle Seiten genau so, wie der Spieler sie sieht, nur lesend.
 - **Startups:** Übersicht aller Spieler-Startups (Bewertung bzw. Marktkapitalisierung, ARR, Wachstum, EBIT, Kasse, Runway, PMF, Kunden), sortierbar.
   - Ein Klick zeigt den Verlauf als Diagramm.
-  - **Prognose berechnen** (4, 8 oder 12 Perioden): Monte-Carlo-Fortschreibung des bisherigen Verlaufs mit 400 Pfaden.
-    - Diagramm mit Median und Spanne P10–P90.
-    - Tabelle für Bewertung, ARR, Umsatz, EBIT, Kasse, Kunden und Gründeranteil.
-    - Dazu Insolvenzrisiko und Chance auf Börsenreife.
+  - **Treiber des Geschäftsmodells:** Hyperscaling (bereit oder verfrüht), LTV/CAC, Churn, Marge, Marktanteil und -grenze, Kapazität, Studienphase, IPO-Schwelle.
+  - **Prognose berechnen** (4, 8 oder 12 Quartale, Szenario „Aktueller Kurs“, „Hyperscaling an/aus“ oder „Kapazität ausbauen“, VC-Runden annehmen ja/nein):
+    - Rechnet mit dem echten Spielmodell, Tag für Tag mit Zufallsschwankungen, B2B-Verträgen und Studienausgängen.
+    - Diagramm mit Median und Spanne P10–P90; Tabelle für alle Kennzahlen; Insolvenzrisiko.
+  - **Börsengang realistisch:** in wie vielen Quartalen (Median und Spanne, mit Datum) und mit welcher Chance innerhalb von 40 Quartalen.
   - Gerechnet wird im Browser, ohne Serverlast.
 - **Markt:**
   - Kurs eines Werts um bis zu ±50 % bewegen (optional mit Schlagzeile), Crash oder Rally, Marktphase starten.
