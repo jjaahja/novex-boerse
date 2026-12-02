@@ -15,3 +15,4 @@ export * from './pulse.js';
 export * from './issuers.js';
 export * from './bank.js';
 export * from './admin.js';
+export * from './vforecast.js';

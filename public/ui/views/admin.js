@@ -2,10 +2,12 @@
 // Lädt Daten nur auf Knopfdruck bzw. beim Öffnen; gerendert wird nur der aktive Tab und nur bei Änderung (Versionszähler).
 import { S, E, esc, parseNum, post, actions, inputs, $, toast } from '../store.js';
 import { openReview } from './order.js';
+import { drawFan } from '../chart.js';
+import { info } from '../glossary.js';
 
 const { fmt, fmtE, fDate } = E;
 const AD = S.AD = S.AD || { tab: 'pl', users: null, sel: null, acct: null, info: null, mon: null, meta: null, q: '', tq: '', v: 1, sv: 0, stress: null, mid: 'WELTIX' };
-const TABS = [['pl', 'Spieler'], ['mk', 'Markt'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
+const TABS = [['pl', 'Spieler'], ['vs', 'Startups'], ['mk', 'Markt'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
 const bump = () => { AD.v++; update(); };
 const num = id => parseNum(($('#' + id) || {}).value);
 const val = id => (($('#' + id) || {}).value || '').trim();
@@ -36,11 +38,12 @@ export function render() {
 }
 export function update() {
   const box = $('#ad-body'); if (!box) return;
-  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, mk: mkHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
+  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, vs: vsHTML, mk: mkHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
+  if (AD.tab === 'vs') drawVs();
   const px = $('#ad-mpx'), x = E.M.inst[AD.mid]; if (px && x) px.textContent = E.fmtPx(x, x.price);
   const hs = $('#ad-halt'); if (hs) hs.textContent = E.M.halt ? 'Handel ausgesetzt' : 'Handel läuft';
 }
-actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) loadMon().then(bump); document.querySelectorAll('[data-a=adtab]').forEach(b => b.classList.toggle('on', b === el)); bump(); };
+actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) loadMon().then(bump); if (AD.tab === 'vs' && !AD.vs) loadVs().then(bump); document.querySelectorAll('[data-a=adtab]').forEach(b => b.classList.toggle('on', b === el)); bump(); };
 
 /* ---------- Spieler ---------- */
 function plHTML() {
@@ -189,3 +192,48 @@ actions.adcfg = async () => { const b = { type: 'cfg', reg: val('ad-c-reg') === 
 actions.adcfgdef = async () => { await api({ type: 'cfg', start: null, bonus: null, relief: null, maxUsers: null, reg: true, invite: '' }); await loadMeta(); bump(); };
 actions.adann = async () => { const txt = val('ad-ann'); if (txt.length < 3) return toast('Bitte einen Text eingeben.', 'dn'); await api({ type: 'ann', txt, hours: num('ad-annh') || 24 }); await loadMeta(); bump(); };
 actions.adannoff = async () => { await api({ type: 'ann', txt: '' }); await loadMeta(); bump(); };
+
+/* ---------- Startup-Monitor mit Prognose ---------- */
+const VK = { val: 'Bewertung / Marktkap.', arr: 'ARR', rev: 'Umsatz', ebit: 'EBIT', cash: 'Kasse', cust: 'Kunden', pmf: 'PMF' };
+const ST = { private_startup: 'privat', public_listed: 'börsennotiert', failed: 'gescheitert', sold: 'verkauft' };
+const STG = ['Garage', 'Traction', 'Scale-Up', 'Börsenreif'];
+const big = x => !isFinite(x) ? '–' : Math.abs(x) >= 1e4 ? E.fmtBig(x) + ' €' : fmtE(x, 0);
+const short = x => { const a = Math.abs(x); return a >= 1e12 ? fmt(x / 1e12, 1) + ' Bio.' : a >= 1e9 ? fmt(x / 1e9, 1) + ' Mrd.' : a >= 1e6 ? fmt(x / 1e6, 1) + ' Mio.' : a >= 1e4 ? fmt(x / 1e3, 0) + ' Tsd.' : fmt(x, 0); };
+const fmtK = k => k === 'cust' ? short : k === 'pmf' ? (x => fmt(x * 100, 0) + ' %') : short;
+const dShort = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+async function loadVs() { const r = await api({ type: 'ventures' }, true); if (r.data.list) { AD.vs = r.data.list; if (AD.vsel && !AD.vs.some(s => s.owner === AD.vsel)) AD.vsel = null; } }
+const growth = s => { const h = s.hist || []; return h.length > 1 && h[h.length - 2].arr > 0 ? h[h.length - 1].arr / h[h.length - 2].arr - 1 : null; };
+function vsHTML() {
+  if (!AD.vs) return '<p class="note">Lade …</p>';
+  const so = AD.vsort || 'val', L = AD.vs.slice().sort((a, b) => so === 'g' ? (growth(b) ?? -9) - (growth(a) ?? -9) : (b[so] || 0) - (a[so] || 0));
+  const th = (k, l) => `<th><button class="adm-th ${so === k ? 'on' : ''}" data-a="advsort" data-v="${k}">${l}</button></th>`;
+  const table = L.length ? `<div class="tbl"><table class="adm-vt"><thead><tr><th>Startup</th><th>Status</th>${th('val', 'Bewertung')}${th('arr', 'ARR')}${th('g', 'Wachstum')}<th>EBIT</th><th>Kasse</th><th>Runway</th><th>PMF</th><th>Kunden</th></tr></thead><tbody>${L.map(s => { const h = s.hist || [], q = h[h.length - 1], g = growth(s);
+    return `<tr class="${AD.vsel === s.owner ? 'on' : ''}" data-a="advsel" data-v="${esc(s.owner)}"><td><b>${esc(s.name)}</b><small class="fg2" style="display:block">${esc(s.owner)} · ${esc(s.model || '')}</small></td><td>${ST[s.status] || esc(s.status)}${s.status === 'private_startup' ? ' · ' + STG[s.stage] : s.tk ? ' · ' + esc(s.tk) : ''}</td><td class="num">${big(s.val)}</td><td class="num">${big(s.arr)}</td><td class="num ${g === null ? '' : g >= 0 ? 'up' : 'dn'}">${g === null ? '–' : (g >= 0 ? '+' : '') + fmt(g * 100, 1) + ' %'}</td><td class="num ${q && q.ebit < 0 ? 'dn' : ''}">${q ? big(q.ebit) : '–'}</td><td class="num">${big(s.cash)}</td><td class="num">${s.runway === null ? '∞' : fmt(s.runway, 1) + ' M.'}</td><td class="num">${fmt((s.pmf || 0) * 100, 0)} %</td><td class="num">${fmt(s.cust || 0, 0)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">Noch hat kein Spieler ein Startup gegründet.</p>';
+  return `<div class="adm-acts"><button class="btn sm ghost" data-a="advsload">Aktualisieren</button><span class="small fg2">${AD.vs.length} Startups · Klick auf eine Zeile zeigt Verlauf und Prognose</span></div>${table}${AD.vsel ? vsDetail() : ''}`;
+}
+function vsDetail() {
+  const s = AD.vs.find(z => z.owner === AD.vsel); if (!s) return ''; const k = AD.vk || 'val', fc = AD.vfc && AD.vfc.owner === s.owner ? AD.vfc.f : null, listed = s.status === 'public_listed';
+  const kpi = [[listed ? 'Marktkapitalisierung' : 'Bewertung', big(s.val)], ['ARR', big(s.arr)], ['Kasse', big(s.cash)], ['Runway', s.runway === null ? 'unbegrenzt' : fmt(s.runway, 1) + ' Monate'], ['Gründeranteil', fmt((s.founder || 0) * 100, 1) + ' %'], ['Board', fmt(s.board || 0, 0)], ['Moral', s.moral === null ? '–' : fmt(s.moral * 100, 0) + ' %'], ['Perioden', `${(s.hist || []).length} × ${s.qd} Tage`]];
+  const keys = Object.keys(VK).filter(x => x !== 'pmf' || !fc), S = fc ? fc.sum : null, n = AD.vn || 8;
+  const end = fc ? `<div class="tbl"><table><thead><tr><th>Kennzahl in ${n} Perioden (${dShort(fc.t[fc.n - 1])})</th><th class="num">Pessimistisch (P10)</th><th class="num">Median</th><th class="num">Optimistisch (P90)</th></tr></thead><tbody>${Object.entries(E.FC_KEYS).map(([key, l]) => { const a = fc.k[key], f = key === 'cust' ? (x => fmt(x, 0)) : big; return `<tr><td>${l}</td><td class="num">${f(a.p10[fc.n - 1])}</td><td class="num"><b>${f(a.p50[fc.n - 1])}</b></td><td class="num">${f(a.p90[fc.n - 1])}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="lines"><div><span>Insolvenzrisiko im Zeitraum</span><b class="${S.fail > 0.2 ? 'dn' : ''}">${fmt(S.fail * 100, 0)} %</b></div>${S.ipoP === null ? '' : `<div><span>Chance auf Börsenreife</span><b>${fmt(S.ipoP * 100, 0)} %${S.ipoT ? ' · voraussichtlich ' + dShort(S.ipoT) : ''}</b></div>`}<div><span>Wahrscheinliche Phase am Ende</span><b>${S.stage < 0 ? 'insolvent' : STG[S.stage] || '–'}</b></div><div><span>Grundlage: Wachstum je Periode</span><b>${fmt(S.g * 100, 1)} % ± ${fmt(S.sd * 100, 0)} %</b></div></div>
+    <p class="small fg2">Statistische Fortschreibung des bisherigen Verlaufs (${fc.runs} simulierte Pfade). Spielerentscheidungen, Krisen und Marktphasen sind nicht vorhersehbar.</p>` : '';
+  return `<section class="sec"><h2>${esc(s.name)} <span class="tag">${esc(s.owner)}</span> <span class="tag">${ST[s.status] || esc(s.status)}</span></h2>
+    <div class="adm-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    <div class="adm-acts"><div class="seg">${keys.map(x => `<button data-a="advk" data-v="${x}" class="${k === x ? 'on' : ''}">${VK[x]}</button>`).join('')}</div></div>
+    <canvas class="chart adm-fan" id="ad-fan"></canvas>
+    <div class="adm-acts"><span class="adm-f"><span class="small fg2">Horizont</span><div class="seg">${[4, 8, 12].map(x => `<button data-a="advn" data-v="${x}" class="${n === x ? 'on' : ''}">${x} Perioden</button>`).join('')}</div><button class="btn sm" data-a="advfc">${fc ? 'Neu berechnen' : 'Prognose berechnen'}</button>${info('vforecast')}</span></div>
+    ${end}
+    ${(s.hist || []).length ? `<details><summary class="small">Bisherige Perioden (${s.hist.length})</summary><div class="tbl"><table><thead><tr><th>Periode</th><th class="num">ARR</th><th class="num">Umsatz</th><th class="num">EBIT</th><th class="num">Kasse</th><th class="num">Kunden</th><th class="num">${listed ? 'Marktkap.' : 'Bewertung'}</th></tr></thead><tbody>${s.hist.slice().reverse().map(q => `<tr><td>${esc(q.q || dShort(q.t))}</td><td class="num">${big(q.arr)}</td><td class="num">${big(q.rev)}</td><td class="num ${q.ebit < 0 ? 'dn' : ''}">${big(q.ebit)}</td><td class="num">${big(q.cash)}</td><td class="num">${fmt(q.cust || 0, 0)}</td><td class="num">${big(q.val)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}</section>`;
+}
+function drawVs() {
+  const cv = $('#ad-fan'), s = AD.vs && AD.vs.find(z => z.owner === AD.vsel); if (!cv || !s) return;
+  const k = AD.vk || 'val', fc = AD.vfc && AD.vfc.owner === s.owner ? AD.vfc.f : null, hist = (s.hist || []).filter(q => isFinite(q[k])).map(q => [q.t, q[k]]);
+  drawFan(cv, hist, fc && fc.k[k] ? Object.assign({ t: fc.t }, fc.k[k]) : null, { fmt: fmtK(k) });
+}
+actions.advsload = async () => { await loadVs(); AD.vfc = null; bump(); };
+actions.advsort = el => { AD.vsort = el.dataset.v; bump(); };
+actions.advsel = el => { AD.vsel = AD.vsel === el.dataset.v ? null : el.dataset.v; bump(); };
+actions.advk = el => { AD.vk = el.dataset.v; bump(); };
+actions.advn = el => { AD.vn = +el.dataset.v; if (AD.vfc) actions.advfc(); else bump(); };
+actions.advfc = () => { const s = AD.vs.find(z => z.owner === AD.vsel); if (!s) return; AD.fcSeed = (AD.fcSeed || 1) + 1; AD.vfc = { owner: s.owner, f: E.ventureForecast(s, { periods: AD.vn || 8, seed: AD.fcSeed * 7919 }) }; if (AD.vk === 'pmf') AD.vk = 'val'; bump(); };
