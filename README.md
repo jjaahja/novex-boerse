@@ -104,6 +104,24 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 
 Neue Produkte, die nach dem ersten Start hinzukommen, werden beim nächsten Deploy automatisch in den laufenden Markt eingefügt. Konten und Kurse bleiben dabei erhalten.
 
+## Admin-Konsole
+
+Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigation den Tab **Admin**. Alle Eingriffe prüft der Server und schreibt sie ins Admin-Protokoll.
+
+- **Spieler:**
+  - Suchen und Details ansehen.
+  - Geld gutschreiben oder abziehen, Passwort neu setzen, sperren oder entsperren, Konto zurücksetzen, löschen.
+  - **Alle Daten** eines Spielers erscheinen als aufklappbarer Baum. Jedes Zahlen-, Ja/Nein- oder Textfeld ist direkt editierbar; Positionen lassen sich setzen.
+  - **Startup:** Kennzahlen (Kasse, PMF, Qualität, Kunden, Fokus, Moral …) und Phase setzen, Krise auslösen, Börsengang auslösen, schließen.
+  - **Bank:** Bilanzposten ändern (Gegenbuchung über die Zentralbank-Reserve, die Bilanz bleibt ausgeglichen), Ruf und Regler setzen, Stresstest, Bank Run auslösen, abwickeln.
+  - **Als Spieler ansehen:** zeigt alle Seiten genau so, wie der Spieler sie sieht, nur lesend.
+- **Markt:**
+  - Kurs eines Werts um bis zu ±50 % bewegen (optional mit Schlagzeile), Crash oder Rally, Marktphase starten.
+  - Leitzins setzen, eigene Breaking News.
+  - Handelsstopp: Kurse stehen, Orders werden abgelehnt.
+- **Monitoring:** Cloudflare-Verbrauch des Tages, Online-Spieler, Größe von Marktzustand und Konten, Admin-Protokoll.
+- **Einstellungen (ohne neuen Deploy):** Startkapital, Tagesbonus, Insolvenzhilfe, maximale Spielerzahl, Registrierung offen/geschlossen, neuer Einladungscode, Ankündigung an alle Spieler (Banner, mit Ablaufzeit).
+
 ## Was du brauchst
 
 - Ein kostenloses Cloudflare-Konto
@@ -133,7 +151,7 @@ Einladungscode festlegen (nur wer ihn kennt, kann sich registrieren):
 npx wrangler secret put INVITE_CODE
 ```
 
-Optional: In `wrangler.jsonc` bei `ADMIN_USER` deinen künftigen Spielernamen eintragen. Damit kannst du unter „Bank & Prämien“ Konten löschen, z. B. Zweitkonten.
+Optional: In `wrangler.jsonc` bei `ADMIN_USER` deinen künftigen Spielernamen eintragen. Damit bekommst du den Tab „Admin“ mit der Admin-Konsole (siehe oben).
 
 ```bash
 npx wrangler deploy

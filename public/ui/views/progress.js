@@ -16,7 +16,7 @@ export function render() {
     <section class="sec"><h2>Wochenliga</h2><div id="p-league"></div></section>
     <section class="sec"><h2>Zentralbank ${info('zentral')}</h2><div id="p-bank"></div></section>
     <section class="sec"><h2>Darstellung</h2><div class="seg"><button data-a="theme" data-v="auto">System</button><button data-a="theme" data-v="light">Hell</button><button data-a="theme" data-v="dark">Dunkel</button></div></section>
-    ${S.ME.admin ? `<section class="sec"><h2>Verwaltung</h2><div id="p-admin"><button class="btn sm ghost" data-a="adm">Spieler und Nutzung laden</button></div></section>` : ''}
+    ${S.ME.admin ? `<section class="sec"><h2>Verwaltung</h2><p class="note">Spieler, Startups, Banken, Markt und Einstellungen verwaltest du in der <button class="btn sm ghost" data-go="admin">Admin-Konsole</button>.</p></section>` : ''}
   </aside></div>`;
 }
 export function update() {
@@ -34,17 +34,9 @@ export function update() {
   const me = S.BOARD.find(p => p.name === S.ME.name), L = b.league || [];
   $('#p-league').innerHTML = `<div class="lines"><div><span>Preisgeld diese Woche</span><b>${fmtE(b.prizePool, 0)}</b></div><div><span>Deine Rendite seit Montag</span><b class="${me ? sc(me.perf) : ''}">${me ? pctS(me.perf) : '–'}</b></div><div><span>Deine Trades (mind. 3)</span><b>${me ? me.trades : 0}</b></div></div><p class="note" style="margin-top:8px">Abrechnung montags 0:00 Uhr: 50 / 30 / 20 % an die drei besten positiven Wochenrenditen. Boni und Prämien zählen nicht mit.</p>` + (L.length ? `<div class="lines" style="margin-top:10px">${L.slice(0, 3).map(w => `<div><span>Woche ab ${fDate(w.week).slice(0, 6)}</span><b>${w.results.length ? esc(w.results[0].name) + ' ' + pctS(w.results[0].perf, 1) : 'kein Gewinner'}</b></div>`).join('')}</div>` : '');
   $('#p-bank').innerHTML = `<div class="lines"><div><span>Reserve</span><b>${fmtE(b.reserve, 0)}</b></div><div><span>Füllstand (bestimmt alle Prämien)</span><b>${fmt(b.scarcity * 100, 1)} %</b></div><div><span>Ausgeschüttet</span><b>${fmtE(b.paid, 0)}</b></div><div><span>Zurückgeflossen</span><b>${fmtE(b.fees, 0)}</b></div><div><span>Spieler</span><b>${b.players} von ${b.maxUsers}</b></div></div><div class="meter" style="margin-top:6px"><i style="width:${(b.scarcity * 100).toFixed(1)}%"></i></div>`;
-  if (S.adm && $('#p-admin')) admin();
-}
-function admin() {
-  const u = S.adm.usage, bar = (v, m) => `<div class="meter" style="margin:4px 0 10px"><i style="width:${Math.min(100, v / m * 100).toFixed(1)}%;${v / m > 0.7 ? 'background:var(--dn)' : ''}"></i></div>`;
-  $('#p-admin').innerHTML = (u ? `<div class="lines"><div><span>Cloudflare-Anfragen heute</span><b>${fmt(u.req, 0)} / ${fmt(u.budget.req, 0)}</b></div>${bar(u.req, u.budget.req)}<div><span>Geschriebene Zeilen heute</span><b>${fmt(u.wr, 0)} / ${fmt(u.budget.wr, 0)}</b></div>${bar(u.wr, u.budget.wr)}${u.budget.gbs ? `<div><span>Laufzeit heute (geschätzt)</span><b>${fmt(u.gbs || 0, 0)} / ${fmt(u.budget.gbs, 0)} GB-s</b></div>${bar(u.gbs || 0, u.budget.gbs)}<div><span>Geschriebene Daten heute</span><b>${fmt(u.mbWritten || 0, 0)} MB</b></div>` : ''}<div><span>Live-Takt</span><b>alle ${fmt(u.tickMs / 1000, 0)} s</b></div></div>` : '') +
-    `<div class="tbl"><table><tbody>${S.adm.users.map(x => `<tr><td>${esc(x.name)}</td><td>${x.name === S.ME.name ? '' : `<button class="btn sm ghost" data-a="admdel" data-v="${esc(x.name)}">${S.admConfirm === x.name ? 'Wirklich löschen?' : 'Löschen'}</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 actions.bonus = async el => { el.disabled = true; await act({ type: 'bonus' }); };
 actions.lic = el => { const L = LIC[+el.dataset.v]; openReview({ title: L.name, lines: [['Schaltet frei', L.desc], ['Preis', fmtE(L.price, 0)]], warn: 'Der Preis fließt in die Reserve der Zentralbank. Die Lizenz gilt dauerhaft.', confirm: 'Freischalten', run: () => act({ type: 'license', level: +el.dataset.v }, true) }); };
 actions.luxbuy = el => { const it = LUX.find(i => i.id === el.dataset.v); openReview({ title: it.name, lines: [['Preis', fmtE(it.price, 0)], ['Rückkaufwert', fmtE(it.price * LUX_BUYBACK, 0)]], warn: 'Luxusgüter zählen mit 80 % zu deinem Vermögen und stehen in der Rangliste neben deinem Namen.', confirm: 'Kaufen', run: () => act({ type: 'luxbuy', id: it.id }, true) }); };
 actions.luxsell = async el => { el.disabled = true; await act({ type: 'luxsell', id: el.dataset.v }); };
 actions.theme = el => { const v = el.dataset.v; if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); try { localStorage.setItem('novex-theme', v); } catch { } S.redraw(); };
-actions.adm = async () => { const r = await post('/api/admin', { type: 'users' }); S.adm = { users: r.data.users || [], usage: r.data.usage }; update(); };
-actions.admdel = async el => { const n = el.dataset.v; if (S.admConfirm !== n) { S.admConfirm = n; update(); return; } S.admConfirm = null; const r = await post('/api/admin', { type: 'delete', name: n }); S.toast(r.data.ok ? `${n} gelöscht` : (r.data.error || 'Fehler'), r.data.ok ? '' : 'dn'); await actions.adm(); };

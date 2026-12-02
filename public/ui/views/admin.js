@@ -1,0 +1,191 @@
+// Admin-Konsole: Spieler (inkl. Startup, Bank, kompletter Datenbaum, Spieler-Ansicht), Markt, Monitoring, Einstellungen.
+// Lädt Daten nur auf Knopfdruck bzw. beim Öffnen; gerendert wird nur der aktive Tab und nur bei Änderung (Versionszähler).
+import { S, E, esc, parseNum, post, actions, inputs, $, toast } from '../store.js';
+import { openReview } from './order.js';
+
+const { fmt, fmtE, fDate } = E;
+const AD = S.AD = S.AD || { tab: 'pl', users: null, sel: null, acct: null, info: null, mon: null, meta: null, q: '', tq: '', v: 1, sv: 0, stress: null, mid: 'WELTIX' };
+const TABS = [['pl', 'Spieler'], ['mk', 'Markt'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
+const bump = () => { AD.v++; update(); };
+const num = id => parseNum(($('#' + id) || {}).value);
+const val = id => (($('#' + id) || {}).value || '').trim();
+const dt = t => t ? new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–';
+const kb = b => fmt(b / 1024, b < 10240 ? 1 : 0) + ' KB';
+
+async function api(body, quiet) {
+  const r = await post('/api/admin', body), d = r.data || {};
+  if (!quiet) toast(d.ok ? 'Erledigt' : (d.error || 'Fehler'), d.ok ? '' : 'dn');
+  return { ok: !!d.ok || (r.status === 200 && !d.error), error: d.error, data: d };
+}
+async function loadUsers() { const r = await api({ type: 'users' }, true); if (r.data.users) AD.users = r.data.users; }
+async function loadMeta() { const r = await api({ type: 'meta' }, true); if (r.data.cfg) AD.meta = r.data; }
+async function loadAcct() { if (!AD.sel) return; const r = await api({ type: 'acct', name: AD.sel }, true); if (r.data.info) { AD.acct = r.data.acct; AD.info = r.data.info; } }
+async function loadMon() { const r = await api({ type: 'monitor' }, true); if (r.data.usage) AD.mon = r.data; }
+// Aktion an einem Spieler ausführen und danach Konto + Liste neu laden
+async function pAct(body, quiet) { const r = await api(Object.assign({ name: AD.sel }, body), quiet); await Promise.all([loadAcct(), loadUsers()]); bump(); return r; }
+const confirmRun = (title, lines, warn, body) => openReview({ title, lines, warn, confirm: 'Ausführen', run: () => pAct(body, true) });
+
+export const showAdmin = () => !!(S.ME && S.ME.admin);
+
+/* ---------- Rahmen ---------- */
+export function render() {
+  if (!showAdmin()) return '<p class="empty">Nur für den Administrator.</p>';
+  if (!AD.meta) loadMeta().then(bump); if (!AD.users) loadUsers().then(bump);
+  AD.sv = 0;
+  return `<div class="stack" style="gap:16px"><div class="adm-hd"><h1 class="h1">Admin-Konsole</h1><div class="seg" role="tablist">${TABS.map(([k, l]) => `<button data-a="adtab" data-v="${k}" class="${AD.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div><div id="ad-body"></div></div>`;
+}
+export function update() {
+  const box = $('#ad-body'); if (!box) return;
+  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, mk: mkHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
+  const px = $('#ad-mpx'), x = E.M.inst[AD.mid]; if (px && x) px.textContent = E.fmtPx(x, x.price);
+  const hs = $('#ad-halt'); if (hs) hs.textContent = E.M.halt ? 'Handel ausgesetzt' : 'Handel läuft';
+}
+actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) loadMon().then(bump); document.querySelectorAll('[data-a=adtab]').forEach(b => b.classList.toggle('on', b === el)); bump(); };
+
+/* ---------- Spieler ---------- */
+function plHTML() {
+  const U = (AD.users || []).filter(u => !AD.q || u.name.toLowerCase().includes(AD.q.toLowerCase()));
+  const list = AD.users ? `<div class="adm-list">${U.map(u => `<button class="adm-u ${AD.sel === u.name ? 'on' : ''}" data-a="adsel" data-v="${esc(u.name)}"><span><b>${esc(u.name)}</b>${u.online ? ' <span class="dot on"></span>' : ''}${u.banned ? ' <span class="tag dn">gesperrt</span>' : ''}<small>${u.venture ? 'Startup · ' : ''}${u.bank && !u.bank.dead ? 'Bank · ' : ''}${u.pos} Pos.</small></span><b class="num">${fmtE(u.total, 0)}</b></button>`).join('') || '<p class="note">Keine Treffer.</p>'}</div>` : '<p class="note">Lade …</p>';
+  return `<div class="adm-grid"><aside class="stack"><input class="inp" id="ad-q" placeholder="Spieler suchen …" value="${esc(AD.q)}"><div class="small fg2">${(AD.users || []).length} Spieler</div>${list}</aside><div class="stack" style="gap:18px">${AD.sel ? detailHTML() : '<p class="empty">Spieler links auswählen.</p>'}</div></div>`;
+}
+inputs['ad-q'] = el => { AD.q = el.value; const pos = el.selectionStart; bump(); const n = $('#ad-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+actions.adsel = async el => { AD.sel = el.dataset.v; AD.acct = null; AD.info = null; AD.stress = null; AD.tq = ''; bump(); await loadAcct(); bump(); };
+
+function detailHTML() {
+  const i = AD.info, A = AD.acct; if (!i) return '<p class="note">Lade Konto …</p>';
+  const me = S.ME && i.name.toLowerCase() === S.ME.name.toLowerCase();
+  return `<section class="sec" style="border-top:0;padding-top:0"><h2>${esc(i.name)} ${i.banned ? '<span class="tag dn">gesperrt</span>' : ''}</h2>
+    <div class="lines"><div><span>Nettovermögen</span><b>${fmtE(i.total, 0)}</b></div><div><span>Bargeld</span><b>${fmtE(i.cash, 2)}</b></div><div><span>Positionen / Hebel</span><b>${i.pos} / ${i.derivs}</b></div><div><span>Registriert</span><b>${dt(i.created)}</b></div><div><span>Letzte Anmeldung</span><b>${dt(i.last)}</b></div><div><span>Online</span><b>${i.online ? i.online + ' Tab(s)' : 'nein'}</b></div></div>
+    <div class="adm-acts">
+      <span class="adm-f"><input class="inp" id="ad-amt" placeholder="Betrag, z. B. 10k oder -500"><button class="btn sm" data-a="admoney">Gutschreiben / Abziehen</button></span>
+      <span class="adm-f"><input class="inp" id="ad-pw" type="text" placeholder="Neues Passwort (mind. 8)" autocomplete="off"><button class="btn sm ghost" data-a="adpw">Passwort setzen</button></span>
+      <span class="adm-f"><button class="btn sm ghost" data-a="adspy" ${A ? '' : 'disabled'}>Als Spieler ansehen</button>${me ? '' : `<button class="btn sm ghost" data-a="adban">${i.banned ? 'Entsperren' : 'Sperren'}</button><button class="btn sm ghost" data-a="adreset">Zurücksetzen</button><button class="btn sm ghost dn" data-a="addel">Löschen</button>`}</span>
+    </div></section>
+    ${A && A.venture ? ventHTML(A.venture) : ''}${A && A.bk ? bankHTML(A.bk) : ''}${A ? treeHTML(A) : ''}`;
+}
+actions.admoney = () => { const a = num('ad-amt'); if (!isFinite(a) || !a) return toast('Bitte einen Betrag eingeben.', 'dn'); confirmRun(a > 0 ? 'Gutschrift' : 'Belastung', [['Spieler', esc(AD.sel)], ['Betrag', fmtE(a, 2)]], 'Wird als Buchung „Korrektur durch den Betreiber“ verbucht und dem Spieler gemeldet.', { type: 'money', amt: a }); };
+actions.adpw = () => { const pw = val('ad-pw'); if (pw.length < 8) return toast('Passwort: mindestens 8 Zeichen.', 'dn'); confirmRun('Passwort zurücksetzen', [['Spieler', esc(AD.sel)]], 'Alle Sitzungen des Spielers werden beendet.', { type: 'pw', pw }); };
+actions.adban = () => { const b = AD.info.banned; confirmRun(b ? 'Entsperren' : 'Sperren', [['Spieler', esc(AD.sel)]], b ? 'Der Spieler kann sich wieder anmelden.' : 'Der Spieler wird sofort abgemeldet und kann sich nicht mehr anmelden.', { type: b ? 'unban' : 'ban' }); };
+actions.adreset = () => confirmRun('Konto zurücksetzen', [['Spieler', esc(AD.sel)], ['Neues Startkapital', fmtE(AD.meta ? AD.meta.cfg.start : 0, 0)]], 'Depot, Startup, Bank und Verlauf werden gelöscht. Name und Passwort bleiben. Nicht rückgängig zu machen.', { type: 'reset' });
+actions.addel = () => openReview({ title: 'Spieler löschen', lines: [['Spieler', esc(AD.sel)]], warn: 'Konto, Anmeldung und alle Daten werden endgültig gelöscht.', confirm: 'Endgültig löschen', run: async () => { const r = await api({ type: 'delete', name: AD.sel }, true); AD.sel = null; AD.acct = null; AD.info = null; await loadUsers(); bump(); return r; } });
+
+/* Startup */
+const STAGES = ['Garage', 'Traction', 'Scale-Up', 'Börsenreif'];
+function ventHTML(v) {
+  const F = AD.meta ? AD.meta.vfields : {}, cr = AD.meta ? AD.meta.crises : [], act = v.status === 'private_startup' || v.status === 'public_listed';
+  return `<section class="sec"><h2>Startup: ${esc(v.name)} <span class="tag">${esc(v.status)}</span></h2>
+    <div class="adm-kv">${Object.keys(F).map(f => `<label><span>${f}</span><input class="inp" id="ad-v-${f}" value="${esc(v[f] ?? '')}"><button class="btn xs ghost" data-a="advset" data-v="${f}">Setzen</button></label>`).join('')}
+      <label><span>Phase</span><select class="inp" id="ad-vstage">${STAGES.map((s, i) => `<option value="${i}" ${v.stage === i ? 'selected' : ''}>${i} · ${s}</option>`).join('')}</select><button class="btn xs ghost" data-a="advstage">Setzen</button></label></div>
+    ${act ? `<div class="adm-acts"><span class="adm-f"><select class="inp" id="ad-vcr">${cr.map(c => `<option value="${c.k}">${esc(c.name)}</option>`).join('')}</select><button class="btn sm ghost" data-a="advcrisis">Krise auslösen</button></span>
+      <span class="adm-f">${v.status === 'private_startup' ? `<button class="btn sm ghost" data-a="advipo">Börsengang auslösen</button><button class="btn sm ghost dn" data-a="advkill">Schließen</button>` : ''}</span></div>` : ''}</section>`;
+}
+actions.advset = el => { const f = el.dataset.v, x = num('ad-v-' + f); if (!isFinite(x)) return toast('Ungültiger Wert.', 'dn'); pAct({ type: 'venture', op: 'set', f, val: x }); };
+actions.advstage = () => pAct({ type: 'venture', op: 'stage', stage: +val('ad-vstage') });
+actions.advcrisis = () => pAct({ type: 'venture', op: 'crisis', k: val('ad-vcr') });
+actions.advipo = () => confirmRun('Börsengang auslösen', [['Startup', esc(AD.acct.venture.name)]], 'Das Startup wird sofort mit marktgerechter Spanne an die Börse gebracht (nur zu Börsenzeiten).', { type: 'venture', op: 'ipo' });
+actions.advkill = () => confirmRun('Startup schließen', [['Startup', esc(AD.acct.venture.name)]], 'Das Startup gilt als gescheitert. Nicht rückgängig zu machen.', { type: 'venture', op: 'kill' });
+
+/* Bank */
+const BKF = [['cbRes', 'Zentralbank-Reserve', 0], ['gov', 'Staatsanleihen', 1], ['ig', 'Kredite IG', 1], ['hy', 'Kredite HY', 1], ['mrg', 'Margin', 0], ['sec', 'Eigenbestand', 0], ['dep', 'Einlagen', 1], ['repo', 'Repo', 1], ['bnd', 'Anleihen', 0], ['cet1', 'Kernkapital', 1]];
+function bankHTML(k) {
+  const sl = AD.meta ? AD.meta.sliders : {}, ratio = E.cet1Ratio(k), st = AD.stress;
+  return `<section class="sec"><h2>Bank: ${esc(k.nm)} ${k.dead ? '<span class="tag dn">abgewickelt</span>' : `<span class="tag">CET1 ${fmt(ratio * 100, 1)} %</span>`}</h2>
+    <div class="adm-kv">${BKF.map(([f, l, ed]) => `<label><span>${l}</span>${ed && !k.dead ? `<input class="inp" id="ad-b-${f}" value="${Math.round(k[f] || 0)}"><button class="btn xs ghost" data-a="adbset" data-v="${f}">Setzen</button>` : `<b class="num">${fmtE(k[f] || 0, 0)}</b>`}</label>`).join('')}
+      ${['rep', 'rr', 'cpl'].map(f => `<label><span>${{ rep: 'Ruf', rr: 'Research-Ruf', cpl: 'Compliance' }[f]}</span><input class="inp" id="ad-b-${f}" value="${fmt(k[f] ?? 0, 0)}"><button class="btn xs ghost" data-a="adbset" data-v="${f}">Setzen</button></label>`).join('')}
+      ${Object.keys(sl).map(f => `<label><span>${esc(sl[f].name)}</span><input class="inp" id="ad-b-${f}" value="${k.set ? k.set[f] : ''}"><button class="btn xs ghost" data-a="adbset" data-v="${f}">Setzen</button></label>`).join('')}</div>
+    <p class="small fg2">Änderungen an Aktiva/Passiva werden gegen die Zentralbank-Reserve gebucht, die Bilanz bleibt ausgeglichen.</p>
+    ${k.dead ? '' : `<div class="adm-acts"><span class="adm-f"><button class="btn sm ghost" data-a="adbstress">Stresstest</button><button class="btn sm ghost" data-a="adbrun">Bank Run auslösen</button><button class="btn sm ghost dn" data-a="adbclose">Abwickeln</button></span></div>`}
+    ${st ? `<div class="lines"><div><span>Stresstest: Anleiheverlust</span><b>${fmtE(st.bondLoss, 0)}</b></div><div><span>Kreditverlust</span><b>${fmtE(st.credLoss, 0)}</b></div><div><span>CET1 danach</span><b class="${st.pass ? 'up' : 'dn'}">${fmt(st.ratio * 100, 1)} % · ${st.pass ? 'bestanden' : 'durchgefallen'}</b></div></div>` : ''}</section>`;
+}
+actions.adbset = el => { const f = el.dataset.v, x = num('ad-b-' + f); if (!isFinite(x)) return toast('Ungültiger Wert.', 'dn'); pAct({ type: 'bank', op: 'set', f, val: x }); };
+actions.adbstress = async () => { const r = await api({ type: 'bank', op: 'stress', name: AD.sel }, true); AD.stress = r.data.res || null; bump(); };
+actions.adbrun = () => confirmRun('Bank Run auslösen', [['Bank', esc(AD.acct.bk.nm)]], '25 % der Einlagen werden sofort abgezogen.', { type: 'bank', op: 'run' });
+actions.adbclose = () => confirmRun('Bank abwickeln', [['Bank', esc(AD.acct.bk.nm)], ['Restkapital ans Konto', fmtE(Math.max(0, AD.acct.bk.cet1), 0)]], 'Eigene Derivate verschwinden aus dem Katalog. Nicht rückgängig zu machen.', { type: 'bank', op: 'close' });
+
+/* Datenbaum */
+const MAXARR = 40;
+function node(v, path, key, depth) {
+  const p = path ? path + '.' + key : String(key), q = AD.tq.toLowerCase();
+  if (v !== null && typeof v === 'object') {
+    const isArr = Array.isArray(v), keys = Object.keys(v), shown = isArr ? keys.slice(0, MAXARR) : keys;
+    const inner = shown.map(k => node(v[k], p, k, depth + 1)).join('') + (isArr && keys.length > MAXARR ? `<div class="small fg2">… ${keys.length - MAXARR} weitere Einträge</div>` : '');
+    if (q && !inner && !String(key).toLowerCase().includes(q)) return '';
+    return `<details ${depth < 1 || q ? 'open' : ''}><summary><b>${esc(key)}</b> <small class="fg2">${isArr ? `[${keys.length}]` : `{${keys.length}}`}</small></summary><div class="adm-tree-in">${inner}</div></details>`;
+  }
+  if (q && !String(key).toLowerCase().includes(q) && !p.toLowerCase().includes(q)) return '';
+  const inArr = /\.\d+(\.|$)/.test(p), edit = !inArr && p !== 'uid' && p !== 'name' && (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string');
+  const ctl = !edit ? `<code>${esc(JSON.stringify(v))}</code>` : typeof v === 'boolean' ? `<select class="inp xs" data-p="${esc(p)}" data-t="b"><option ${v ? 'selected' : ''}>true</option><option ${v ? '' : 'selected'}>false</option></select>` : `<input class="inp xs" data-p="${esc(p)}" data-t="${typeof v === 'number' ? 'n' : 's'}" value="${esc(v)}">`;
+  return `<div class="adm-leaf"><span>${esc(key)}</span>${ctl}</div>`;
+}
+function treeHTML(A) {
+  return `<section class="sec"><h2>Alle Daten</h2><div class="adm-acts"><input class="inp" id="ad-tq" placeholder="Feld suchen, z. B. pmf, cash, MVDA …" value="${esc(AD.tq)}"><span class="adm-f"><input class="inp" id="ad-pid" placeholder="Wertpapier, z. B. MVDA" style="max-width:150px"><input class="inp" id="ad-pq" placeholder="Stück" style="max-width:100px"><button class="btn sm ghost" data-a="adpos">Position setzen</button></span></div>
+    <p class="small fg2">Werte direkt ändern und mit Enter oder Verlassen des Felds speichern. Listen (Verlauf, Buchungen) sind nur lesbar.</p>
+    <div class="adm-tree">${Object.keys(A).map(k => node(A[k], '', k, 0)).join('')}</div></section>`;
+}
+inputs['ad-tq'] = el => { AD.tq = el.value; const pos = el.selectionStart; bump(); const n = $('#ad-tq'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+actions.adpos = () => { const id = val('ad-pid').toUpperCase(), q = num('ad-pq'); if (!E.M.inst[id]) return toast('Unbekanntes Wertpapier.', 'dn'); if (!(q >= 0)) return toast('Ungültige Stückzahl.', 'dn'); pAct({ type: 'pos', id, qty: q }); };
+document.addEventListener('change', ev => {
+  const el = ev.target; if (!el.dataset || !el.dataset.p || !el.closest('.adm-tree')) return;
+  const t = el.dataset.t, raw = el.value, value = t === 'n' ? parseNum(raw) : t === 'b' ? raw === 'true' : raw;
+  if (t === 'n' && !isFinite(value)) { toast('Bitte eine Zahl eingeben.', 'dn'); return; }
+  pAct({ type: 'set', path: el.dataset.p, value });
+});
+
+/* Spieler-Ansicht (nur lesen) */
+actions.adspy = () => { if (!AD.acct) return; S.spy = { name: AD.info.name }; S.ownA = S.A; S.A = E.normalizeAccount(JSON.parse(JSON.stringify(AD.acct))); S.go('home'); };
+export function spyBar() { return S.spy ? `<div class="adm-spy wrap"><span>Ansicht als <b>${esc(S.spy.name)}</b> – nur lesen</span><button class="btn sm" data-a="adspyend">Zurück zur Konsole</button></div>` : ''; }
+actions.adspyend = () => { if (!S.spy) return; S.A = S.ownA || S.A; S.ownA = null; S.spy = null; S.go('admin'); };
+
+/* ---------- Markt ---------- */
+function mkHTML() {
+  const ids = E.M.ids.filter(id => { const x = E.M.inst[id]; return x && !x.delisted && x.cls !== 'index' && x.cls !== 'etf' && x.cls !== 'fund'; }), m = AD.meta;
+  return `<div class="adm-cards">
+    <section class="card"><h2>Kurs eines Werts</h2><label class="field"><span>Wertpapier</span><select class="inp" id="ad-mid">${ids.map(id => `<option value="${id}" ${AD.mid === id ? 'selected' : ''}>${id} · ${esc(E.M.inst[id].name)}</option>`).join('')}</select></label>
+      <div class="small fg2">Aktuell: <b id="ad-mpx"></b></div><label class="field"><span>Veränderung in % (−50 … +50)</span><input class="inp" id="ad-mpct" placeholder="z. B. -15"></label>
+      <label class="field"><span>Schlagzeile (optional)</span><input class="inp" id="ad-mnews" maxlength="160"></label><button class="btn" data-a="adshock">Kurs bewegen</button></section>
+    <section class="card"><h2>Gesamtmarkt</h2><label class="field"><span>Stärke in % (1–40)</span><input class="inp" id="ad-cpct" value="10"></label>
+      <div class="adm-acts"><button class="btn ghost dn" data-a="admkt" data-v="crash">Crash auslösen</button><button class="btn ghost" data-a="admkt" data-v="rally">Rally auslösen</button></div>
+      <label class="field"><span>Marktphase${m && E.M.reg ? ` (jetzt: ${esc((m.regimes.find(r => r.k === E.M.reg.k) || {}).name || E.M.reg.k)})` : ''}</span><select class="inp" id="ad-reg">${(m ? m.regimes : []).map(r => `<option value="${r.k}">${esc(r.name)}</option>`).join('')}</select></label><button class="btn ghost" data-a="adregime">Phase starten</button></section>
+    <section class="card"><h2>Zentralbank</h2><div class="small fg2">Leitzins jetzt: <b>${fmt((E.M.lz ?? 0) * 100, 2)} %</b></div><label class="field"><span>Neuer Leitzins in % (0–8)</span><input class="inp" id="ad-lz" placeholder="z. B. 3,5"></label><button class="btn" data-a="adrate">Leitzins setzen</button>
+      <h2 style="margin-top:18px">Handelsstopp</h2><div class="small fg2">Status: <b id="ad-halt"></b></div><div class="adm-acts"><button class="btn ghost dn" data-a="adhalt" data-v="1">Handel aussetzen</button><button class="btn ghost" data-a="adhalt" data-v="0">Handel freigeben</button></div>
+      <p class="small fg2">Während des Stopps stehen alle Kurse, Orders und Hebelprodukte werden abgelehnt. Zinsen und Tagesabläufe laufen weiter.</p></section>
+    <section class="card"><h2>Eigene Breaking News</h2><label class="field"><span>Schlagzeile</span><input class="inp" id="ad-ntx" maxlength="160"></label><label class="field"><span>Text (optional)</span><textarea class="inp" id="ad-nsub" rows="3" maxlength="400"></textarea></label>
+      <label class="field"><span>Betroffene Kürzel (optional, Komma)</span><input class="inp" id="ad-nids" placeholder="MVDA, WELTIX"></label><label class="field"><span>Ton</span><select class="inp" id="ad-ntone"><option value="1">positiv</option><option value="0" selected>neutral</option><option value="-1">negativ</option></select></label><button class="btn" data-a="adnews">Veröffentlichen</button></section></div>`;
+}
+const mAct = async (body, title, warn, lines = []) => openReview({ title, lines, warn, confirm: 'Ausführen', run: async () => { const r = await api(Object.assign({ type: 'market' }, body), true); await loadMeta(); bump(); return r; } });
+document.addEventListener('change', ev => { if (ev.target.id === 'ad-mid') { AD.mid = ev.target.value; update(); } });
+actions.adshock = () => { const p = num('ad-mpct'); if (!isFinite(p) || !p || Math.abs(p) > 50) return toast('Bitte −50 bis +50 % eingeben.', 'dn'); AD.mid = val('ad-mid'); mAct({ op: 'shock', id: AD.mid, pct: p / 100, news: val('ad-mnews') || undefined }, 'Kurs bewegen', 'Wirkt sofort für alle Spieler.', [['Wert', esc(AD.mid)], ['Veränderung', fmt(p, 1) + ' %']]); };
+actions.admkt = el => { const p = num('ad-cpct'); if (!(p >= 1 && p <= 40)) return toast('Stärke 1–40 %.', 'dn'); mAct({ op: el.dataset.v, pct: p / 100 }, el.dataset.v === 'crash' ? 'Crash auslösen' : 'Rally auslösen', 'Alle Aktien bewegen sich nach ihrem Beta. Wirkt sofort für alle Spieler.', [['Stärke', fmt(p, 0) + ' %']]); };
+actions.adregime = () => mAct({ op: 'regime', k: val('ad-reg') }, 'Marktphase starten', 'Die neue Phase ändert Drift, Schwankung und Sektor-Tendenzen für die nächsten Wochen.', [['Phase', esc(($('#ad-reg').selectedOptions[0] || {}).textContent || '')]]);
+actions.adrate = () => { const p = num('ad-lz'); if (!(p >= 0 && p <= 8)) return toast('Leitzins 0–8 %.', 'dn'); mAct({ op: 'rate', lz: p / 100 }, 'Leitzins setzen', 'Wirkt wie eine überraschende Zinsentscheidung: Aktien, Anleihen, Gold und Euro reagieren sofort.', [['Neuer Leitzins', fmt(p, 2) + ' %']]); };
+actions.adhalt = el => mAct({ op: 'halt', on: el.dataset.v === '1' }, el.dataset.v === '1' ? 'Handel aussetzen' : 'Handel freigeben', 'Alle Spieler sehen eine Meldung im Newsfeed.');
+actions.adnews = () => { const txt = val('ad-ntx'); if (txt.length < 5) return toast('Schlagzeile: mindestens 5 Zeichen.', 'dn'); const ids = val('ad-nids').split(/[,\s]+/).map(s => s.toUpperCase()).filter(id => E.M.inst[id]); mAct({ op: 'news', txt, sub: val('ad-nsub'), ids, tone: +val('ad-ntone') }, 'News veröffentlichen', 'Erscheint sofort im Newsfeed aller Spieler.', [['Schlagzeile', esc(txt)]]); };
+
+/* ---------- Monitoring ---------- */
+function moHTML() {
+  const m = AD.mon; if (!m) return '<p class="note">Lade …</p>';
+  const u = m.usage, bar = (v, max) => `<div class="meter" style="margin:4px 0 10px"><i style="width:${Math.min(100, v / max * 100).toFixed(1)}%;${v / max > 0.7 ? 'background:var(--dn)' : ''}"></i></div>`;
+  return `<div class="adm-acts"><button class="btn sm ghost" data-a="admon">Aktualisieren</button></div><div class="adm-cards">
+    <section class="card"><h2>Cloudflare heute (${esc(u.day)})</h2><div class="lines"><div><span>Anfragen</span><b>${fmt(u.req, 0)} / ${fmt(u.budget.req, 0)}</b></div></div>${bar(u.req, u.budget.req)}<div class="lines"><div><span>Geschriebene Zeilen</span><b>${fmt(u.wr, 0)} / ${fmt(u.budget.wr, 0)}</b></div></div>${bar(u.wr, u.budget.wr)}<div class="lines"><div><span>Laufzeit (GB-s)</span><b>${fmt(u.gbs, 0)} / ${fmt(u.budget.gbs, 0)}</b></div></div>${bar(u.gbs, u.budget.gbs)}<div class="lines"><div><span>Geschrieben</span><b>${fmt(u.mbWritten, 0)} MB</b></div><div><span>Takt</span><b>${fmt((u.tickMs || 0) / 1000, 0)} s</b></div></div></section>
+    <section class="card"><h2>Spieler & Verbindungen</h2><div class="lines"><div><span>Spieler</span><b>${m.players}</b></div><div><span>Offene Verbindungen</span><b>${m.sockets}</b></div><div><span>Online</span><b>${m.online.map(esc).join(', ') || '–'}</b></div><div><span>Zentralbank-Reserve</span><b>${fmtE(m.bank.reserve, 0)}</b></div></div></section>
+    <section class="card"><h2>Zustandsgrößen</h2><div class="lines"><div><span>Marktzustand</span><b>${kb(m.market)}</b></div><div><span>News & Pulse</span><b>${kb(m.feed)}</b></div><div><span>Alle Konten</span><b>${kb(m.accts)}</b></div><div><span>Wertpapiere</span><b>${m.inst}</b></div>${m.top.map(x => `<div><span>Konto ${esc(x.name)}</span><b>${kb(x.b)}</b></div>`).join('')}<div><span>Zuletzt gesichert</span><b>${dt(m.lastHot)}</b></div></div></section>
+    <section class="card"><h2>Admin-Protokoll</h2><div class="adm-log">${(m.log || []).map(l => `<div><small class="fg2">${dt(l.t)}</small> ${esc(l.what)}</div>`).join('') || '<p class="note">Noch keine Eingriffe.</p>'}</div></section></div>`;
+}
+actions.admon = async () => { await loadMon(); bump(); };
+
+/* ---------- Einstellungen ---------- */
+function cfHTML() {
+  const m = AD.meta; if (!m) return '<p class="note">Lade …</p>';
+  const c = m.cfg, e = m.env, row = (k, l, unit) => `<label class="field"><span>${l} <small class="fg2">(Standard ${fmt(e[k], 0)}${unit})</small></span><input class="inp" id="ad-c-${k}" value="${c[k]}"></label>`;
+  const a = m.ann && m.ann.until > Date.now() ? m.ann : null;
+  return `<div class="adm-cards"><section class="card"><h2>Spiel-Einstellungen</h2>${row('start', 'Startkapital neuer Konten', ' €')}${row('bonus', 'Tagesbonus', ' €')}${row('relief', 'Insolvenzhilfe', ' €')}${row('maxUsers', 'Maximale Spielerzahl', '')}
+      <label class="field"><span>Registrierung</span><select class="inp" id="ad-c-reg"><option value="1" ${c.reg ? 'selected' : ''}>offen</option><option value="0" ${c.reg ? '' : 'selected'}>geschlossen</option></select></label>
+      <label class="field"><span>Neuer Einladungscode (leer = unverändert)</span><input class="inp" id="ad-c-inv" autocomplete="off"></label>
+      <div class="adm-acts"><button class="btn" data-a="adcfg">Speichern</button><button class="btn ghost" data-a="adcfgdef">Auf Standard zurücksetzen</button></div><p class="small fg2">Gilt sofort, ohne neuen Deploy. Bestehende Konten behalten ihr Geld.</p></section>
+    <section class="card"><h2>Ankündigung an alle</h2>${a ? `<p class="note">Aktiv bis ${dt(a.until)}: „${esc(a.txt)}“</p>` : ''}<label class="field"><span>Text</span><textarea class="inp" id="ad-ann" rows="3" maxlength="300">${a ? esc(a.txt) : ''}</textarea></label><label class="field"><span>Dauer in Stunden</span><input class="inp" id="ad-annh" value="24"></label>
+      <div class="adm-acts"><button class="btn" data-a="adann">Senden</button>${a ? '<button class="btn ghost" data-a="adannoff">Entfernen</button>' : ''}</div></section></div>`;
+}
+actions.adcfg = async () => { const b = { type: 'cfg', reg: val('ad-c-reg') === '1' }; for (const k of ['start', 'bonus', 'relief', 'maxUsers']) { const x = num('ad-c-' + k); if (!isFinite(x) || x < 0) return toast(`Ungültiger Wert: ${k}`, 'dn'); b[k] = x; } const inv = val('ad-c-inv'); if (inv) b.invite = inv; await api(b); await loadMeta(); bump(); };
+actions.adcfgdef = async () => { await api({ type: 'cfg', start: null, bonus: null, relief: null, maxUsers: null, reg: true, invite: '' }); await loadMeta(); bump(); };
+actions.adann = async () => { const txt = val('ad-ann'); if (txt.length < 3) return toast('Bitte einen Text eingeben.', 'dn'); await api({ type: 'ann', txt, hours: num('ad-annh') || 24 }); await loadMeta(); bump(); };
+actions.adannoff = async () => { await api({ type: 'ann', txt: '' }); await loadMeta(); bump(); };

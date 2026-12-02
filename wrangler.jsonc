@@ -15,7 +15,7 @@
     "RELIEF_AMOUNT": "2000",     // Insolvenzhilfe (€)
     "MAX_USERS": "30",           // Maximale Spielerzahl
     "LEAGUE_SHARE": "0.01",      // Anteil der Reserve als wöchentliches Preisgeld
-    "ADMIN_USER": ""             // Spielername mit Verwaltungsrechten (Konten löschen)
+    "ADMIN_USER": ""             // Spielername mit Zugang zur Admin-Konsole
   }
   // Einladungscode als Secret setzen:  npx wrangler secret put INVITE_CODE
 }
