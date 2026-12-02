@@ -118,9 +118,10 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
 - **Startups:** Übersicht aller Spieler-Startups (Bewertung bzw. Marktkapitalisierung, ARR, Wachstum, EBIT, Kasse, Runway, PMF, Kunden), sortierbar.
   - Ein Klick zeigt den Verlauf als Diagramm.
   - **Treiber des Geschäftsmodells:** Hyperscaling (bereit oder verfrüht), LTV/CAC, Churn, Marge, Marktanteil und -grenze, Kapazität, Studienphase, IPO-Schwelle.
-  - **Prognose berechnen** (4, 8 oder 12 Quartale, Szenario „Aktueller Kurs“, „Hyperscaling an/aus“ oder „Kapazität ausbauen“, VC-Runden annehmen ja/nein):
-    - Rechnet mit dem echten Spielmodell, Tag für Tag mit Zufallsschwankungen, B2B-Verträgen und Studienausgängen.
+  - **Prognose berechnen** (4, 8 oder 12 Quartale, Szenario „Aktueller Kurs“, „Hyperscaling an/aus“, „Kapazität bei Bedarf ausbauen“ (mehrfach, ab 85 % Auslastung) oder **„Optimal“**, VC-Runden annehmen ja/nein):
+    - Rechnet mit dem echten Spielmodell, Tag für Tag mit Zufallsschwankungen, B2B-Verträgen, Produkt-Releases, Bauteilen und Studienausgängen.
     - Diagramm mit Median und Spanne P10–P90; Tabelle für alle Kennzahlen; Insolvenzrisiko.
+  - **Optimal:** sucht die Strategie (Vertriebs- und F&E-Budget, Preis, Effizienz, Hyperscaling- und Ausbau-Regel) mit dem höchsten Wert des Gründeranteils bei höchstens 10 % Insolvenzrisiko. Angezeigt werden die Einstellungen und ein Vergleich mit dem aktuellen Kurs.
   - **Börsengang realistisch:** in wie vielen Quartalen (Median und Spanne, mit Datum) und mit welcher Chance innerhalb von 40 Quartalen.
   - Gerechnet wird im Browser, ohne Serverlast.
 - **Markt:**

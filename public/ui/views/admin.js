@@ -224,6 +224,16 @@ function driversHTML(d) {
     ['IPO-Schwelle', big(d.ipoArr) + ' ARR'], ['Budget je Quartal', big(d.budget)], ['Vertrieb / F&E', `${pc(d.rates.s)} / ${pc(d.rates.r)} der Kasse`]];
   return `<div class="adm-drv"><div class="adm-kpi">${rows.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${warn.length ? `<ul class="adm-warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}</div>`;
 }
+function optHTML(op, f, ip) {
+  if (!op) return ''; const p = op.pol, fc = op.fc, n = f.n - 1, pc = x => fmt(x * 100, 0) + ' %', q = r => r && r.q50 ? `${r.q50} Q` : r && r.listed ? 'börsennotiert' : '–';
+  const row = (l, a, b, fmtF, better = (x, y) => y > x) => `<tr><td>${l}</td><td class="num">${fmtF(a)}</td><td class="num"><b class="${better(a, b) ? 'up' : ''}">${fmtF(b)}</b></td></tr>`;
+  const set = [['Vertrieb', pc(p.sR) + ' der Kasse je Quartal'], ['F&E', pc(p.rR) + ' der Kasse je Quartal'], ['Preisniveau', fmt(p.pl * 100, 0) + ' %'], ['Effizienz', pc(p.eff)], ...(p.hyper ? [['Hyperscaling', p.hyper === 'auto' ? 'automatisch (an, sobald bereit und finanziert)' : 'aus']] : []), ...(p.cap ? [['Kapazität', p.cap === 'auto' ? 'bei ≥ 85 % Auslastung ausbauen' : 'nicht ausbauen']] : []), ['VC-Runden', AD.vvc === false ? 'ablehnen' : 'Smart Money annehmen']];
+  return `<div class="adm-opt"><h3 class="adm-h3" style="margin-top:0">Optimale Strategie ${info('voptimal')}</h3><div class="adm-kpi">${set.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
+    <div class="tbl"><table><thead><tr><th>Nach ${f.n} Quartalen (Median)</th><th class="num">Aktueller Kurs</th><th class="num">Optimal</th></tr></thead><tbody>
+      ${row('Wert des Gründeranteils', fc.k.own.p50[n], f.k.own.p50[n], big)}${row('Bewertung', fc.k.val.p50[n], f.k.val.p50[n], big)}${row('ARR', fc.k.arr.p50[n], f.k.arr.p50[n], big)}${row('Kasse', fc.k.cash.p50[n], f.k.cash.p50[n], big)}
+      ${row('Insolvenzrisiko', fc.sum.fail, f.sum.fail, pc, (x, y) => y < x)}<tr><td>Börsengang</td><td class="num">${q(op.ipc)}</td><td class="num"><b class="${ip && op.ipc && ip.q50 && (!op.ipc.q50 || ip.q50 < op.ipc.q50) ? 'up' : ''}">${q(ip)}</b></td></tr></tbody></table></div>
+    <p class="small fg2">${op.tried} Strategien mit je ${op.runs} Verläufen über ${op.horizon} Quartale verglichen; Ziel: höchster Wert des Gründeranteils bei höchstens 10 % Insolvenzrisiko.</p></div>`;
+}
 function ipoHTML(ip, s) {
   if (s.status !== 'private_startup') return `<div class="adm-ipo"><b>${s.status === 'public_listed' ? 'Bereits börsennotiert' : 'Kein aktives Startup'}</b></div>`;
   if (!ip) return '';
@@ -239,8 +249,8 @@ function vsDetail() {
   const end = fc ? `<div class="tbl"><table><thead><tr><th>Kennzahl in ${n} Quartalen (${dShort(fc.t[fc.n - 1])})</th><th class="num">Pessimistisch (P10)</th><th class="num">Median</th><th class="num">Optimistisch (P90)</th></tr></thead><tbody>${Object.entries(E.FC_KEYS).map(([key, l]) => { const a = fc.k[key], f = key === 'cust' ? (x => fmt(x, 0)) : ['pmf', 'share', 'moral'].includes(key) ? fmtK(key) : big; return `<tr><td>${l}</td><td class="num">${f(a.p10[fc.n - 1])}</td><td class="num"><b>${f(a.p50[fc.n - 1])}</b></td><td class="num">${f(a.p90[fc.n - 1])}</td></tr>`; }).join('')}</tbody></table></div>
     <div class="lines"><div><span>Insolvenzrisiko im Zeitraum</span><b class="${S.fail > 0.2 ? 'dn' : ''}">${fmt(S.fail * 100, 0)} %</b></div>${S.ipoP === null ? '' : `<div><span>Börsenreif innerhalb von ${n} Quartalen</span><b>${fmt(S.ipoP * 100, 0)} %</b></div>`}<div><span>Wahrscheinliche Phase am Ende</span><b>${S.stage < 0 ? 'insolvent' : STG[S.stage] || '–'}</b></div>
       ${S.prem > 0.05 ? `<div><span>Quartale mit verfrühtem Hyperscaling</span><b class="dn">${fmt(S.prem * 100, 0)} %</b></div>` : ''}${S.capHit > 0.05 ? `<div><span>Kapazitätsgrenze erreicht</span><b>${fmt(S.capHit * 100, 0)} % der Verläufe</b></div>` : ''}${S.tamHit > 0.05 ? `<div><span>Markt- bzw. Kartellgrenze erreicht</span><b>${fmt(S.tamHit * 100, 0)} % der Verläufe</b></div>` : ''}
-      ${S.vc ? `<div><span>Angenommene VC-Runden je Verlauf</span><b>${fmt(S.rounds, 1)}</b></div>` : ''}${S.bridge > 0.05 ? `<div><span>Brückenfinanzierung nötig</span><b>${fmt(S.bridge * 100, 0)} %</b></div>` : ''}</div>
-    <p class="small fg2">Gerechnet mit dem echten Spielmodell (${fc.runs} Verläufe, Tagesschritte inkl. Hyperscaling, Unit Economics, Kapazität, Studien, B2B-Pipeline, Markt- und Kartellgrenzen). Szenario: ${esc(E.SIM_SCEN[fc.scen])}${S.vc ? ', angebotene VC-Runden werden angenommen' : ', ohne neue VC-Runden'}. Künftige Spielerentscheidungen und Ereignisse wie Krisen sind nicht enthalten.</p>` : '';
+      ${S.vc ? `<div><span>Angenommene VC-Runden je Verlauf</span><b>${fmt(S.rounds, 1)}</b></div>` : ''}${S.caps ? `<div><span>Kapazitätsausbauten (Median)</span><b>${fmt(S.caps, 0)}</b></div>` : ''}<div><span>Produkt-Releases (Median)</span><b>${fmt(S.rels || 0, 0)}</b></div>${S.bridge > 0.05 ? `<div><span>Brückenfinanzierung nötig</span><b>${fmt(S.bridge * 100, 0)} %</b></div>` : ''}</div>
+    <p class="small fg2">Gerechnet mit dem echten Spielmodell (${fc.runs} Verläufe, Tagesschritte inkl. Hyperscaling, Unit Economics, Kapazität und Ausbau, Studien, B2B-Pipeline, Produkt-Releases, Bauteile, Markt- und Kartellgrenzen). Szenario: ${esc(AD.vfc && AD.vfc.opt ? 'Optimal' : E.SIM_SCEN[fc.scen])}${S.vc ? ', angebotene VC-Runden werden angenommen' : ', ohne neue VC-Runden'}. Nicht enthalten sind Zufallsereignisse mit Entscheidung (Krisen, Ereignis-Deck, Rivalen-Angriffe, Kartellverfahren) – sie können einen Verlauf im Spiel deutlich verschlechtern.</p>` : '';
   return `<section class="sec"><h2>${esc(s.name)} <span class="tag">${esc(s.owner)}</span> <span class="tag">${ST[s.status] || esc(s.status)}</span></h2>
     <div class="adm-kpi">${kpi.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>
     <h3 class="adm-h3">Treiber des Geschäftsmodells</h3>${driversHTML(drv)}
@@ -250,7 +260,7 @@ function vsDetail() {
       <span class="adm-f"><span class="small fg2">Szenario</span><div class="seg">${scs.map(x => `<button data-a="advscen" data-v="${x}" class="${sc === x ? 'on' : ''}">${E.SIM_SCEN[x]}</button>`).join('')}</div></span>
       ${listed ? '' : `<label class="adm-f small"><input type="checkbox" id="ad-vvc" ${AD.vvc === false ? '' : 'checked'}> VC-Runden annehmen</label>`}
       <button class="btn sm" data-a="advfc" ${full && !job ? '' : 'disabled'}>${job ? `Rechne … ${fmt(job.p * 100, 0)} %` : fc ? 'Neu berechnen' : 'Prognose berechnen'}</button>${info('vforecast')}</div>
-    ${ipoHTML(ip, s)}${end}
+    ${AD.vfc && AD.vfc.owner === s.owner ? optHTML(AD.vfc.opt, fc, ip) : ''}${ipoHTML(ip, s)}${end}
     ${(s.hist || []).length ? `<details><summary class="small">Bisherige Quartale (${s.hist.length})</summary><div class="tbl"><table><thead><tr><th>Quartal</th><th class="num">ARR</th><th class="num">Umsatz</th><th class="num">EBIT</th><th class="num">Kasse</th><th class="num">Kunden</th><th class="num">${listed ? 'Marktkap.' : 'Bewertung'}</th></tr></thead><tbody>${s.hist.slice().reverse().map(q => `<tr><td>${esc(q.q || dShort(q.t))}</td><td class="num">${big(q.arr)}</td><td class="num">${big(q.rev)}</td><td class="num ${q.ebit < 0 ? 'dn' : ''}">${big(q.ebit)}</td><td class="num">${big(q.cash)}</td><td class="num">${fmt(q.cust || 0, 0)}</td><td class="num">${big(q.val)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}</section>`;
 }
 function drawVs() {
@@ -267,16 +277,24 @@ actions.advn = el => { AD.vn = +el.dataset.v; if (AD.vfc) actions.advfc(); else 
 actions.advscen = el => { AD.vscen = el.dataset.v; if (AD.vfc) actions.advfc(); else bump(); };
 document.addEventListener('change', ev => { if (ev.target.id === 'ad-vvc') { AD.vvc = ev.target.checked; if (AD.vfc) actions.advfc(); } });
 // Prognose und IPO-Schätzung in Häppchen rechnen (Seite bleibt bedienbar), Fortschritt im Knopf
+// Rechnen in Häppchen (Seite bleibt bedienbar). Optimal: erst Strategiesuche, dann beste Strategie und aktueller Kurs zum Vergleich.
 actions.advfc = () => {
   const s = AD.vs.find(z => z.owner === AD.vsel), full = AD.vfull && AD.vfull.owner === AD.vsel ? AD.vfull.v : null; if (!s || !full || (AD.vjob && AD.vjob.owner === s.owner)) return;
-  const sc = E.simScenarios(full).includes(AD.vscen) ? AD.vscen : 'cur', o = { periods: AD.vn || 8, scen: sc, vc: AD.vvc !== false, now: Math.max(E.M.t, ((s.hist || [])[(s.hist || []).length - 1] || {}).t || 0) };
-  const jf = E.forecastJob(full, o), ji = E.ipoJob(full, o), job = AD.vjob = { owner: s.owner, p: 0 }, total = jf.runs + ji.runs;
+  const sc = E.simScenarios(full).includes(AD.vscen) ? AD.vscen : 'cur', o = { periods: AD.vn || 8, scen: sc === 'optimal' ? 'cur' : sc, vc: AD.vvc !== false, now: Math.max(E.M.t, ((s.hist || [])[(s.hist || []).length - 1] || {}).t || 0) };
+  const job = AD.vjob = { owner: s.owner, p: 0 }, out = {};
+  const phases = sc === 'optimal'
+    ? [['opt', () => E.optimizeJob(full, o), 3], ['f', () => E.forecastJob(full, Object.assign({}, o, { pol: out.opt.pol })), 1], ['ip', () => E.ipoJob(full, Object.assign({}, o, { pol: out.opt.pol })), 1], ['fc', () => E.forecastJob(full, o), 1], ['ipc', () => E.ipoJob(full, o), 1]]
+    : [['f', () => E.forecastJob(full, o), 1], ['ip', () => E.ipoJob(full, o), 1]];
+  const W = phases.reduce((a, p) => a + p[2], 0); let k = 0, cur = null, doneW = 0;
   const tick = () => {
     if (AD.vjob !== job) return; const t0 = performance.now();
-    while (performance.now() - t0 < 30 && !(jf.done && ji.done)) { if (!jf.done) jf.step(5); else ji.step(5); }
-    job.p = ((jf.done ? jf.runs : jf.progress * jf.runs) + (ji.done ? ji.runs : ji.progress * ji.runs)) / total;
-    const b = document.querySelector('[data-a=advfc]'); if (b) b.textContent = `Rechne … ${fmt(job.p * 100, 0)} %`;
-    if (jf.done && ji.done) { AD.vjob = null; AD.vfc = { owner: s.owner, f: jf.result(), ip: ji.result() }; if (['pmf', 'share', 'moral'].includes(AD.vk) && !AD.vfc.f.k[AD.vk]) AD.vk = 'val'; bump(); } else setTimeout(tick, 0);
+    while (performance.now() - t0 < 30 && k < phases.length) {
+      if (!cur) cur = phases[k][1](); cur.step(5);
+      if (cur.done) { out[phases[k][0]] = cur.result(); doneW += phases[k][2]; k++; cur = null; }
+    }
+    job.p = (doneW + (cur ? cur.progress * phases[k][2] : 0)) / W;
+    const b = document.querySelector('[data-a=advfc]'); if (b) b.textContent = `${sc === 'optimal' && k === 0 ? 'Suche Strategie' : 'Rechne'} … ${fmt(job.p * 100, 0)} %`;
+    if (k >= phases.length) { AD.vjob = null; AD.vfc = { owner: s.owner, f: out.f, ip: out.ip, opt: out.opt ? Object.assign(out.opt, { fc: out.fc, ipc: out.ipc }) : null }; if (['pmf', 'share', 'moral'].includes(AD.vk) && !AD.vfc.f.k[AD.vk]) AD.vk = 'val'; bump(); } else setTimeout(tick, 0);
   };
   bump(); setTimeout(tick, 0);
 };
