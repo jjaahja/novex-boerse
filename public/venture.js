@@ -575,13 +575,13 @@ function daily5(A, v) {
 export function vTask(A, b) {
   const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; if (!v.td || v.td.d !== age(v)) daily5(A, v);
   let k, extra = 0;
-  if (b.extra) { k = String(b.k || (TASKS[taskPhase(v)][0].k)); if (!taskDef(v, k)) return 'Unbekannte Aufgabe.'; extra = ++v.td.x; v.moral = clamp((v.moral ?? 0.9) - TODO.extraMoral, 0.1, 1); }
+  if (b.extra) { k = String(b.k || (TASKS[taskPhase(v)][0].k)); const D = taskDef(v, k); if (!D) return 'Unbekannte Aufgabe.'; if (D.fx.moral) return 'Teamevents lassen sich nicht als Extra-Schicht erzwingen.'; extra = ++v.td.x; v.moral = clamp((v.moral ?? 0.9) - TODO.extraMoral, 0.1, 1); }
   else { const t = (v.todo || []).find(z => z.i === Number(b.i)); if (!t) return 'Diese Aufgabe ist schon erledigt oder verfallen.'; k = t.k; v.todo.splice(v.todo.indexOf(t), 1); }
   const e = capEffect(taskEffect(v, k, extra), v.td, v.customers), d = v.td;
   if (e.pmf) { v.pmf = clamp(v.pmf + e.pmf, 0, 1); d.pmf += e.pmf; }
   if (e.quality) { v.quality = clamp(v.quality + e.quality, 0.3, 1.15); d.q += e.quality; }
   if (e.cust) d.c += addCust(v, e.cust);
-  if (e.auth) v.auth = clamp((v.auth ?? 50) + e.auth, 0, 100); if (e.moral) v.moral = clamp((v.moral ?? 0.9) + e.moral, 0.1, 1);
+  if (e.auth) v.auth = clamp((v.auth ?? 50) + e.auth, 0, 100); if (e.moral) { v.moral = clamp((v.moral ?? 0.9) + e.moral, 0.1, 1); d.mo = (d.mo || 0) + e.moral; }
   if (e.lead) v.leadB = clamp((v.leadB || 0) + e.lead, 0, 0.3); if (e.regPush) { const rc = (v.clk || []).find(z => z.k === 'reg'); if (rc) rc.s = Math.min(rc.S - 1, rc.s + e.regPush); }
   if (e.px && v.status === 'public_listed') { const x = I(v.listedId); if (x) { x.f *= Math.exp(e.px); x.price = x.f * Math.exp(x.tr); d.px += e.px; } }
   if (e.tb) { v.tb = v.tb || {}; for (const key in e.tb) { const cap = TB_CAP[key], nv = (v.tb[key] || 0) + e.tb[key]; v.tb[key] = Math.round((cap < 0 ? Math.max(cap, nv) : Math.min(cap, nv)) * 1e4) / 1e4; d.tb += Math.abs(e.tb[key]); } }

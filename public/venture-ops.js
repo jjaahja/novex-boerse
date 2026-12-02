@@ -10,25 +10,29 @@ export const TASKS = {
     { k: 'interview', name: 'Kundeninterview', desc: 'Mit einem Kunden über seine Probleme sprechen.', fx: { pmf: 0.003 } },
     { k: 'cold', name: 'Kaltakquise', desc: 'Zehn potenzielle Kunden direkt anschreiben.', fx: { cust: 0.006, min: 0.1 } },
     { k: 'bugfix', name: 'Bug fixen', desc: 'Einen nervigen Fehler selbst beheben.', fx: { quality: 0.006 } },
-    { k: 'pitch', name: 'Pitch-Deck schärfen', desc: 'Zahlen und Story für die nächste Finanzierungsrunde polieren.', fx: { tb: { pitch: 0.005 } } }
+    { k: 'pitch', name: 'Pitch-Deck schärfen', desc: 'Zahlen und Story für die nächste Finanzierungsrunde polieren.', fx: { tb: { pitch: 0.005 } } },
+    { k: 'dinner', name: 'Team-Abendessen', desc: 'Pizza im Büro – die Gründungscrew zusammenhalten.', fx: { moral: 0.02 } }
   ],
   1: [
     { k: 'tickets', name: 'Support-Tickets', desc: 'Offene Kundenanfragen abarbeiten.', fx: { quality: 0.004, pmf: 0.001 } },
     { k: 'sales', name: 'Vertriebsgespräch', desc: 'Einen heißen Interessenten anrufen.', fx: { cust: 0.004, min: 0.1, lead: 0.03 } },
     { k: 'hire', name: 'Bewerbungsgespräch', desc: 'Gute Leute kennen, bevor man sie braucht.', fx: { tb: { hire: -0.01 } } },
-    { k: 'onboard', name: 'Onboarding verbessern', desc: 'Die ersten Minuten im Produkt glätten.', fx: { tb: { cac: -0.002 } } }
+    { k: 'onboard', name: 'Onboarding verbessern', desc: 'Die ersten Minuten im Produkt glätten.', fx: { tb: { cac: -0.002 } } },
+    { k: 'retro', name: 'Team-Retro', desc: 'Was lief gut, was nervt? Dem Team zuhören.', fx: { moral: 0.02 } }
   ],
   2: [
     { k: 'process', name: 'Prozess optimieren', desc: 'Einen teuren Ablauf automatisieren.', fx: { tb: { opex: -0.002 } } },
     { k: 'partner', name: 'Partner-Meeting', desc: 'Einen Vertriebspartner pflegen.', fx: { cust: 0.003, min: 0.15 } },
     { k: 'supply', name: 'Einkauf verhandeln', desc: 'Lieferanten bzw. Cloud-Anbieter nachverhandeln.', fx: { tb: { ops: -0.003 } } },
-    { k: 'expand', name: 'Expansion vorbereiten', desc: 'Rechtliches und Personal für neue Märkte klären.', fx: { regPush: 0.2 } }
+    { k: 'expand', name: 'Expansion vorbereiten', desc: 'Rechtliches und Personal für neue Märkte klären.', fx: { regPush: 0.2 } },
+    { k: 'offsite', name: 'Offsite-Tag', desc: 'Raus aus dem Büro: Strategie und Teambuilding.', fx: { moral: 0.03 } }
   ],
   3: [
     { k: 'road', name: 'Roadshow-Termin', desc: 'Einen Großinvestor vom Börsengang überzeugen.', fx: { tb: { road: 0.01 } } },
     { k: 'dd', name: 'Due-Diligence-Unterlagen', desc: 'Datenraum für die Emissionsbanken vervollständigen.', fx: { tb: { road: 0.005 }, auth: 0.3 } },
     { k: 'analyst', name: 'Analysten-Vorgespräch', desc: 'Erwartungen vor dem Börsengang einordnen.', fx: { auth: 0.5 } },
-    { k: 'tickets', name: 'Support-Tickets', desc: 'Auch kurz vor der Börse zählt jeder Kunde.', fx: { quality: 0.003 } }
+    { k: 'tickets', name: 'Support-Tickets', desc: 'Auch kurz vor der Börse zählt jeder Kunde.', fx: { quality: 0.003 } },
+    { k: 'allhands', name: 'All-Hands vor dem IPO', desc: 'Das ganze Team auf den Börsengang einschwören.', fx: { moral: 0.03 } }
   ],
   ipo: [
     { k: 'ir', name: 'Investor-Relations-Call', desc: 'Einen Fonds über die Strategie informieren.', fx: { tb: { ir: 0.01 }, px: 0.001 } },
@@ -38,13 +42,16 @@ export const TASKS = {
   ]
 };
 export const TB_CAP = { pitch: 0.05, hire: -0.15, cac: -0.06, opex: -0.08, ops: -0.1, road: 0.2, ir: 0.15 };
-export const DAY_CAP = { pmf: 0.005, cust: 0.003, quality: 0.008, px: 0.01, tb: 0.006 };
+export const DAY_CAP = { pmf: 0.005, cust: 0.003, quality: 0.008, px: 0.01, tb: 0.006, moral: 0.04 };
+// Motiviertes Team: ab 90 % Moral wirken Aufgaben (außer Teamevents) um 15 % stärker
+export const MORAL = { hi: 0.9, boost: 1.15 };
+export const moralBoost = v => (v.moral ?? 0.9) >= MORAL.hi ? MORAL.boost : 1;
 export const TODO = { slots: 8, keep: 2, perFocus: 6, maxFocus: 1, extraDecay: 0.7, extraMoral: 0.02 };
 export const taskPhase = v => v.status === 'public_listed' ? 'ipo' : Math.min(3, v.stage || 0);
 export const taskDef = (v, k) => (TASKS[taskPhase(v)] || TASKS[0]).find(t => t.k === k) || null;
 // Effekt einer Erledigung (vor Tagesdeckel); extra = Index der Extra-Schicht am Tag (0 = normale Aufgabe)
 export function taskEffect(v, k, extra = 0) {
-  const T = taskDef(v, k); if (!T) return null; const m = extra ? Math.pow(TODO.extraDecay, extra) : 1, f = T.fx, o = {};
+  const T = taskDef(v, k); if (!T) return null; const f = T.fx, m = (extra ? Math.pow(TODO.extraDecay, extra) : 1) * (f.moral ? 1 : moralBoost(v)), o = {};
   if (f.pmf) o.pmf = f.pmf * m; if (f.quality) o.quality = f.quality * m; if (f.auth) o.auth = f.auth * m; if (f.moral) o.moral = f.moral * m; if (f.px) o.px = f.px * m;
   if (f.cust) o.cust = Math.max(f.min || 0, (v.customers || 0) * f.cust) * m; if (f.lead) o.lead = f.lead * m; if (f.regPush) o.regPush = f.regPush * m;
   if (f.tb) { o.tb = {}; for (const key in f.tb) o.tb[key] = f.tb[key] * m; }
@@ -57,6 +64,7 @@ export function capEffect(o, day, cust) {
   if (r.quality) r.quality = Math.max(0, Math.min(r.quality, DAY_CAP.quality - (d.q || 0)));
   if (r.cust) r.cust = Math.max(0, Math.min(r.cust, Math.max(0.25, cust * DAY_CAP.cust) - (d.c || 0)));
   if (r.px) r.px = Math.max(0, Math.min(r.px, DAY_CAP.px - (d.px || 0)));
+  if (r.moral) r.moral = Math.max(0, Math.min(r.moral, DAY_CAP.moral - (d.mo || 0)));
   if (r.tb) { const used = d.tb || 0, left = Math.max(0, DAY_CAP.tb - used); let s = 0; for (const k in r.tb) s += Math.abs(r.tb[k]); const f = s > left ? left / s : 1; for (const k in r.tb) r.tb[k] *= f; }
   return r;
 }
