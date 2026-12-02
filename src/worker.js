@@ -65,7 +65,7 @@ export class Exchange extends DurableObject {
     super(ctx, env);
     this.env = env; this.sql = ctx.storage.sql;
     this.accts = new Map(); this.dirty = new Set(); this.lazy = new Set(); this.inbox = new Map(); this.fails = new Map();
-    this.bank = null; this.bankDirty = false; this.hotDirty = false; this.candlesDirty = false; this.touched = false; this.legacy = false;
+    this.bank = null; this.bankDirty = false; this.adm = { ban: [] }; this.admlog = []; this.admDirty = false; this.hotDirty = false; this.candlesDirty = false; this.touched = false; this.legacy = false;
     this.lastHot = Date.now(); this.lastCandles = Date.now(); this.lastLazy = Date.now(); this.lastBoard = 0; this.savedClose = 0; this.resync = false; this.wasOpen = null;
     this.usage = { day: utcDay(), req: 0, wr: 0, awake: 0, wb: 0 }; this.lastAct = 0; this.ccKeys = null; this.ccOld = false; this.feedSig = '';
     try { ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch { }
@@ -73,7 +73,8 @@ export class Exchange extends DurableObject {
   }
   cfg() {
     const e = this.env;
-    return { start: num(e.START_CAPITAL, 10000), reserve: num(e.BANK_RESERVE, 1000000), bonus: num(e.DAILY_BONUS, 250), relief: num(e.RELIEF_AMOUNT, 2000), maxUsers: num(e.MAX_USERS, 30), leagueShare: Math.min(0.2, num(e.LEAGUE_SHARE, 0.01)) };
+    const o = this.adm || {}, v = (k, d) => o[k] !== undefined && o[k] !== null ? o[k] : d;
+    return { start: v('start', num(e.START_CAPITAL, 10000)), reserve: num(e.BANK_RESERVE, 1000000), bonus: v('bonus', num(e.DAILY_BONUS, 250)), relief: v('relief', num(e.RELIEF_AMOUNT, 2000)), maxUsers: v('maxUsers', num(e.MAX_USERS, 30)), leagueShare: Math.min(0.2, num(e.LEAGUE_SHARE, 0.01)), reg: o.reg !== false, invite: String(o.invite || e.INVITE_CODE || '').trim() };
   }
 
   /* ---------- Nutzung & Drosselung ---------- */
@@ -110,6 +111,8 @@ export class Exchange extends DurableObject {
       if (this.legacy || this.ccOld) this.candlesDirty = true;
     } else { E.createWorld(berlinNow()); this.hotDirty = true; this.candlesDirty = true; }
     this.savedClose = E.M.lastClose;
+    try { this.adm = JSON.parse(get('admcfg') || '{}'); } catch { this.adm = {}; } this.adm.ban = this.adm.ban || [];
+    try { this.admlog = JSON.parse(get('admlog') || '[]'); } catch { this.admlog = []; }
     const cfg = this.cfg(), b = get('bank');
     if (b) this.bank = JSON.parse(b);
     else { this.bank = { initial: cfg.reserve, reserve: cfg.reserve, escrow: 0, minted: 0, paid: 0, fees: 0, lux: Object.fromEntries(E.LUX.map(i => [i.id, i.supply])), league: [] }; this.bankDirty = true; }
@@ -170,12 +173,13 @@ export class Exchange extends DurableObject {
     }
     this.dirty.clear();
     if (this.bankDirty) this.saveBank();
+    if (this.admDirty) { this.put('admcfg', JSON.stringify(this.adm)); this.put('admlog', JSON.stringify(this.admlog)); this.admDirty = false; }
     const now = Date.now(), f = this.saveFactor();
     if (this.hotDirty && (force || (this.touched && now - this.lastHot >= TOUCH_SAVE_MS) || now - this.lastHot >= HOT_SAVE_MS * f)) this.saveHot();
     if (this.candlesDirty && ((force && !boot) || this.legacy || this.ccOld || this.savedClose !== E.M.lastClose || now - this.lastCandles >= CANDLE_SAVE_MS * f)) this.saveCandles();
     if (this.lazy.size && (force || now - this.lastLazy >= LAZY_SAVE_MS * f)) { for (const uid of [...this.lazy]) { const A = this.accts.get(uid); if (A) this.saveAcct(A); } this.lazy.clear(); this.lastLazy = now; }
   }
-  unsaved() { return this.hotDirty || this.candlesDirty || this.bankDirty || this.lazy.size > 0 || this.dirty.size > 0; }
+  unsaved() { return this.admDirty || this.hotDirty || this.candlesDirty || this.bankDirty || this.lazy.size > 0 || this.dirty.size > 0; }
 
   /* ---------- Markt fortschreiben & verteilen ---------- */
   advance() { const steps = E.advanceTo(berlinNow()); if (steps) { this.hotDirty = true; this.candlesDirty = true; if (steps > 3) this.resync = true; } }
@@ -209,7 +213,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, halt: !!M.halt }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -359,7 +363,7 @@ export class Exchange extends DurableObject {
   async auth(req) {
     const m = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)sid=([A-Za-z0-9_-]{30,})/); if (!m) return null;
     const r = this.sql.exec('SELECT uid, exp FROM sessions WHERE tok = ?', await sha256(m[1])).toArray();
-    if (!r.length || r[0].exp < Date.now()) return null;
+    if (!r.length || r[0].exp < Date.now() || this.adm.ban.includes(r[0].uid)) return null;
     return this.accts.get(r[0].uid) || null;
   }
   async newSession(uid) {
@@ -369,7 +373,114 @@ export class Exchange extends DurableObject {
     this.bump('wr', 1 + del);
     return `sid=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`;
   }
+  annNow() { const a = this.adm.ann; return a && a.until > Date.now() ? a : null; }
   isAdmin(A) { const a = this.env.ADMIN_USER; return !!(a && A && A.name.toLowerCase() === String(a).toLowerCase()); }
+
+  /* ---------- Admin-Konsole (nur nach isAdmin) ---------- */
+  admLog(what) { this.admlog.unshift({ t: Date.now(), what: String(what).slice(0, 300) }); if (this.admlog.length > 100) this.admlog.length = 100; this.admDirty = true; }
+  kick(uid, why) { for (const ws of this.ctx.getWebSockets(tag(uid))) { try { ws.close(4001, why); } catch { } } }
+  playerInfo(row) {
+    const V = this.accts.get(row.id), T = V ? E.totals(V) : null, last = this.sql.exec('SELECT MAX(exp) AS e FROM sessions WHERE uid = ?', row.id).one().e;
+    return { id: row.id, name: row.name, created: row.created, last: last ? last - SESSION_DAYS * DAY : null, banned: this.adm.ban.includes(row.id), online: this.ctx.getWebSockets(tag(row.id)).length,
+      cash: V ? V.cash : 0, total: T ? T.total : 0, pos: V ? Object.keys(V.pos).length : 0, derivs: V ? V.derivs.length : 0,
+      venture: V && V.venture ? { name: V.venture.name, status: V.venture.status, stage: V.venture.stage } : null, bank: V && V.bk ? { nm: V.bk.nm, dead: !!V.bk.dead } : null };
+  }
+  async admin(A, b) {
+    const t = String(b.type || ''), M = E.M, n = v => (v === null || v === undefined || v === '') ? NaN : Number(v);
+    const find = () => { const row = this.sql.exec('SELECT id, name, created FROM users WHERE name = ?', String(b.name || '')).toArray()[0]; return row ? { row, V: this.accts.get(row.id) } : null; };
+    const ok = (what, extra = {}) => { this.admLog(what); return json({ ok: true, ...extra }); };
+    const bad = (e, code = 400) => json({ error: e }, code);
+    const touchMarket = () => { this.hotDirty = true; this.candlesDirty = true; this.touched = true; if (this.ctx.getWebSockets().length) this.broadcast(this.tickMsg()); };
+    const touchAcct = V => { E.normalizeAccount(V); this.saveAcct(V); this.dirty.delete(V.uid); const notes = this.inbox.get(V.uid) || []; this.inbox.delete(V.uid); this.sendTo(V.uid, { type: 'acct', acct: V, notes, ins: E.insightsFor(V) }); };
+    // Übersicht
+    if (t === 'users') return json({ users: this.sql.exec('SELECT id, name, created FROM users ORDER BY id').toArray().map(r => this.playerInfo(r)), usage: this.usageInfo() });
+    if (t === 'meta') return json({ cfg: this.cfg(), env: { start: num(this.env.START_CAPITAL, 10000), bonus: num(this.env.DAILY_BONUS, 250), relief: num(this.env.RELIEF_AMOUNT, 2000), maxUsers: num(this.env.MAX_USERS, 30) }, ann: this.adm.ann || null, regimes: E.REGIME_LIST(), crises: E.CRISIS_LIST(), vfields: E.VFIELDS, sliders: E.SLIDERS, halt: !!M.halt, lz: M.lz, reg: M.reg });
+    if (t === 'monitor') {
+      const socks = this.ctx.getWebSockets(), on = new Set(); for (const ws of socks) for (const g of this.ctx.getTags(ws)) on.add(+g.slice(1));
+      const names = Object.fromEntries([...this.accts.values()].map(V => [V.uid, V.name]));
+      const sizes = [...this.accts.values()].map(V => ({ name: V.name, b: JSON.stringify(V, round9).length })).sort((a, c) => c.b - a.b);
+      const inst = {}; for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
+      return json({ usage: this.usageInfo(), sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
+    }
+    // Einstellungen & Ankündigung
+    if (t === 'cfg') {
+      const ch = [];
+      for (const k of ['start', 'bonus', 'relief', 'maxUsers']) if (b[k] !== undefined) { if (b[k] === null || b[k] === '') { delete this.adm[k]; ch.push(k + '=Standard'); continue; } const v = n(b[k]); if (!(v >= 0 && v <= (k === 'maxUsers' ? 10000 : 1e9))) return bad(`Ungültiger Wert für ${k}.`); this.adm[k] = k === 'maxUsers' ? Math.round(v) : v; ch.push(`${k}=${v}`); }
+      if (b.reg !== undefined) { this.adm.reg = !!b.reg; ch.push('Registrierung ' + (b.reg ? 'offen' : 'geschlossen')); }
+      if (b.invite !== undefined) { const c = String(b.invite || '').trim().slice(0, 60); if (c) this.adm.invite = c; else delete this.adm.invite; ch.push('Einladungscode ' + (c ? 'geändert' : 'zurückgesetzt')); }
+      this.admDirty = true; return ok('Einstellungen: ' + (ch.join(', ') || 'keine Änderung'), { cfg: this.cfg() });
+    }
+    if (t === 'ann') {
+      const txt = String(b.txt || '').trim().slice(0, 300), h = Math.min(24 * 14, Math.max(1, n(b.hours) || 24));
+      this.adm.ann = txt ? { txt, until: Date.now() + h * 3600000, t: Date.now() } : null; this.admDirty = true;
+      this.broadcast({ type: 'ann', ann: this.adm.ann }); return ok(txt ? `Ankündigung (${h} h): ${txt}` : 'Ankündigung entfernt');
+    }
+    // Markt
+    if (t === 'market') {
+      const op = String(b.op || ''), err = E.adminMarket(op, b); if (err) return bad(err);
+      touchMarket(); return ok(`Markt: ${op} ${JSON.stringify({ id: b.id, pct: b.pct, lz: b.lz, k: b.k, on: b.on, txt: b.txt }).slice(0, 200)}`, { halt: !!M.halt, lz: M.lz });
+    }
+    // Spieler
+    const P = find(); if (!P) return bad('Spieler nicht gefunden.', 404); const { row, V } = P;
+    if (t === 'player') return json({ info: this.playerInfo(row) });
+    if (t === 'acct') return new Response(JSON.stringify({ acct: V || null, info: this.playerInfo(row) }, round9), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+    if (t === 'delete') {
+      if (row.id === A.uid) return bad('Du kannst dich nicht selbst löschen.');
+      if (V) for (const [id, c] of Object.entries(V.lux || {})) { const it = E.LUX.find(i => i.id === id); if (it) { this.bank.lux[id] += c; this.bank.escrow -= c * it.price * E.LUX_BUYBACK; this.bank.reserve += c * it.price * E.LUX_BUYBACK; } }
+      E.dropPlayer(row.id); this.hotDirty = true;
+      this.accts.delete(row.id); this.dirty.delete(row.id); this.lazy.delete(row.id); this.bankDirty = true;
+      this.sql.exec('DELETE FROM users WHERE id = ?', row.id); this.sql.exec('DELETE FROM sessions WHERE uid = ?', row.id); this.sql.exec('DELETE FROM accounts WHERE uid = ?', row.id); this.bump('wr', 3);
+      this.adm.ban = this.adm.ban.filter(u => u !== row.id); this.kick(row.id, 'Konto gelöscht');
+      return ok(`${row.name} gelöscht`);
+    }
+    if (t === 'ban' || t === 'unban') {
+      if (row.id === A.uid) return bad('Du kannst dich nicht selbst sperren.');
+      this.adm.ban = this.adm.ban.filter(u => u !== row.id); if (t === 'ban') { this.adm.ban.push(row.id); this.kick(row.id, 'Konto gesperrt'); }
+      this.admDirty = true; return ok(`${row.name} ${t === 'ban' ? 'gesperrt' : 'entsperrt'}`);
+    }
+    if (t === 'pw') {
+      const pw = String(b.pw || ''); if (pw.length < 8 || pw.length > 200) return bad('Passwort: mindestens 8 Zeichen.');
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pbkdf2(pw, salt);
+      this.sql.exec('UPDATE users SET hash = ?, salt = ? WHERE id = ?', hash, salt, row.id); this.sql.exec('DELETE FROM sessions WHERE uid = ?', row.id); this.bump('wr', 2);
+      if (row.id !== A.uid) this.kick(row.id, 'Passwort geändert'); return ok(`Passwort von ${row.name} zurückgesetzt`);
+    }
+    if (!V) return bad('Zu diesem Spieler gibt es kein Konto.');
+    if (t === 'money') {
+      const amt = E.r2(n(b.amt)); if (!isFinite(amt) || !amt || Math.abs(amt) > 1e9) return bad('Betrag: ungleich 0, höchstens ±1 Mrd. €.');
+      V.cash += amt; E.book(V, 'adm', amt, String(b.why || 'Korrektur durch den Betreiber').slice(0, 80)); this.bank.minted += amt; this.bankDirty = true; V.week.flow += amt; E.extFlow(V, amt);
+      V.hist.unshift({ t: M.t, id: '', nm: 'Betreiber', side: amt > 0 ? 'Gutschrift' : 'Belastung', q: 1, px: Math.abs(amt), amt: Math.abs(amt), fee: 0, pnl: null }); if (V.hist.length > 300) V.hist.length = 300;
+      this.note(V, `${amt > 0 ? 'Gutschrift' : 'Belastung'} durch den Betreiber: ${amt > 0 ? '+' : ''}${E.fmtE(amt)}`, amt > 0 ? 'up' : 'dn');
+      touchAcct(V); return ok(`${row.name}: ${amt > 0 ? '+' : ''}${amt} €`, { cash: V.cash });
+    }
+    if (t === 'reset') {
+      const cfg = this.cfg(); E.dropPlayer(row.id); this.hotDirty = true;
+      const N = E.newAccount(row.id, row.name, cfg.start); N.week.k = M.week; E.book(N, 'start', cfg.start, 'Startkapital (Neustart durch den Betreiber)');
+      this.accts.set(row.id, N); this.bank.minted += cfg.start; this.bankDirty = true; this.note(N, `Dein Konto wurde vom Betreiber zurückgesetzt. Startkapital: ${E.fmtE(cfg.start)}`, '');
+      touchAcct(N); return ok(`${row.name} zurückgesetzt`);
+    }
+    if (t === 'set') {
+      const r = E.adminSet(V, b.path, b.value); if (r.err) return bad(r.err);
+      touchAcct(V); return ok(`${row.name}.${String(b.path)}: ${JSON.stringify(r.old)} → ${JSON.stringify(r.v)}`, { v: r.v });
+    }
+    if (t === 'pos') { const e = E.adminPos(V, String(b.id || ''), n(b.qty)); if (e) return bad(e); touchAcct(V); return ok(`${row.name}: Position ${b.id} = ${b.qty}`); }
+    if (t === 'venture') {
+      const op = String(b.op || '');
+      if (op === 'ipo') {
+        const v = V.venture; if (!v || v.status !== 'private_startup') return bad('Kein privates Startup.');
+        v.stage = 3; v.arr = Math.max(v.arr || 0, 60000000); const prev = this.acting; this.acting = V.uid; const e = E.vIpo(V, { band: 'fair', float: 0.25, lock: 60 }); this.acting = prev; if (e) return bad(e);
+        touchMarket(); touchAcct(V); return ok(`${row.name}: Börsengang von ${v.name} ausgelöst`);
+      }
+      const e = E.adminVenture(V, op, b); if (e) return bad(e); if (op === 'kill') touchMarket();
+      touchAcct(V); return ok(`${row.name}: Startup ${op} ${b.f || b.k || b.stage || ''} ${b.val ?? ''}`);
+    }
+    if (t === 'bank') {
+      const op = String(b.op || ''), r = E.adminBank(V, op, b); if (typeof r === 'string') return bad(r);
+      if (op === 'stress') return json({ ok: true, res: r.res });
+      if (op === 'close') this.hotDirty = true; if (op === 'run') this.hotDirty = true;
+      touchAcct(V); return ok(`${row.name}: Bank ${op} ${b.f || ''} ${b.val ?? ''}`);
+    }
+    return bad('Unbekannte Admin-Aktion.');
+  }
 
   /* ---------- HTTP ---------- */
   async fetch(req) {
@@ -393,10 +504,10 @@ export class Exchange extends DurableObject {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (req.method === 'GET') {
-      if (path === '/api/session') { const A = await this.auth(req); return json({ user: A ? { name: A.name, admin: this.isAdmin(A) } : null, registration: !!String(this.env.INVITE_CODE || '').trim() }); }
+      if (path === '/api/session') { const A = await this.auth(req); return json({ user: A ? { name: A.name, admin: this.isAdmin(A) } : null, registration: !!this.cfg().invite && this.cfg().reg }); }
       const A = await this.auth(req); if (!A) return json({ error: 'Bitte anmelden.' }, 401);
       if (path === '/api/state') { // Markt mit 7 gültigen Stellen (wie der Live-Takt), Konto mit 9 (Geldbeträge bleiben centgenau)
-        const head = JSON.stringify({ b: BUILD, me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8);
+        const head = JSON.stringify({ b: BUILD, ann: this.annNow(), me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8);
         return new Response(head.slice(0, -1) + ',"M":' + JSON.stringify(this.marketForClient(), round7) + ',"acct":' + JSON.stringify(A, round9) + '}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (path === '/api/board') return json({ board: this.board(), bank: this.publicBank() });
@@ -411,8 +522,9 @@ export class Exchange extends DurableObject {
 
     if (path === '/api/register') {
       const norm = v => String(v || '').trim().toLowerCase(); // Leerzeichen und Groß-/Kleinschreibung egal
-      const code = norm(this.env.INVITE_CODE);
+      const code = norm(this.cfg().invite);
       if (!code) return json({ error: 'Registrierung gesperrt: Der Betreiber hat keinen Einladungscode (INVITE_CODE) gesetzt.' }, 403);
+      if (!this.cfg().reg) return json({ error: 'Die Registrierung ist derzeit geschlossen.' }, 403);
       const { name, pw, invite } = b;
       if (typeof name !== 'string' || !/^[A-Za-z0-9_-]{3,20}$/.test(name)) return json({ error: 'Name: 3–20 Zeichen, nur Buchstaben, Ziffern, _ und -.' }, 400);
       if (typeof pw !== 'string' || pw.length < 8 || pw.length > 200) return json({ error: 'Passwort: mindestens 8 Zeichen.' }, 400);
@@ -440,6 +552,7 @@ export class Exchange extends DurableObject {
         return json({ error: 'Name oder Passwort ist falsch.' }, 401);
       }
       this.fails.delete(key);
+      if (this.adm.ban.includes(row.id)) return json({ error: 'Dieses Konto ist gesperrt. Wende dich an den Betreiber.' }, 403);
       return json({ ok: true }, 200, { 'Set-Cookie': await this.newSession(row.id) });
     }
     if (path === '/api/logout') {
@@ -533,19 +646,7 @@ export class Exchange extends DurableObject {
     }
     if (path === '/api/admin') {
       if (!this.isAdmin(A)) return json({ error: 'Nur für den Administrator.' }, 403);
-      if (b.type === 'users') return json({ users: this.sql.exec('SELECT id, name, created FROM users ORDER BY id').toArray(), usage: this.usageInfo() });
-      if (b.type === 'delete') {
-        const row = this.sql.exec('SELECT id, name FROM users WHERE name = ?', String(b.name || '')).toArray()[0];
-        if (!row) return json({ error: 'Spieler nicht gefunden.' }, 404);
-        if (row.id === A.uid) return json({ error: 'Du kannst dich nicht selbst löschen.' }, 400);
-        const V = this.accts.get(row.id);
-        if (V) for (const [id, c] of Object.entries(V.lux || {})) { const it = E.LUX.find(i => i.id === id); if (it) { this.bank.lux[id] += c; this.bank.escrow -= c * it.price * E.LUX_BUYBACK; this.bank.reserve += c * it.price * E.LUX_BUYBACK; } }
-        this.accts.delete(row.id); this.dirty.delete(row.id); this.lazy.delete(row.id); this.bankDirty = true;
-        this.sql.exec('DELETE FROM users WHERE id = ?', row.id); this.sql.exec('DELETE FROM sessions WHERE uid = ?', row.id); this.sql.exec('DELETE FROM accounts WHERE uid = ?', row.id); this.bump('wr', 3);
-        for (const ws of this.ctx.getWebSockets(tag(row.id))) { try { ws.close(4001, 'Konto gelöscht'); } catch { } }
-        return json({ ok: true });
-      }
-      return json({ error: 'Unbekannte Admin-Aktion.' }, 400);
+      return await this.admin(A, b);
     }
     return json({ error: 'Nicht gefunden.' }, 404);
   }

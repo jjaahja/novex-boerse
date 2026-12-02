@@ -29,7 +29,7 @@ hook('init', () => {
 /* ---------- Marktphasen ---------- */
 const rpOf = k => ({ mu: REGIMES[k].mu, vol: REGIMES[k].vol, tilt: REGIMES[k].tilt });
 function drawNext(k) { const n = REGIMES[k].next, u = Math.random(); let a = 0; for (const key in n) { a += n[key]; if (u < a) return key; } return Object.keys(n)[0]; }
-function startRegime(k, silent) {
+export function startRegime(k, silent) {
   const R = REGIMES[k], prev = M.reg ? M.reg.k : null, days = R.dur[0] + Math.floor(Math.random() * (R.dur[1] - R.dur[0] + 1));
   M.reg = { k, since: dayStart(M.t), until: addTradingDays(M.t, Math.round(days * 7 / 5)) }; // Dauer in Wochen gerechnet (früher 5 Handelstage je Woche)
   M.rp = rpOf(k);
@@ -55,10 +55,18 @@ function cbExpect() {
   const gap = cbTarget() - M.lz;
   M.cb.p = gap > 0.004 ? { up: 0.75, hold: 0.25, down: 0 } : gap > 0.0015 ? { up: 0.45, hold: 0.55, down: 0 } : gap < -0.004 ? { up: 0, hold: 0.25, down: 0.75 } : gap < -0.0015 ? { up: 0, hold: 0.55, down: 0.45 } : { up: 0.08, hold: 0.84, down: 0.08 };
 }
-function shockStocks(shock, why, finBonus = 0) {
+export function shockStocks(shock, why, finBonus = 0) {
   for (const x of byCls('stock')) { const s = sensOf(x), j = shock * (0.5 * x.beta + 0.5 * s.rate) + (x.sector === 'fin' ? finBonus : 0); x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); if (why && Math.abs(j) >= 0.004) setWhy(x, `${pct(j, 1)} ${why}`, j); }
 }
 function refreshFx() { for (const f of byCls('fx')) f.price = M.U[f.base] / M.U[f.quote]; }
+// Admin: Leitzins direkt setzen – wirkt wie eine komplett überraschende Zinsentscheidung
+export function cbSet(lz) {
+  lz = clamp(Number(lz), 0, 0.08); if (!isFinite(lz)) return 'Ungültiger Leitzins.'; const old = M.lz ?? 0.02, d = lz - old;
+  M.lz = lz; M.r = clamp(M.r + d, -0.01, 0.12); const shock = -12 * d;
+  shockStocks(shock, 'wegen des Zinsentscheids', 4 * d); bumpCmd('GOLD', Math.exp(-6 * d)); M.U.EUR *= Math.exp(4 * d); refreshFx(); recomputeDerived();
+  addNews(`Zentralbank setzt den Leitzins überraschend auf ${fmt(lz * 100, 2)} %`, d < 0 ? 1 : d > 0 ? -1 : 0, ['WELTIX', 'EURUSD', 'TEUT34'], { cat: 'macro', eff: shock, sub: `Außerplanmäßige Entscheidung (vorher ${fmt(old * 100, 2)} %). Guthaben- und Kreditzinsen richten sich ab jetzt danach.` });
+  if (M.cb) { M.cb.last = { t: M.t, d, sur: d, old }; cbExpect(); } return null;
+}
 function cbDecision() {
   const p = M.cb.p, u = Math.random(), d = u < p.up ? 0.0025 : u < p.up + p.hold ? 0 : -0.0025;
   const exp = 0.0025 * (p.up - p.down), sur = d - exp, old = M.lz;

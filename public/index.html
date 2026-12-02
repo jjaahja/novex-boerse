@@ -288,6 +288,25 @@ details.more>summary::-webkit-details-marker{display:none}
 .news h3{font-size:16px;font-weight:600;margin:0;line-height:1.35;text-wrap:pretty}
 .news p{margin:0;color:var(--fg2);font-size:14px;max-width:72ch}
 .news .tags{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag.dn{color:var(--dn);border-color:var(--dn)}
+.btn.xs{padding:4px 10px;font-size:13px}.btn.dn{color:var(--dn)}.inp.xs{padding:4px 8px;font-size:13px;min-height:0}
+.adm-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.adm-hd .seg{max-width:100%;overflow-x:auto}
+.adm-grid{display:grid;grid-template-columns:280px minmax(0,1fr);gap:24px;align-items:start}
+.adm-list{display:flex;flex-direction:column;gap:2px;max-height:70vh;overflow:auto}
+.adm-u{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:8px 10px;border-radius:8px;border:0;background:none;color:var(--fg);cursor:pointer;font:inherit}
+.adm-u small{display:block;color:var(--fg2);font-size:12px}.adm-u:hover{background:var(--bg2)}.adm-u.on{background:var(--bg2);outline:1px solid var(--line2)}
+.adm-acts{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;align-items:center}.adm-f{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.adm-f .inp{max-width:220px}
+.adm-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px;margin:8px 0}
+.adm-kv label{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:6px;align-items:center;font-size:13.5px}.adm-kv label span{color:var(--fg2);overflow:hidden;text-overflow:ellipsis}.adm-kv .inp{padding:5px 8px;min-height:0}
+.adm-tree{font-size:13px;max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.adm-tree summary{cursor:pointer;padding:3px 0}.adm-tree-in{padding-left:16px;border-left:1px solid var(--line)}
+.adm-leaf{display:grid;grid-template-columns:minmax(80px,180px) minmax(0,1fr);gap:8px;align-items:center;padding:2px 0}.adm-leaf code{font-size:12px;color:var(--fg2);overflow-wrap:anywhere}.adm-leaf .inp{max-width:320px}
+.adm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;align-items:start}
+.adm-cards .card{border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}.adm-cards .card h2{font-size:16px;margin:0}
+.adm-log{max-height:360px;overflow:auto;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.adm-spy,.ann-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px;margin-top:8px;border-radius:10px;font-size:14px}
+.adm-spy{background:var(--bg2);border:1px dashed var(--fg2)}.ann-bar{background:var(--bg2);border:1px solid var(--line2)}.ann-bar.halt{border-color:var(--dn);color:var(--dn)}
+@media (max-width:900px){.adm-grid{grid-template-columns:1fr}.adm-list{max-height:260px}.adm-kv label{grid-template-columns:100px minmax(0,1fr) auto}}
 .tag{font-size:12px;font-weight:500;border:1px solid var(--line2);border-radius:6px;padding:2px 8px;color:var(--fg2);background:none;white-space:nowrap}
 button.tag:hover{color:var(--fg);border-color:var(--fg2)}
 .eff{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px}
@@ -511,6 +530,7 @@ input[type=range]{width:100%;accent-color:var(--fg)}
     <div class="status" id="status"></div>
   </div>
 </header>
+<div id="topbar"></div>
 <main class="wrap" id="view"><p class="empty">Lade …</p></main>
 <nav class="bnav" id="bnav" aria-label="Navigation" hidden></nav>
 <div class="toasts" id="toasts" aria-live="polite"></div>

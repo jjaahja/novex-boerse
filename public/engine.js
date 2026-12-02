@@ -363,6 +363,7 @@ function macroNews(sec) {
   ])();
 }
 
+export const HALT_MSG = 'Der Handel ist vom Betreiber vorübergehend ausgesetzt.';
 /* ---------- Zeitfortschritt ---------- */
 // Bringt den Markt auf Berliner Ortszeit `target`. Live in Sekundenschritten, Nachholen in Minuten- bzw. 15-Minuten-Schritten.
 export function advanceTo(target) {
@@ -383,7 +384,7 @@ export function advanceTo(target) {
     dt = Math.min(dt, closeT - M.t, rem);
     if (M.t < cut && M.t + dt > cut) dt = cut - M.t;
     if (dt <= 0) dt = Math.min(MIN, rem);
-    step(dt); steps++;
+    if (M.halt) M.t += dt; else step(dt); steps++; // Handelsstopp (Admin): Uhr läuft, Kurse stehen
     if (M.t >= cut && M.lastCut !== d0) { M.lastCut = d0; processFundOrders(); }
   }
   if (weekStart(M.t) !== M.week) { const w = M.week; M.week = weekStart(M.t); ENV.week && ENV.week(w); }
@@ -677,6 +678,7 @@ function fillOrder(A, o) {
 }
 const okNum = (v, max = 1e15) => typeof v === 'number' && isFinite(v) && v > 0 && v <= max;
 export function placeOrder(A, s) {
+  if (M.halt) return HALT_MSG;
   if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const x = M.inst[s.iid];
   if (!x || !isTradable(x)) return 'Dieses Wertpapier ist nicht börslich handelbar.';
@@ -726,6 +728,7 @@ export function cancelOrder(A, id) {
   o.status = 'gestrichen'; o.note = 'vom Kunden gelöscht'; ENV.dirty(A); return null;
 }
 export function placeFundOrder(A, iid, side, val) {
+  if (M.halt) return HALT_MSG;
   if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const x = M.inst[iid]; if (!x || x.cls !== 'fund') return 'Unbekannter Fonds.';
   if (A.orders.filter(isOpen).length >= 50) return 'Maximal 50 offene Orders.';
@@ -860,6 +863,7 @@ export function estDeriv(d) {
   return { Q, units, Se, liq: Se - d.dir * 0.5 * d.margin / (units * fx), move: permRatio(u, d.dir, Q) - 1, tooBig: Q > maxQ(u) };
 }
 export function openDeriv(A, d) {
+  if (M.halt) return HALT_MSG;
   if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const u = M.inst[d.und];
   if (!isUnd(u)) return 'Ungültiger Basiswert.';
@@ -919,6 +923,7 @@ export function openDeriv(A, d) {
   M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
 }
 export function closeDeriv(A, pid, frac, reason) {
+  if (M.halt && !reason) return HALT_MSG;
   const p = A.derivs.find(p => p.pid === pid); if (!p) return 'Position nicht gefunden.';
   const u = I(p.und); frac = clamp(+frac || 0, 0, 1); if (!(frac > 0)) return 'Ungültiger Anteil.';
   let payout = 0, costPart = p.cost * frac, px = 0, q = 0;

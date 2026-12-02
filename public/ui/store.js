@@ -41,6 +41,7 @@ export async function post(path, body) {
 }
 // Aktion ausführen. quiet: Meldungen nicht als Toast zeigen (z. B. weil das Order-Sheet sie selbst anzeigt)
 export async function act(body, quiet) {
+  if (S.spy) { toast('Spieler-Ansicht: nur lesen. Oben „Zurück zur Konsole“.', 'dn'); return { ok: false, error: 'Nur-Lese-Ansicht.', notes: [] }; }
   const r = await post('/api/action', body);
   if (r.status === 401) { location.reload(); return { ok: false, error: 'Bitte neu anmelden.' }; }
   const d = r.data || {};

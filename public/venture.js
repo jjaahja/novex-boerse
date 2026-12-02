@@ -671,6 +671,7 @@ export function vSrv(A, b) {
 }
 
 /* ---------- Etappe 3: Krisen-Ketten, Board-Abstimmungen, Secondary ---------- */
+export function adminCrisis(A, k) { const v = A.venture; if (!v || !CRISES[k]) return 'Unbekannte Krise.'; if (v.crisis) return 'Es läuft schon eine Krise.'; v.crisis = { k, st: 0, at: null }; crisisInbox(A, v, k, 0); return null; }
 function crisisInbox(A, v, k, st) { const C = CRISES[k], S0 = C.st[st]; addInbox(v, { k: 'crisis', title: S0.t, text: `${C.name}: ${S0.x}`, opts: S0.o.map(o => ({ k: o.k, label: o.l })), def: 0, data: { c: k, st } }); if (st > 0) note(A, `${C.name} eskaliert: ${S0.t}`, 'dn'); }
 function applyCfx(A, v, fx) {
   if (!fx) return; const cash = Math.max(0, v.cash), U = v.qi + 1;
