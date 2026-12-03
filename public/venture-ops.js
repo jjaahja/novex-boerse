@@ -211,10 +211,10 @@ export const ACTIVIST_GAP = 0.2;
 // mult = Marktvolumen gegenüber der Start-Nische. Bis „Kategorie“ auch vor dem Börsengang, Plattform und Weltstandard nur als AG.
 export const CATS = [
   { name: 'Nische', mult: 1, desc: 'Ein klar umrissener Markt mit etablierten Rivalen.' },
-  { name: 'Segment', mult: 6, pmf: 0.85, q: 0.75, share: 0.25, stage: 2, days: 21, desc: 'Das Produkt löst das Problem so gut, dass angrenzende Kundengruppen es übernehmen.' },
-  { name: 'Neue Kategorie', mult: 30, pmf: 0.9, q: 0.8, share: 0.25, stage: 2, tree: 1, days: 28, desc: 'Ihr definiert eine eigene Produktkategorie – Analysten vergleichen andere mit euch.' },
-  { name: 'Plattform', mult: 150, pmf: 0.93, q: 0.85, share: 0.25, listed: 1, reg: 1, days: 35, desc: 'Andere Firmen bauen auf eurem Produkt auf. Wachstum über ein ganzes Ökosystem.' },
-  { name: 'Weltstandard', mult: 600, pmf: 0.95, q: 0.88, share: 0.25, listed: 1, reg: 3, days: 42, desc: 'Euer Produkt ist Infrastruktur für die Weltwirtschaft – Bewertungen in Billionenhöhe sind möglich.' }
+  { name: 'Segment', mult: 6, pmf: 0.85, q: 0.75, share: 0.25, stage: 2, days: 15, desc: 'Das Produkt löst das Problem so gut, dass angrenzende Kundengruppen es übernehmen.' },
+  { name: 'Neue Kategorie', mult: 30, pmf: 0.9, q: 0.8, share: 0.25, stage: 2, tree: 1, days: 20, desc: 'Ihr definiert eine eigene Produktkategorie – Analysten vergleichen andere mit euch.' },
+  { name: 'Plattform', mult: 150, pmf: 0.93, q: 0.85, share: 0.25, listed: 1, reg: 1, days: 25, desc: 'Andere Firmen bauen auf eurem Produkt auf. Wachstum über ein ganzes Ökosystem.' },
+  { name: 'Weltstandard', mult: 600, pmf: 0.95, q: 0.88, share: 0.25, listed: 1, reg: 3, days: 30, desc: 'Euer Produkt ist Infrastruktur für die Weltwirtschaft – Bewertungen in Billionenhöhe sind möglich.' }
 ];
 // Bedingungen für die nächste Stufe: [Text, erfüllt?]
 export function catReq(v, share) {

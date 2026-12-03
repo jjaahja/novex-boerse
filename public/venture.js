@@ -2,7 +2,7 @@
 // Läuft im Spieltakt automatisch mit (Autopilot), der Spieler steuert über Strategie-Regler, Quartals-Board-Meetings und eine ruhige Entscheidungs-Inbox.
 // Verzahnt mit Börse (Marktanteile kosten gelistete Rivalen Gewinn), Makro (Zinsen, Konsumklima, Zölle) und Neobroker-Depot (Börsengang als echte Aktie).
 import { M, hook, ENV, I, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY } from './engine.js';
-import { TREES, LANE_STEPS, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS, sensOf } from './data.js';
+import { TREES, RING, MASTER_SOFT, LANE_STEPS, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS, sensOf } from './data.js';
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
 import { totals, derivValue, weekStart } from './engine.js';
@@ -27,7 +27,8 @@ export { PRICE, GROWTH, TRIAL, PIPE, SAL_MAX };
 export const vm = v => BIZ_MODELS[v.model];
 export const vstage = v => VENTURE_STAGES[v.stage];
 // Dauer eines Startup-Quartals in Handelstagen: Phase × Branchentempo ab dem Scale-Up (Hardware, Energie und Pharma haben längere Zyklen)
-export const qDays = v => v.status === 'public_listed' ? 91 : Math.max(4, Math.round(vstage(v).qd * (v.stage >= 2 || vm(v).trial ? vm(v).pace || 1 : 1))); // Garage & Traction: wöchentliches Board-Meeting (Pharma folgt dem Studienkalender)
+export const LISTED_Q = 63; // Quartal nach dem Börsengang in Handelstagen (Fokusbaum 3.0: schneller als ein Kalenderquartal)
+export const qDays = v => v.status === 'public_listed' ? LISTED_Q : Math.max(4, Math.round(vstage(v).qd * (v.stage >= 2 || vm(v).trial ? vm(v).pace || 1 : 1))); // Garage & Traction: wöchentliches Board-Meeting (Pharma folgt dem Studienkalender)
 const qName = qi => `Q${qi % 4 + 1} J${Math.floor(qi / 4) + 1}`;
 
 /* ---------- Kennzahlen (Browser und Server) ---------- */
@@ -213,7 +214,7 @@ export function simRun(v, o = {}) {
   const A = { cash: 0 }, rec = [], catAt = {}, regAt = {}, unmet = {}; let days = 0, ipoSimAt = -1, goalAt = -1, nodes = 0, dead = false, own = founderPct(w), ipoAt = -1, prem = 0, capHit = 0, tamHit = 0, lastBridge = -9, fails = w.fail || 0, lastCap = -9, rounds = 0, bridges = 0, deals = 0;
   for (let i = 0; i < N; i++) {
     if (dead) { rec.push(null); continue; }
-    w.shk = drawShock(w); setBudget(w); w.cur = blankCur(); w.day = 0; const qd = qDays(w);
+    w.shk = drawShock(w); setBudget(w); w.cur = blankCur(); w.day = 0; w._noCand = 0; const qd = qDays(w); // neue Phase/Stufen: Kandidaten neu prüfen
     let cBefore = w.customers;
     for (let d = 0; d < qd; d++) {
       if (needsParts(w)) cBefore = w.customers;
@@ -235,7 +236,7 @@ export function simRun(v, o = {}) {
       if (ripe && !w._open) { w._open = 1; w.rel.next = Math.min(w.rel.next, w.age); }
       if (w.age >= w.rel.next + RELEASE.window) {
         const items = w._open ? bl.slice() : [], sq = shipQuote(w, items); w._open = 0;
-        let boost = 1; if (items.length) { boost = sq.w * (1 + sq.hype); if (Math.random() < Math.min(0.4, sq.days * 0.008)) boost *= 0.75; for (const b of items) { const n = (w.nodes || {})[`${b.ln}:${b.k}`]; if (n) n.l = 1; } treeTouch(w); w.bl = []; }
+        let boost = 1; if (items.length) { boost = sq.w * (1 + sq.hype); if (Math.random() < Math.min(0.4, sq.days * 0.008)) boost *= 0.75; for (const b of items) shipNode(w, b); treeTouch(w); w.bl = []; }
         const res = launchResolve(w.model, { q: 2, s: 2, h: 2 }, [], releaseSeed(w, w.seq++), items.length > 0, srvBonus(w)), cost = res.cost * Math.max(0, w.cash);
         res.cust *= boost; res.pmf *= items.length ? 1 + 0.25 * (items.length - 1) : 1;
         w.cash -= cost; w.cur.mkt += cost; addCust(w, w.customers * res.cust); (w.fx = w.fx || []).push({ k: 'conv', m: 1 + 0.25 * Math.max(-0.6, res.score), until: w.qi + 1 });
@@ -250,18 +251,13 @@ export function simRun(v, o = {}) {
         // Fokusbaum wie vFocus('node', saubere Architektur): freie Slots mit dem besten startbaren Knoten füllen (nodeValue: Produkt, Wachstumswirkung, Slots, IPO, Radar, geringe Tiefe);
         // Fortschritt über das F&E-Budget im Wasserfall (wie daily), Abschluss wie clockDone
         const pj = (w.clk = w.clk || []).filter(c => c.k === 'node');
-        for (let g = 0; g < 6 && !w._noCand && pj.length < projSlots(w) && (!Ax || (w.focus || 0) >= FOCUS.cost.clean); g++) {
-          const tf = treeFx(w); let best = null, bs = -1e9;
-          for (const L of treeOf(w).lanes) for (const N of L.nodes) { if (nodeLock(w, N)) continue;
-            const sc = nodeValue(w, N) + (N.ln === 'p' && tf.core < 3 ? 3 : 0);
-            if (sc > bs) { bs = sc; best = N; } }
-          if (!best) { w._noCand = 1; break; } const c = clockAdd(w, { k: 'node', ln: best.ln, n: best.k, m: 'clean', s: 0, S: nodeSteps(best) }); pj.push(c);
-          if (Ax) w.focus -= FOCUS.cost.clean; }
+        if (!Ax) w.focus = Math.min(focusMax(w), (w.focus || 0) + focusRegen(w)); // Fokus begrenzt auch hier die Starts (2 je Projekt)
+        for (let g = 0; g < 6 && !w._noCand && pj.length < projSlots(w) && (w.focus || 0) >= FOCUS.cost.clean; g++) {
+          let best = null; for (const N of nodeCands(w)) if (!nodeStart(w, N)) { best = N; break; }
+          if (!best) { w._noCand = 1; break; } const r0 = nodeRank(w, best) + (best.rep && nodeRank(w, best) ? nodeRuns(w, best) : 0), c = clockAdd(w, Object.assign({ k: 'node', ln: best.ln, n: best.k, m: 'clean', s: 0, S: nodeSteps(best, r0) }, r0 ? { up: r0 + 1 } : {})); pj.push(c);
+          w.focus -= FOCUS.cost.clean; }
         if (!Ax) { const al = rdAlloc(w, w.cur.rd - rd0, pj), sp = nodeSpeed(w); pj.forEach((c, i) => { c.s += al[i] * sp; });
-          for (const c of [...pj]) if (c.s >= c.S - 1e-9) { w.clk.splice(w.clk.indexOf(c), 1); const N = nodeDef(w, c.ln, c.n); treeTouch(w); (w.nodes = w.nodes || {})[N.id] = { d: 1, m: 'clean', l: N.ship ? 0 : 1 };
-            if (N.tags.some(g => (w.radar || []).includes(g))) { w.hits = (w.hits || 0) + 1; w.pmf = clamp(w.pmf + 0.05, 0, 1); } else w.miss = (w.miss || 0) + 1;
-            if (N.fx.pat) { (w.pat = w.pat || []).push({ k: c.n, n: N.name, d: 120, D: 120, v: N.fx.pat * (1 + w.stage) }); if (w.pat.length > 3) w.pat.shift(); } if (w.trial) w.pmf = clamp(w.pmf + 0.03, 0, 1);
-            if (N.ship) (w.bl = w.bl || []).push({ ln: c.ln, k: c.n, d0: w.age }); nodes++; w._noCand = 0; } }
+          for (const c of [...pj]) if (c.s >= c.S - 1e-9) { w.clk.splice(w.clk.indexOf(c), 1); nodeApply(w, c); nodes++; w._noCand = 0; } }
         if (w._regT && --w._regT.d <= 0) { (w.reg2 = w.reg2 || []).push(w._regT.r); if (w._regT.r === 'eu') w.reg = { until: w.qi + 1 }; regAt[w._regT.r] = days + d; delete w._regT; }
         if (w._catT && --w._catT.d <= 0) { w.cat = w._catT.n; w.quality = clamp(w.quality - 0.04, 0, 1.15); catAt[w.cat] = days + d; delete w._catT; }
         const nextR = ['us', 'asia', 'eu'].find(r => !(w.reg2 || []).includes(r));
@@ -316,7 +312,7 @@ export function simRun(v, o = {}) {
     const ipoOk = !isL() && w.qi >= IPO_MIN_QUARTERS && (w.arr >= (m.ipoArr || VENTURE_STAGES[3].min) * (1 - ipoCut(w)) || (m.trial && w.trial && w.trial.phase >= 3 && w.trial.prog >= 0.4 && valuation(w) >= 1e9));
     w.stage = isL() ? w.stage : ipoOk ? 3 : VENTURE_STAGES.reduce((k, s2, j) => (j < 3 && w.arr >= s2.min ? j : k), 0);
     if (ipoOk && ipoAt < 0) ipoAt = i;
-    // Wachstumspfad: Börsengang, sobald börsenreif (marktgerechte Spanne, 25 % Streubesitz wie vIpoQuote); danach Quartale à 91 Tage
+    // Wachstumspfad: Börsengang, sobald börsenreif (marktgerechte Spanne, 25 % Streubesitz wie vIpoQuote); danach Quartale à LISTED_Q (63) Tage
     if (pathRule && ipoOk && !o.stopAtIpo) { const q = vIpoQuote(w, 0.07, 0.25); w.cash += q.raise; own *= 0.75; w.status = 'public_listed'; mcap = q.P * q.shares; lastRev = c.rev; ipoSimAt = i; }
     else if (isL() && qd >= 60) { // Quartalsbericht
       const revE = (lastRev || c.rev) * (1 + gEst / 4), sur = clamp(c.rev / Math.max(1, revE) - 1, -0.5, 0.5), j0 = clamp((0.9 * sur + 0.5 * clamp(sur, -0.3, 0.3) + 0.012 * gauss()) * Math.sqrt(vol / 0.3), -0.3, 0.3);
@@ -343,7 +339,7 @@ export function ventureDrivers(v) {
     trial: m.trial && v.trial ? { phase: v.trial.phase, prog: v.trial.prog, name: (TRIAL[Math.min(v.trial.phase, 3)] || {}).name } : null, ipoArr: (m.ipoArr || VENTURE_STAGES[3].min) * (1 - ipoCut(v)),
     budget: Math.max(Math.max(0, v.cash) * budgetRate(v), budgetFloor(v)), rates: ratesOf(v), pmf: v.pmf, quality: v.quality, debt: v.debt || 0, qd: qDays(v), qi: v.qi,
     cat: v.cat || 0, catName: CATS[v.cat || 0].name, catNext: CATS[(v.cat || 0) + 1] ? CATS[(v.cat || 0) + 1].name : null, catReq: catReq(v, vShare(v)), regs: (v.reg2 || []).slice(), ceilNow: valCeiling(v), ceilTop: valCeiling(v, CATS.length - 1, ['eu', 'us', 'asia']),
-    proj: projRunning(v), slots: projSlots(v), bl: (v.bl || []).length, blHype: shipQuote(v).hype, ship: v.ship || 'auto', pmfCap: pmfCap(v), lanes: treeOf(v).lanes.map(L => ({ name: L.name, n: laneDone(v, L.k), N: L.nodes.length })), fmax: focusMax(v), freg: focusRegen(v), rd: rdCover(v), ipoCut: ipoCut(v) };
+    proj: projRunning(v), slots: projSlots(v), bl: (v.bl || []).length, blHype: shipQuote(v).hype, ship: v.ship || 'auto', pmfCap: pmfCap(v), lanes: treeOf(v).lanes.map(L => ({ name: L.name, n: laneDone(v, L.k), N: L.nodes.length, rk: L.nodes.reduce((t, N) => t + (N.rep ? 0 : nodeRank(v, N)), 0), ms: nodeRank(v, L.nodes[L.nodes.length - 1]) })), fmax: focusMax(v), freg: focusRegen(v), rd: rdCover(v), ipoCut: ipoCut(v) };
 }
 export function planOf(v) { const f = forecast(v); return { lo: Math.round(f.lo), base: Math.round(f.arr), hi: Math.round(f.hi), b: f.band }; }
 // Echte Abweichungen je Quartal: Werbekosten, Großkunden, Kündigungen, Konsumklima – Streuung wie die Prognose-Bandbreite
@@ -378,7 +374,7 @@ export function buildCapacity(A) {
   const dur = v.status === 'public_listed' ? `${v.cap.qLeft * capDays(v)} Tagen` : `${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'en' : ''}`;
   note(A, `Kapazitätsausbau gestartet (${fmtE(cost, 0)}${sub ? ', 30 % Förderung' : ''}) – fertig in ${dur}.`, 'up'); ENV.dirty(A); return null;
 }
-// Bauzeit je Ausbau-Quartal in Handelstagen: vor dem Börsengang eine Board-Periode, danach fest (sonst 91 Tage je Quartal)
+// Bauzeit je Ausbau-Quartal in Handelstagen: vor dem Börsengang eine Board-Periode, danach fest (sonst LISTED_Q = 63 Tage je Quartal)
 export const CAP_DAYS_LISTED = 29; // = Board-Periode „Börsenreif“ – kein Sprung beim IPO
 export const capDays = v => v.status === 'public_listed' ? CAP_DAYS_LISTED : qDays(v);
 export const capCost = v => vm(v).cap ? r2(vm(v).cap.cost * Math.pow(1.9, v.cap.level - 1) * (subsidyActive(v) ? 0.7 : 1) * (1 - 0.1 * synergy(v)) * (v.sb && v.sb.cap ? 0.85 : 1)) : 0;
@@ -460,10 +456,15 @@ export const laneList = v => treeOf(v).lanes.map(L => ({ k: L.k, name: L.name })
 export const nodeDef = (v, ln, k) => treeOf(v).by[`${ln}:${k}`];
 export const nodeSt = (v, ln, k) => (v.nodes || {})[`${ln}:${k}`];
 const nodeActive = (n, N) => n && n.d && N && (n.l !== 0 || !N.ship); // aktiv = fertig und (gelauncht oder intern)
-export const laneDone = (v, ln) => { let c = 0; for (const id in v.nodes || {}) if (v.nodes[id].d && id.startsWith(ln + ':')) c++; return c; };
-const reqOk = (v, r) => { const at = r.indexOf('@'); if (at > 0) return laneDone(v, r.slice(0, at)) >= +r.slice(at + 1); const st = (v.nodes || {})[r]; return !!(st && st.d); };
+// Fertige Projekte je Bereich – zwischengespeichert am Knoten-Objekt (treeTouch verwirft)
+export const laneDone = (v, ln) => { const ns = v.nodes; if (!ns) return 0; let o = ns[LDX];
+  if (!o) { o = {}; for (const id in ns) if (ns[id].d) { const k = id.slice(0, id.indexOf(':')); o[k] = (o[k] || 0) + 1; } Object.defineProperty(ns, LDX, { value: o, configurable: true, writable: true }); }
+  return o[ln] || 0; };
+const LDX = Symbol('ldx');
+const PHASE_OK = { $scale: v => v.status === 'public_listed' || (v.stage || 0) >= 2, $ipo: v => v.status === 'public_listed', $cat3: v => (v.cat || 0) >= 3 };
+const reqOk = (v, r) => { if (r[0] === '$') return PHASE_OK[r](v); const at = r.indexOf('@'); if (at > 0) return laneDone(v, r.slice(0, at)) >= +r.slice(at + 1); const st = (v.nodes || {})[r]; return !!(st && st.d); };
 export const nodeMiss = (v, N) => N.req.filter(r => !reqOk(v, r));
-export function reqName(v, r) { const at = r.indexOf('@'), L = treeOf(v).lanes; if (at > 0) { const l = L.find(x => x.k === r.slice(0, at)); return `${r.slice(at + 1)} fertige Projekte in „${l ? l.name : r}“`; } const N = treeOf(v).by[r]; return N ? N.name : r; }
+export function reqName(v, r) { if (r[0] === '$') return `Phase ${RING[r].name}`; const at = r.indexOf('@'), L = treeOf(v).lanes; if (at > 0) { const l = L.find(x => x.k === r.slice(0, at)); return `${r.slice(at + 1)} fertige Projekte in „${l ? l.name : r}“`; } const N = treeOf(v).by[r]; return N ? N.name : r; }
 // Umbau einer Gabel: der Knoten und alles, was (auch über Querverbindungen) auf ihm aufbaut
 export function nodeDeps(v, N) { const T = treeOf(v), out = [N.id]; let grow = true;
   while (grow) { grow = false; for (const id in v.nodes || {}) { const M2 = T.by[id]; if (M2 && !out.includes(id) && M2.req.some(r => out.includes(r))) { out.push(id); grow = true; } } }
@@ -471,9 +472,14 @@ export function nodeDeps(v, N) { const T = treeOf(v), out = [N.id]; let grow = t
 // Börsenreife früher durch Organisation & Kapital (höchstens −20 %)
 export const ipoCut = v => Math.min(0.2, treeFx(v).ipo);
 export const nodeRunning = (v, N) => (v.clk || []).some(c => c.k === 'node' && (c.ln || 'p') === N.ln && c.n === N.k);
+export const nodeRuns = (v, N) => (v.clk || []).filter(c => c.k === 'node' && (c.ln || 'p') === N.ln && c.n === N.k).length;
+export const MASTER_PAR = 2; // Meisterprojekte: bis zu zwei Stufen je Bereich parallel (zwei Teams)
 // Grobe Wachstumswirkung eines Knotens (für Wachstumspfad und Berater): Produkt, Kundengewinnung, Umsatz, Bindung, Marge, Tempo, Slots, Börsenreife, Radar, Tiefe
 const fxGrow = N => N._g ?? (N._g = (N.fx.conv ? (N.fx.conv - 1) * 20 : 0) + (N.fx.cac ? (1 - N.fx.cac) * 20 : 0) + (N.fx.arpu ? (N.fx.arpu - 1) * 15 : 0) + (N.fx.churn ? (1 - N.fx.churn) * 10 : 0) + (N.fx.trial ? (N.fx.trial - 1) * 25 : 0)
   + (N.fx.capU ? (N.fx.capU - 1) * 10 : 0) + (N.fx.gm || 0) * 20 + (N.fx.opex ? (1 - N.fx.opex) * 10 : 0) + (N.fx.speed ? (N.fx.speed - 1) * 20 : 0) + (N.fx.slot ? 3 : 0) + (N.fx.ipo ? 3 : 0) + (N.ln === 'p' ? 5 : 0) - N.d);
+// Wert eines startbaren Schritts für Wachstumspfad und Berater: neue Projekte voll, Ausbau ×0,6 je Stufe abnehmend, Meister zuletzt
+export const nodeScore = (v, N, tf = treeFx(v)) => { const r = nodeRank(v, N), b = nodeValue(v, N);
+  return N.rep ? -20 - r : r ? (b + N.d) * 0.6 / r - N.d - 1 : b + (N.ln === 'p' && tf.core < 3 ? 3 : 0); };
 export const nodeValue = (v, N) => fxGrow(N) + (N.tags.some(q => (v.radar || []).includes(q)) ? 2 : 0);
 // Startbar? null = ja, sonst Grund: 'done' | 'run' | 'fork' (Geschwister der Gabel gewählt) | 'req' (Voraussetzung fehlt)
 export function nodeLock(v, N) {
@@ -481,35 +487,69 @@ export function nodeLock(v, N) {
   if (N.x) { const L = treeOf(v).lanes.find(l => l.k === N.ln); for (const O of L.nodes) if (O !== N && O.x === N.x && ((((v.nodes || {})[O.id]) || {}).d || nodeRunning(v, O))) return 'fork'; }
   return nodeMiss(v, N).length ? 'req' : null;
 }
+/* ---------- Fokusbaum 3.0: Ausbaustufen I–V und Meisterprojekte ----------
+   Rang im Zustand (r, fehlt = I); Feature-Ränge warten als rp im Launch-Backlog; Meisterprojekte (rep) zählen Stufen ohne Grenze */
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const nodeRank = (v, N) => { const st = (v.nodes || {})[N.id]; return st && st.d ? st.r || 1 : 0; };
+// Höchste erlaubte Ausbaustufe nach Phase: II ab Traction, III ab Scale-Up, IV nach dem Börsengang, V ab Kategorie „Plattform“
+export const rankCap = v => v.status === 'public_listed' ? ((v.cat || 0) >= 3 ? 5 : 4) : [1, 2, 3, 3][Math.min(3, v.stage || 0)];
+export const RING_NAME = { 7: 'Scale-Up', 8: 'Börse', 9: 'Plattform' };
+export const RANK_PHASE = ['', '', 'Traction', 'Scale-Up', 'Börsengang', 'Kategorie „Plattform“'];
+// Ausbau startbar? null = ja, sonst 'new' (noch nicht fertig) | 'run' | 'ship' (Stufe wartet auf Launch) | 'max' | 'phase'
+export function nodeUp(v, N) {
+  const st = (v.nodes || {})[N.id]; if (!st || !st.d) return 'new'; if (N.rep ? nodeRuns(v, N) >= MASTER_PAR : nodeRunning(v, N)) return 'run';
+  if (N.ship && (st.l === 0 || st.rp)) return 'ship'; const r = st.r || 1;
+  if (N.rep) return null; if (r >= (N.max || 5)) return 'max'; return r >= rankCap(v) ? 'phase' : null;
+}
+// Einheitlich: neu starten oder ausbauen – null = startbar
+export const nodeStart = (v, N) => nodeRank(v, N) ? nodeUp(v, N) : nodeLock(v, N);
+export function upText(v, N, why) { const r = nodeRank(v, N);
+  return why === 'max' ? 'Höchste Ausbaustufe erreicht.' : why === 'ship' ? 'Erst launchen: die letzte Stufe liegt noch im Launch-Backlog.' : why === 'run' ? 'Dieses Projekt läuft bereits.' : why === 'phase' ? `Ausbaustufe ${ROMAN[r + 1]} gibt es ab ${RANK_PHASE[r + 1]}.` : ''; }
+// Stärke einer Stufe: Abweichung vom neutralen Wert ×(1 + 0,35 je weiterer Stufe); Meister: Stufen bis 25 voll, danach halb
+export const RANK_K = 0.35;
+export const rankMul = (N, r) => N.rep ? Math.min(r, MASTER_SOFT) + Math.max(0, r - MASTER_SOFT) / 2 : 1 + RANK_K * (Math.max(1, r) - 1);
+// Wirkung eines Knotens bei Stufe r (für Detailblatt und Berater)
+const LOWER = new Set(['cac', 'churn', 'opex']); // hier ist kleiner besser
+const good = (key, x) => ADD.has(key) ? x > 0 : LOWER.has(key) ? x < 1 : x > 1;
+// Nur die Vorteile wachsen mit der Stufe – Nachteile (etwa weniger Abschlüsse bei Enterprise) bleiben wie auf Stufe I
+export function nodeFxAt(N, r) { const k = rankMul(N, r), o = {}; for (const key in N.fx) { const x = N.fx[key]; o[key] = !good(key, x) ? x : ADD.has(key) ? x * k : N.rep ? Math.pow(x, k) : 1 + (x - 1) * k; } return o; }
 // Effekte aller aktiven Knoten – läuft in jedem unit()-Aufruf, daher je Knotenmenge zwischengespeichert
 // Schlüssel: XOR der Knoten-Hashes + Anzahl (Reihenfolge egal, ohne String-Aufbau)
 const idHash = id => { let x = 2166136261; for (let i = 0; i < id.length; i++) x = Math.imul(x ^ id.charCodeAt(i), 16777619); return (x >>> 0) || 1; };
+const SAT = { conv: Math.log(4), arpu: Math.log(3), cac: Math.log(4), churn: Math.log(4), capU: Math.log(5), opex: Math.log(2), trial: Math.log(4), speed: Math.log(2.5), gm: 0.25 };
 const BREADTH = 0.015, TF_MEMO = new Map(), ADD = new Set(['gm', 'net', 'plat', 'pat', 'pmf', 'fmax', 'freg', 'slot', 'ipo']);
 export function treeFx(v) {
   const ns = v.nodes || NO_NODES, hit = ns[TFX]; if (hit && hit.m === v.model) return hit.o;
   const o = treeFxCalc(v, ns); if (ns !== NO_NODES) Object.defineProperty(ns, TFX, { value: { o, m: v.model }, configurable: true, writable: true }); return o;
 }
 // Jede Änderung an v.nodes (fertig, Launch, Umbau) muss den Zwischenspeicher am Knoten-Objekt verwerfen
-export const treeTouch = v => { if (v.nodes) delete v.nodes[TFX]; };
+export const treeTouch = v => { if (v.nodes) { delete v.nodes[TFX]; delete v.nodes[LDX]; } };
+// Alle Knoten nach nodeScore absteigend: der erste startbare ist der beste Schritt. Zwischengespeichert je Effekt-Objekt (= aktive Knoten mit Stufen) und Radar
+const CAND_MEMO = new WeakMap();
+export function nodeCands(v) { const tf = treeFx(v), rk = v.model + (v.radar || []).join(); let mm = CAND_MEMO.get(tf); if (!mm) CAND_MEMO.set(tf, mm = new Map()); let l = mm.get(rk);
+  if (!l) { l = treeOf(v).lanes.flatMap(L => L.nodes).map(N => [nodeScore(v, N, tf), N]).sort((a, b) => b[0] - a[0]).map(x => x[1]); if (mm.size > 20) mm.clear(); mm.set(rk, l); } return l; }
 const TFX = Symbol('tfx'), NO_NODES = {};
 function treeFxCalc(v, ns) {
   const T = treeOf(v); let h = 0, c = 0;
-  for (const id in ns) { const n = ns[id], N = T.by[id]; if (n && n.d && nodeActive(n, N)) { h ^= N.h || (N.h = idHash(id)); c++; } }
+  for (const id in ns) { const n = ns[id], N = T.by[id]; if (n && n.d && nodeActive(n, N)) { h ^= Math.imul(N.h || (N.h = idHash(id)), 2 * (n.r || 1) + 1) >>> 0; c += 1 + 64 * (n.r || 1); } }
   const key = (v.model || '') + h + ':' + c; let o = TF_MEMO.get(key); if (o) return o;
   o = { cac: 1, arpu: 1, churn: 1, conv: 1, gm: 0, net: 0, capU: 1, opex: 1, plat: 0, pat: 0, trial: 1, pmf: 0, fmax: 0, freg: 0, slot: 0, speed: 1, ipo: 0, done: 0, core: 0, extra: 0 };
   const ids = Object.keys(ns).filter(id => ns[id] && ns[id].d && nodeActive(ns[id], T.by[id])).sort((a, b) => (T.by[a].ln === 'p' ? 0 : 1) - (T.by[b].ln === 'p' ? 0 : 1));
-  for (const id of ids) { const N = T.by[id]; if (N.ln === 'p' && o.core < 3) o.core++; else o.extra++; o.done++;
-    for (const k in N.fx) { if (ADD.has(k)) o[k] += N.fx[k]; else o[k] = (o[k] ?? 1) * N.fx[k]; } }
-  o.conv *= 1 + BREADTH * Math.min(20, o.extra); // Breite zahlt sich aus: jedes weitere aktive Projekt +1,5 % Abschlüsse (höchstens 20)
+  let br = 0;
+  for (const id of ids) { const N = T.by[id], r = ns[id].r || 1; if (N.ln === 'p' && o.core < 3 && !N.rep) o.core++; else o.extra++; if (!N.rep) br += r; o.done++;
+    const f = nodeFxAt(N, r); for (const k in f) { if (ADD.has(k)) o[k] += f[k]; else o[k] = (o[k] ?? 1) * f[k]; } }
+  // Sättigung: viele Stufen wirken immer weiter, aber abnehmend (weich gegen eine Obergrenze je Größe)
+  for (const k in SAT) { const C = SAT[k]; if (k === 'gm') o.gm = C * Math.tanh(o.gm / C); else if (o[k] > 0) o[k] = Math.exp(C * Math.tanh(Math.log(o[k]) / C)); }
+  br -= o.core; o.ranks = br; o.conv *= 1 + BREADTH * Math.min(30, br); // Breite zahlt sich aus: jede weitere aktive Stufe +1,5 % Abschlüsse (höchstens 30)
   if (TF_MEMO.size > 5000) TF_MEMO.clear(); TF_MEMO.set(key, Object.freeze(o)); return o;
 }
 // PMF-Decke: die ersten drei gelaunchten Produkt-Knoten je +17 Pkt., jeder weitere aktive Knoten +1,5 Pkt., Radar-Treffer je +5 (höchstens +20)
 export const pmfCap = v => { const tf = treeFx(v); return Math.min(1, 0.45 + 0.17 * tf.core + 0.015 * tf.extra + tf.pmf + 0.05 * Math.min(4, v.hits || 0)); };
-// Parallele Projekte: Slots nach Phase und Team (Garage 1, Traction 2, ab Scale-Up 3, +1 CTO, +1 COO, + Engineering-Hubs, höchstens 6)
-export const projSlots = v => Math.min(6, [1, 2, 3, 3][Math.min(3, v.status === 'public_listed' ? 3 : v.stage || 0)] + (v.execs && v.execs.cto ? 1 : 0) + (v.execs && v.execs.coo ? 1 : 0) + treeFx(v).slot);
+// Parallele Projekte: Slots nach Phase und Team (Garage 1, Traction 2, ab Scale-Up 3, börsennotiert 3 bzw. 4 ab „Plattform“, +1 CTO, +1 COO, + Hubs; höchstens 6, als AG 7)
+export const projSlots = v => Math.min(v.status === 'public_listed' ? 7 : 6, (v.status === 'public_listed' ? 3 + ((v.cat || 0) >= 3 ? 1 : 0) : [1, 2, 3, 3][Math.min(3, v.stage || 0)]) + (v.execs && v.execs.cto ? 1 : 0) + (v.execs && v.execs.coo ? 1 : 0) + treeFx(v).slot);
 export const projRunning = v => (v.clk || []).filter(c => c.k === 'node').length;
 // Fokus wächst mit den Slots: Maximum 6 + 2 je weiterem Slot (+ Organisation), Aufladung 2 + 0,5 je weiterem Slot; Tech Debt > 50 % oder Moral < 40 % halbieren sie
-export const focusMax = v => FOCUS.max + 2 * (projSlots(v) - 1) + treeFx(v).fmax;
+export const focusMax = v => Math.floor(FOCUS.max + 2 * (projSlots(v) - 1) + treeFx(v).fmax);
 export const focusRegen = v => (FOCUS.regen + 0.5 * (projSlots(v) - 1) + treeFx(v).freg) * ((v.debt || 0) > 0.5 || (v.moral ?? 1) < 0.4 ? 0.5 : 1);
 // Launch-Backlog: Hype (+1 % je Tag, höchstens 30 %), Bündel-Gewicht 1 + 0,35 je weiterem Feature (bis ×2,4)
 export const SHIP = { hypeDay: 0.01, hypeMax: 0.3, bundle: 0.35, bundleMax: 2.4, leak: 0.006, board: 45 };
@@ -533,9 +573,12 @@ export function radarNow() {
 }
 export const nodeScale = v => Math.sqrt(1 + v.arr / 5e5);
 // Budget je Projekt nach Tiefe: Produkt-Bereich wie bisher, weitere Bereiche 40 % günstiger
-export const nodeBudget = (v, N) => N ? NODE_COST[Math.max(0, N.d - 1)] * nodeScale(v) * (N.cost || 1) * (N.ln === 'p' ? 1 : 0.6) : 0;
-export const nodeSteps = N => N ? (N.ln === 'p' ? NODE_STEPS : LANE_STEPS)[Math.max(0, N.d - 1)] : 1;
-export const nodeStep = (v, c) => { const N = nodeDef(v, c.ln || 'p', c.n); return nodeBudget(v, N) / nodeSteps(N); };
+// r = aktuelle Stufe (0 = neu): Ausbau auf r+1 dauert ×(0,5 + 0,25·r), mindestens 3 + 2·r Tage, und kostet ×1,5^(r−1); Meisterstufe L: 21 + 5·L Tage, Budget ×1,25^L
+export const MASTER_COST = 1.3e6;
+export const nodeBudget = (v, N, r = 0) => !N ? 0 : (N.rep ? MASTER_COST * Math.pow(1.25, r) : NODE_COST[Math.max(0, Math.min(8, N.d - 1))] * (r ? Math.pow(1.5, r - 1) : 1)) * nodeScale(v) * (N.cost || 1) * (N.ln === 'p' ? 1 : 0.6);
+export const nodeSteps = (N, r = 0) => { if (!N) return 1; if (N.rep) return 21 + 5 * r; const b = (N.ln === 'p' ? NODE_STEPS : LANE_STEPS)[Math.max(0, Math.min(8, N.d - 1))]; return r ? Math.max(3 + 2 * r, Math.round(b * (0.5 + 0.25 * r))) : b; }; // Ausbau mindestens 3 + 2·r Tage
+const clkR = c => c.up ? c.up - 1 : 0;
+export const nodeStep = (v, c) => { const N = nodeDef(v, c.ln || 'p', c.n); return nodeBudget(v, N, clkR(c)) / nodeSteps(N, clkR(c)); };
 // F&E-Budget nach dem Wasserfall-Prinzip: kleinere Projekte zuerst voll versorgt, der Rest geht an die übrigen; Fortschritt je Projekt 0–1
 export function rdAlloc(v, rd, projs) {
   const need = projs.map(c => nodeStep(v, c)), ord = need.map((_, i) => i).sort((a, b) => need[a] - need[b]), out = projs.map(() => 0); let B = Math.max(0, rd), n = projs.length;
@@ -574,15 +617,24 @@ function daily(A, v, before) {
   play(A, v);
   v.last = [Math.round((v.cur.newC - before.newC) * 10) / 10, Math.round(v.arr - before.arr), Math.round(v.cash - before.cash)]; // Tages-Puls: Neukunden, ΔARR, ΔKasse
 }
+// Projekt abschließen (Spiel und Simulation): neu → Stufe I, Ausbau → Stufe c.up (Features erst nach dem Launch), Radar/Patent nur beim ersten Abschluss
+function nodeApply(v, c) {
+  const ln = c.ln || 'p', N = nodeDef(v, ln, c.n); if (!N) return null; const ns = v.nodes = v.nodes || {}, st = ns[N.id], sh = N.ship && !N.rep;
+  if (c.up && st && st.d) { if (sh) st.rp = c.up; else st.r = Math.max(st.r || 1, c.up); }
+  else { ns[N.id] = { d: 1, m: c.m, l: sh ? 0 : 1 };
+    if (N.tags.some(t => (v.radar || []).includes(t))) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else if (!N.rep) v.miss = (v.miss || 0) + 1;
+    if (N.fx.pat) { const D = 120; (v.pat = v.pat || []).push({ k: c.n, n: N.name, d: D, D, v: N.fx.pat * (1 + v.stage) }); if (v.pat.length > 3) v.pat.shift(); } }
+  treeTouch(v); if (v.trial) v.pmf = clamp(v.pmf + 0.03, 0, 1);
+  if (sh) (v.bl = v.bl || []).push(Object.assign({ ln, k: c.n, d0: v.age || 0 }, c.up ? { r: c.up } : {})); // Feature bzw. neue Stufe → Launch-Backlog
+  return N;
+}
+// Launch: Feature wirkt ab jetzt, eine wartende Ausbaustufe greift
+export function shipNode(v, b) { const n = (v.nodes || {})[`${b.ln}:${b.k}`]; if (!n) return; n.l = 1; if (n.rp) { n.r = Math.max(n.r || 1, n.rp); delete n.rp; } }
 function clockDone(A, v, c) {
   if (c.k === 'node') {
-    const ln = c.ln || 'p', N = nodeDef(v, ln, c.n); if (!N) return; (v.nodes = v.nodes || {})[N.id] = { d: 1, m: c.m, l: N.ship ? 0 : 1 }; treeTouch(v);
-    const hit = N.tags.some(t => (v.radar || []).includes(t)); if (hit) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else v.miss = (v.miss || 0) + 1;
-    if (N.fx.pat) { const D = 120; (v.pat = v.pat || []).push({ k: c.n, n: N.name, d: D, D, v: N.fx.pat * (1 + v.stage) }); if (v.pat.length > 3) v.pat.shift(); }
-    if (v.trial) v.pmf = clamp(v.pmf + 0.03, 0, 1);
-    if (N.ship) { (v.bl = v.bl || []).push({ ln, k: c.n, d0: v.age || 0 }); // Feature → Launch-Backlog
-      if (v.ship !== 'hold') { v.rel = v.rel || { n: 0, next: (v.age || 0) + 3 }; v.rel.major = c.n; v.rel.next = Math.min(v.rel.next, (v.age || 0) + 1); } } // automatisch: Launch im nächsten Release-Fenster
-    note(A, `${N.name} fertig${N.fx.pat ? ` – Patent angemeldet (${fmtE(N.fx.pat * (1 + v.stage), 0)}, 120 Tage)` : ''}${N.ship ? (v.ship === 'hold' ? ' – liegt im Launch-Backlog.' : ' – Launch im nächsten Release-Fenster.') : ' – wirkt ab sofort.'}`, 'up');
+    const N = nodeApply(v, c); if (!N) return; const sh = N.ship && !N.rep, pat = N.fx.pat && !c.up;
+    if (sh && v.ship !== 'hold') { v.rel = v.rel || { n: 0, next: (v.age || 0) + 3 }; v.rel.major = c.n; v.rel.next = Math.min(v.rel.next, (v.age || 0) + 1); } // automatisch: Launch im nächsten Release-Fenster
+    note(A, `${N.name}${c.up ? (N.rep ? ` – Meisterstufe ${c.up}` : ` – Ausbaustufe ${ROMAN[c.up]}`) : ''} fertig${pat ? ` – Patent angemeldet (${fmtE(N.fx.pat * (1 + v.stage), 0)}, 120 Tage)` : ''}${sh ? (v.ship === 'hold' ? ' – liegt im Launch-Backlog.' : ' – Launch im nächsten Release-Fenster.') : ' – wirkt ab sofort.'}`, 'up');
   } else if (c.k === 'cap') { v.cap.level++; v.cap.building = 0; v.cap.wear = 0; note(A, `${v.name}: Neue Kapazität ist in Betrieb (Stufe ${v.cap.level}).`, 'up'); }
   else if (c.k === 'int') chron(v, `Integration abgeschlossen – die Organisation läuft wieder normal.`, 'up');
   else if (c.k === 'cat') { const C = CATS[c.n]; if (C) { v.cat = c.n; v.quality = clamp(v.quality - 0.04, 0, 1); v.cat0 = v.cat0 || M.t;
@@ -599,7 +651,7 @@ function clockDone(A, v, c) {
 export function focusQuote(v, b) {
   const C = FOCUS.cost, op = b.op;
   if (op === 'node') { const ln = String(b.ln || 'p'), N = nodeDef(v, ln, String(b.n)); if (!N) return { err: 'Unbekanntes Projekt.' };
-    const mvp = b.m === 'mvp', S = Math.max(2, Math.round(nodeSteps(N) * (mvp ? 0.5 : 1))); return { f: mvp ? C.mvp : C.clean, S, cost: 0, budget: r2(nodeBudget(v, N) * (mvp ? 0.5 : 1)), debt: mvp ? 0.15 : 0, N, ln }; } // bezahlt wird über das laufende Entwicklungsbudget
+    const mvp = b.m === 'mvp', r0 = nodeRank(v, N) + (N.rep && nodeRank(v, N) ? nodeRuns(v, N) : 0), S = Math.max(2, Math.round(nodeSteps(N, r0) * (mvp ? 0.5 : 1))); return { f: mvp ? C.mvp : C.clean, S, cost: 0, budget: r2(nodeBudget(v, N, r0) * (mvp ? 0.5 : 1)), debt: mvp ? 0.15 : 0, N, ln, up: r0 ? r0 + 1 : 0 }; } // bezahlt wird über das laufende Entwicklungsbudget
   if (op === 'push') return { f: C.push };
   if (op === 'refactor') return { f: C.refactor, cost: r2(Math.max(200, spendQ(v) * rdShare(v) * 0.1)), debt: -0.15 };
   if (op === 'ab') return { f: C.ab, cost: r2(Math.max(150, spendQ(v) * (1 - rdShare(v)) * 0.05)), p: 0.65 };
@@ -608,6 +660,7 @@ export function focusQuote(v, b) {
   if (op === 'repath') { const N = nodeDef(v, String(b.ln || 'p'), String(b.n)); if (!N) return { err: 'Unbekanntes Projekt.' }; return { f: C.repath, cost: r2(nodeBudget(v, N) * 0.6), debt: 0.1, N, drop: nodeDeps(v, N) }; }
   return { err: 'Unbekannter Zug.' };
 }
+export const PUSH = 1.5; // Fokus-Push: +1,5 Schritte
 export function vFocus(A, b) {
   const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v); if (ceoLocked(v)) return ceoLocked(v);
   const q = focusQuote(v, b); if (q.err) return q.err;
@@ -615,17 +668,18 @@ export function vFocus(A, b) {
   if (q.cost && v.cash < q.cost) return `Das kostet ${fmtE(q.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
   const op = b.op;
   if (op === 'node') {
-    const ln = q.ln, N = q.N, lk = nodeLock(v, N);
+    const ln = q.ln, N = q.N, lk = q.up ? nodeUp(v, N) : nodeLock(v, N);
+    if (q.up && lk) return upText(v, N, lk);
     if (lk === 'done') return 'Dieses Projekt ist schon fertig.'; if (lk === 'run') return 'Dieses Projekt läuft bereits.';
     if (lk === 'fork') return 'An dieser Gabelung ist schon der andere Weg gewählt – nur ein teures Umbauen öffnet sie wieder.';
     if (lk === 'req') return `Erst fertigstellen: ${nodeMiss(v, N).map(r => reqName(v, r)).join(', ')}.`;
     if (projRunning(v) >= projSlots(v)) return `Alle ${projSlots(v)} Projekt-Slots sind belegt. Mehr Slots gibt es mit der nächsten Phase, CTO bzw. COO oder Engineering-Hubs.`;
-    clockAdd(v, { k: 'node', ln, n: N.k, m: b.m === 'mvp' ? 'mvp' : 'clean', s: 0, S: q.S });
+    clockAdd(v, Object.assign({ k: 'node', ln, n: N.k, m: b.m === 'mvp' ? 'mvp' : 'clean', s: 0, S: q.S }, q.up ? { up: q.up } : {}));
     v.debt = clamp((v.debt || 0) + q.debt, 0, 1);
-    chron(v, `Projekt gestartet: ${q.N.name} (${b.m === 'mvp' ? 'MVP, +15 % Tech Debt' : 'saubere Architektur'}) – ${q.S} Schritte, ${projRunning(v)} von ${projSlots(v)} Slots belegt.`, 'up');
+    chron(v, `Projekt gestartet: ${q.N.name}${q.up ? (N.rep ? ` – Meisterstufe ${q.up}` : ` – Ausbaustufe ${ROMAN[q.up]}`) : ''} (${b.m === 'mvp' ? 'MVP, +15 % Tech Debt' : 'saubere Architektur'}) – ${q.S} Schritte, ${projRunning(v)} von ${projSlots(v)} Slots belegt.`, 'up');
   } else if (op === 'push') {
     const c = v.clk.find(x => x.i === Number(b.i)); if (!c) return 'Diese Maßnahme läuft nicht mehr.'; if (c.k === 'int') return 'Die Integration lässt sich nicht beschleunigen.';
-    c.s = Math.min(c.S, c.s + 1); if (c.s >= c.S - 1e-9) { v.clk.splice(v.clk.indexOf(c), 1); clockDone(A, v, c); } else chron(v, 'Fokus eingesetzt: +1 Schritt.', '');
+    c.s = Math.min(c.S, c.s + PUSH); if (c.s >= c.S - 1e-9) { v.clk.splice(v.clk.indexOf(c), 1); clockDone(A, v, c); } else chron(v, 'Fokus eingesetzt: +1,5 Schritte.', '');
   } else if (op === 'refactor') { v.debt = clamp((v.debt || 0) + q.debt, 0, 1); v.quality = clamp(v.quality + 0.02, 0.3, 1.15); chron(v, `Refactoring: Technische Schuld jetzt ${Math.round(v.debt * 100)} %.`, 'up'); }
   else if (op === 'ab') { const ok = Math.random() < q.p; if (ok) v.fx.push({ k: 'cac', m: 0.95, until: v.qi + 1 }); chron(v, ok ? 'A/B-Test erfolgreich: Kundengewinnung 5 % günstiger bis zum Board-Meeting.' : 'A/B-Test ohne klaren Sieger – nichts gewonnen, nichts verloren.', ok ? 'up' : ''); }
   else if (op === 'audit' || op === 'attack') {
@@ -766,7 +820,7 @@ function launch(A, v, it, a, reacts, auto) {
   // Features aus dem Backlog: Bündel-Gewicht × Hype; wer zu lange wartet, riskiert, dass ein Rivale zuerst kommt
   const feat = (it.data.feat || []).filter(f => (v.bl || []).some(b => b.ln === f.ln && b.k === f.k)), items = (v.bl || []).filter(b => feat.some(f => f.ln === b.ln && b.k === f.k)), sq = shipQuote(v, items);
   let boost = 1, first = false; if (items.length) { boost = sq.w * (1 + sq.hype); first = Math.random() < Math.min(0.4, sq.days * 0.008); if (first) boost *= 0.75;
-    for (const b of items) { const n = (v.nodes || {})[`${b.ln}:${b.k}`]; if (n) n.l = 1; } treeTouch(v); v.bl = (v.bl || []).filter(b => !items.includes(b));
+    for (const b of items) shipNode(v, b); treeTouch(v); v.bl = (v.bl || []).filter(b => !items.includes(b));
     for (const id of v.rivals) { const x2 = I(id); if (x2 && archetype(rivalProfile(x2).k) === 'follower') { (v.cp = v.cp || []).push({ r: id, at: (v.age || 0) + 21 + Math.floor(Math.random() * 8) - ((v.reg2 || []).includes('asia') ? 7 : 0), n: `${items[0].ln}:${items[0].k}` }); if (v.cp.length > 3) v.cp.shift(); } } } // eine Kopie-Chance je Launch
   res.cust *= boost; res.hit *= Math.min(2, boost); res.pmf *= items.length ? 1 + 0.25 * (items.length - 1) : 1;
   const add = addCust(v, v.customers * res.cust);
@@ -1326,7 +1380,7 @@ ENV.ventReport = x => {
   v.q.push({ q: qLabel(M.t - 45 * DAY), t: M.t, rev, gross: c.gross, ebit, arr: v.arr, cust: v.customers, newC: c.newC, churnC: c.churnC, cash: v.cash, gm: unit(v).gm, cac: unit(v).cac, ltv: unit(v).ltv, churn: unit(v).churn, pmf: v.pmf, share: vShare(v), board: v.board, val: x.price * x.shares, guid: v.guid || null });
   if (v.q.length > 12) v.q.shift();
   if (v.cash > 2 * v.arr && v.cash > 1e6) { const o = r2(v.cash * 0.005); v.cash -= o; chron(v, `Verwaltungsaufwand für hohe Barbestände: −${fmtE(o, 0)}.`, ''); } // aufgeblähte Kasse kostet
-  v.qi++; v.cur = blankCur(); v.guid = null; v.shk = drawShock(v); v.fx = (v.fx || []).filter(e => e.until > v.qi);
+  v.qi++; v.cur = blankCur(); v.guid = null; v.shk = drawShock(v); v.fx = (v.fx || []).filter(e => e.until > v.qi); setBudget(v); // Budget je Quartal wie beim Board-Meeting (F&E für den Fokusbaum wächst mit)
   const u = unit(v); duel(A, v, u); rivalAI(A, v, u); government(A, v, u);
   ENV.dirty(A);
   return { rev, eps, revE, epsE, gap: valuation(v) / Math.max(1, x.price * x.shares) };
