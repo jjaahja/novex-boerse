@@ -95,6 +95,10 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Startup 5.0 – mehr zu tun in jeder Phase, gleiches Tempo (Vielspieler höchstens ca. eine Woche schneller):
     - Gründer-Alltag: täglich bis zu 8 Ein-Klick-Aufgaben passend zur Phase (Interviews, Bugfixes, Vertrieb, Roadshow, Investor Relations nach dem IPO) plus Extra-Schichten mit abnehmendem Nutzen und Moral-Kosten. Tagesdeckel für PMF, Qualität und Kunden; je 6 Aufgaben +1 Fokus (höchstens 1 am Tag).
     - Wochen-Agenda: jede Woche drei Ziel-Karten, eine wählen (1 Fokus), Auswertung nach 7 Tagen.
+    - **Deep Work · Lastspitze** (Geschicklichkeitsspiel, 30–75 s): Du lenkst den Deploy-Kopf mit Maus oder Finger (träge, mit Schwung) durch Datenpakete zu den Server-Racks, kühlst überhitzte Racks im Scrubber, weichst Firewalls aus und gehst im richtigen Moment in die Release-Zone. Je länger die Runde, desto höher der Multiplikator (×1 → ×2), aber ein Absturz kostet 75 % des Scores. Thema und Physik passen zum Geschäftsmodell (Digital, Fintech, DeepTech, CleanTech, Biotech).
+      - Belohnung nur als Fokus-Splitter (10 = 1 Fokus): Score ÷ 90, höchstens 12 Splitter je Runde, mit weicher Abnahme über den Tag (Tag nähert sich 5 Fokus, Woche höchstens 25). Deep-Work-Fokus darf bis zu 5 über das Maximum steigen („Überstunden“).
+      - Die Runde wird ausschließlich auf dem Server gewertet: Server-Seed je Runde, der Browser schickt nur das Eingabe-Protokoll (60 Hz), der Server spielt es mit derselben deterministischen Simulation nach (`public/mg-sim.js`) und prüft Echtzeit, Reaktionszeiten, Bewegungsbahn und echte Zeiger-Ereignisse (`src/mgcheck.js`). Bei geringem Vertrauen gibt es halbe oder keine Gutschrift, Auffälligkeiten sieht der Admin.
+      - Last: zwei Anfragen und eine Schreibzeile je Runde, mindestens 20 s zwischen Runden, höchstens 30 je Stunde. Das Spiel zeichnet nur, solange das Fenster offen ist; der Markt-Takt läuft unverändert weiter.
     - Asymmetrische Wachstums-Engine: B2B mit Vertriebs-Pipeline (Demo, Pilot, Rabatt, Abschluss), B2C mit Kanal-Mix und Ermüdung, Biotech mit Studienzentren. Hardware bestellt Bauteile zum Rohstoffpreis (Lager, Lieferzeit, Autobestellung), Software wählt On-Demand- oder reservierte Server.
     - Earnings-Duell: Angriffe und Launches wirken in den 7 Tagen vor den Quartalszahlen eines Rivalen ×1,3, die Kursreaktion landet im Firmen-Ticker.
     - Krisen-Ketten über mehrere Stufen (Datenleck, Lieferantenausfall, viraler Hit, Ausfall, Studienpanne), Board mit Stimmrecht und Investoren-Präferenzen (Board-Memo, Abberufung als CEO möglich), Secondary-Verkauf eigener Anteile in Finanzierungsrunden.
@@ -141,7 +145,7 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
   - Suchen und Details ansehen.
   - Geld gutschreiben oder abziehen, Passwort neu setzen, sperren oder entsperren, Konto zurücksetzen, löschen.
   - **Alle Daten** eines Spielers erscheinen als aufklappbarer Baum. Jedes Zahlen-, Ja/Nein- oder Textfeld ist direkt editierbar; Positionen lassen sich setzen.
-  - **Startup:** Kennzahlen (Kasse, PMF, Qualität, Kunden, Fokus, Moral …) und Phase setzen, Krise auslösen, Börsengang auslösen, schließen.
+  - **Startup:** Kennzahlen (Kasse, PMF, Qualität, Kunden, Fokus, Moral …) und Phase setzen, Krise auslösen, Börsengang auslösen, schließen. Deep Work: Runden, Bestwert und auffällige Runden mit Begründung.
   - **Bank:** Bilanzposten ändern (Gegenbuchung über die Zentralbank-Reserve, die Bilanz bleibt ausgeglichen), Ruf und Regler setzen, Stresstest, Bank Run auslösen, abwickeln.
   - **Als Spieler ansehen:** zeigt alle Seiten genau so, wie der Spieler sie sieht, nur lesend.
 - **Startups:** Übersicht aller Spieler-Startups (Bewertung bzw. Marktkapitalisierung, ARR, Wachstum, EBIT, Kasse, Runway, PMF, Kunden), sortierbar.
@@ -342,6 +346,7 @@ Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seiten
 - Herkunftsprüfung gegen CSRF, Sperre nach 8 Fehlversuchen beim Login.
 - Strenge Content-Security-Policy (`public/_headers`).
 - Alle Orders prüft der Server.
+- Deep-Work-Runden wertet nur der Server (Seed, Nachspielen des Eingabe-Protokolls, Telemetrie); ein vom Browser gemeldeter Score zählt nie.
 
 ## Neue Saison starten
 

@@ -21,7 +21,8 @@ export function render() {
   return `<div id="v-head"></div>
     <div class="vtabs" role="tablist">${[['cockpit', 'Cockpit & Produkt'], ['market', 'Markt & Rivalen'], ['team', 'Team, Cap Table & Finanzen']].map(([k, l]) => `<button role="tab" data-a="vtab" data-v="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
     ${T('cockpit', `<div class="grid2"><div class="stack" style="gap:0">
-      <section class="sec" style="border-top:0"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
+      <section class="sec" style="border-top:0"><h2>Deep Work · Lastspitze ${info('deepwork')}</h2><div id="v-dw"></div></section>
+      <section class="sec"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
       <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
       <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
       <section class="sec"><h2>Betrieb & Wachstum ${info('ops')}</h2><div id="v-ops"></div></section>
@@ -52,7 +53,15 @@ export function render() {
 actions.vtab = el => { S.UI.vTab = el.dataset.v; document.querySelectorAll('[data-vtab]').forEach(d => { d.hidden = d.dataset.vtab !== el.dataset.v; }); document.querySelectorAll('.vtabs button').forEach(b => { const on = b.dataset.v === el.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); update(); };
 
 /* ---------- Fokus-Leiste (mit Vorschau beim Hovern über eine Aktion) ---------- */
-const focusBar = v => `<div class="vfoc" id="v-focus"><span>Fokus ${info('focus')}</span><span class="segs">${Array.from({ length: E.focusMax(v) }, (_, i) => `<i class="${i < (v.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><b>${fmt(v.focus || 0, (v.focus || 0) % 1 ? 1 : 0)} / ${E.focusMax(v)}</b><span class="small">+${fmt(E.focusRegen(v), E.focusRegen(v) % 1 ? 1 : 0)} je Handelstag</span></div>`;
+const focusBar = v => { const fm = E.focusMax(v), f = v.focus || 0, n = Math.max(fm, Math.ceil(f - 1e-9)); return `<div class="vfoc" id="v-focus"><span>Fokus ${info('focus')}</span><span class="segs">${Array.from({ length: n }, (_, i) => `<i class="${i < f ? 'on' : ''}${i >= fm ? ' ot' : ''}"></i>`).join('')}</span><b>${fmt(f, f % 1 ? 1 : 0)} / ${fm}</b><span class="small">${f > fm ? `+${fmt(f - fm, (f - fm) % 1 ? 1 : 0)} Überstunden · ` : ''}+${fmt(E.focusRegen(v), E.focusRegen(v) % 1 ? 1 : 0)} je Handelstag</span></div>`; };
+// Deep Work: Tagesstand und Einstieg ins Minigame (nur bei Änderung neu zeichnen)
+function dwUpdate(v) {
+  const box = $('#v-dw'); if (!box) return; const t = E.mgToday(v), k = [t.e, t.we, t.b, t.best, v.focus, E.focusMax(v)].join('|'); if (box.dataset.k === k) return; box.dataset.k = k;
+  const M = { digital: 'Serverlast', fintech: 'Transaktions-Last', deeptech: 'Lieferkette', cleantech: 'Netzlast', biotech: 'Studienzentren' }[E.mgModel(v)], full = (v.focus || 0) >= E.focusCap(v);
+  box.innerHTML = `<div class="dw"><div class="dw-t"><b>Halte die ${M} im Griff – und erspiel dir Fokus.</b><small>30–75 Sekunden aktives Spiel. Heute ${fmt(t.e / 10, 1)} von 5 Fokus · Woche ${fmt(t.we / 10, 1)} / 25 · Splitter ${fmt(t.b, 1)} / 10${t.best ? ` · Bestwert ${fmt(t.best, 0)}` : ''}</small>
+    <span class="meter"><i style="width:${Math.min(100, t.e / 50 * 100).toFixed(0)}%"></i></span>${full ? '<small class="amb">Fokus ist voll – erst etwas einsetzen, sonst verfällt die Ausbeute.</small>' : ''}</div>
+    <button class="btn" data-a="mgopen">Schicht starten</button></div>`;
+}
 function focusPreview(cost) {
   const box = $("#v-focus"), v = S.A && S.A.venture; if (!box || !v) return; const segs = box.querySelectorAll('.segs i'), f = v.focus || 0;
   segs.forEach((el, i) => { el.classList.toggle('pv', cost > 0 && i < f && i >= f - cost); el.classList.toggle('miss', cost > f && i >= f && i < cost); });
@@ -106,7 +115,7 @@ export function update() {
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
     ${v.cash < 0 ? `<div class="alert" style="margin-top:14px"><div class="t"><b>Die Kasse ist leer</b>Lege Kapital ein, nimm eine Finanzierung an oder senke im War Room die Ausgaben – nach drei Quartalen im Minus ist ${esc(v.name)} insolvent.</div></div>` : rw < 6 ? `<div class="alert amb" style="margin-top:14px"><div class="t"><b>Runway unter 6 Monaten</b>Plane die nächste Finanzierung oder senke im War Room das Tempo.</div></div>` : ''}`;
-  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); catUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
+  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); dwUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); catUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
   const ltvTone = u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn';
   $('#v-unit').innerHTML = `<div><span>Kunden</span><b class="num">${fmt(v.customers, v.customers < 100 ? 1 : 0)}</b></div>
     <div><span>Kundenakquisekosten (CAC) ${info('cac')}</span><b class="num">${fmtE(u.cac, 0)}</b></div>
@@ -723,6 +732,7 @@ function ceoHTML(v) {
     <section class="sec"><h2>Nächste Quartalszahlen ${info('beatmiss')}</h2><div id="c-guid"></div></section>
     <section class="sec"><h2>Geschäft</h2><div class="lines" id="c-biz"></div></section>
     <section class="sec"><h2>Fokus & Projekte ${info('focustree')}</h2><div id="c-foc"></div><div id="v-clk" style="margin-top:10px"></div></section>
+    <section class="sec"><h2>Deep Work · Lastspitze ${info('deepwork')}</h2><div id="v-dw"></div></section>
     <section class="sec"><h2>Heute zu tun ${info('todo')}</h2><div id="v-todo"></div></section>
     <section class="sec"><h2>Wochen-Agenda ${info('okr')}</h2><div id="v-okr"></div></section>
     <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
@@ -761,7 +771,7 @@ function ceoUpdate(v) {
   $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>${v.cap ? `<div><span>Kunden / Kapazität</span><b class="num">${fmt(v.customers, 0)} / ${fmt(E.capacity(v), 0)}</b></div>` : ''}`;
   capxUpdate(v);
   { const fb = $('#c-foc'); if (fb) fb.innerHTML = focusBar(v); } clocksUpdate(v); treeUpdate(v); // Fokusbaum läuft als AG weiter
-  inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
+  inboxUpdate(v); tickUpdate(v); todoUpdate(v); dwUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
 }
 // Fabrik-Bauplatz: jede Kapazitätsstufe ein Grundstück. Gebaut = gefüllt, im Bau = Füllstand nach Baufortschritt, geplant = gestrichelt.
 // Nur Markup aus vorhandenen Feldern (Stufe, Bau-Uhr); der Füllstand ändert sich höchstens einmal je Takt.

@@ -51,8 +51,8 @@ export function init(c) {
   cfg = c;
   document.addEventListener('keydown', e => {
     const t = document.activeElement, typing = t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable);
-    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); box ? close() : open(); }
-    else if (e.key === '/' && !typing && !box && !document.querySelector('.scrim')) { e.preventDefault(); open(); }
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !S.mgOpen) { e.preventDefault(); box ? close() : open(); }
+    else if (e.key === '/' && !typing && !box && !document.querySelector('.scrim,.mg-scrim')) { e.preventDefault(); open(); }
   });
 }
 actions.pal = () => open();
