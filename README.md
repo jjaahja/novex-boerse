@@ -215,6 +215,20 @@ Dann http://localhost:8787 öffnen. Der Einladungscode steht in `.dev.vars`.
 
 `BANK_RESERVE` wirkt nur beim allerersten Start. Danach lebt die Reserve im Spielstand.
 
+## Erfolge und Prestige
+
+Erfolge sind in Kategorien mit Stufen organisiert (Bronze, Silber, Gold, Platin, Diamant):
+- **Kategorien:** Vermögen, Trading, Einkommen, Startup, Bank, Pulse, Konzern & Markt.
+- **Spannweite:** von 100 Tsd. € bis 1 Bio. € Vermögen und vom ersten Trade bis zur Billionen-Firma.
+- **Startup-Stufen:** Kategorie-Durchbrüche bis Weltstandard; „Weltspitze“, wenn das eigene Unternehmen das wertvollste an der Börse ist.
+- **Bank-Stufen:** Bilanzsumme, Research-Trefferquote, ETF-Vermögen, Emissions-Mandate, AAA-Rating.
+
+**Prestige-Punkte und Prämien:**
+- Jede Stufe bringt Prestige-Punkte (10 / 25 / 60 / 150 / 400) und einen Rang: Neuling, Trader, Profi, Legende, Ikone.
+- Die Rangliste zeigt die Punkte.
+- Geldprämien gibt es nur bis Gold (250 € / 1.000 € / 2.500 €) und nur, solange die Reserve der Zentralbank reicht.
+- Bisherige Erfolge behalten ihre Prämien; schon erreichte Stufen werden ohne doppelte Auszahlung übernommen.
+
 ## Wie man an Spielgeld kommt
 
 Geld ist knapp. Neues Geld entsteht nur auf diesen Wegen:
