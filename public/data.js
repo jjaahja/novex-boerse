@@ -564,9 +564,9 @@ export const RADAR = {
   scale: { name: 'Wachstumshunger', desc: 'Niedrige Zinsen und gute Stimmung: Kunden probieren Neues aus.' }
 };
 export const FOCUS = { max: 6, regen: 2, regenLow: 1, cost: { clean: 2, mvp: 1, push: 1, refactor: 1, ab: 1, audit: 1, attack: 2, repath: 3, neg: 1 } };
-export const NODE_STEPS = [4, 6, 8, 14, 21];        // Produkt-Bahn: Tage je Stufe bei vollem F&E-Budget (MVP: halb so viele)
-export const LANE_STEPS = [7, 10, 14, 21, 28];      // weitere Bahnen: längere Projekte
-export const NODE_COST = [1500, 6000, 24000, 80000, 250000]; // Entwicklungsbudget je Stufe (skaliert mit dem Umsatz)
+export const NODE_STEPS = [4, 6, 8, 14, 21, 28];        // Produkt-Bereich: Tage je Tiefe bei vollem F&E-Budget (MVP: halb so viele)
+export const LANE_STEPS = [7, 10, 14, 21, 28, 35];      // weitere Bereiche: längere Projekte
+export const NODE_COST = [1500, 6000, 24000, 80000, 250000, 600000]; // Entwicklungsbudget je Tiefe (skaliert mit dem Umsatz)
 // Fokusbaum: Produkt-Bahn (PRODUCT_TREE) + zwei weitere Bahnen je Geschäftsmodell, je 5 Stufen
 export const PROD_LANE = { saas: 'Produkt', b2c: 'Produkt', fintech: 'Produkt', deeptech: 'Produkt', cleantech: 'Technologie', biotech: 'Pipeline' };
 const P45 = {
@@ -659,6 +659,77 @@ export const LANES = {
     [NI('pharmapart', 'Pharma-Partnerschaft', 'Ein Konzern vertreibt weltweit mit.', { conv: 1.15, net: 0.05 }, ['scale']), N('dtc', 'Direkt-zu-Patient', 'Digitale Verschreibung und Lieferung.', { conv: 1.1, arpu: 1.05 }, ['privacy'])],
     [NI('worldmkt', 'Weltmarkt', 'Verfügbar in 80 Ländern.', { conv: 1.2 }, ['scale']), NI('valuebased', 'Erfolgsabhängige Preise', 'Bezahlt wird nur, wenn es wirkt.', { arpu: 1.15, churn: 0.9 }, ['cost'])]] }]
 };
+
+/* ---------- Fokusbaum 2.0: vier Bereiche je Modell als echter Baum ----------
+   spec: Leerzeichen-getrennt „key“, „key<eltern“ (+ für mehrere), „#gabel“ (Geschwister mit gleicher Gabel schließen sich aus).
+   Eltern: „k“ (gleicher Bereich), „bereich:k“ (Querverbindung), „bereich@n“ (mindestens n fertige Knoten im Bereich). */
+const NEWN = {
+  saas: { p: [N('mobile', 'Mobile-Apps', 'Das Produkt auf jedem Handy.', { conv: 1.06, churn: 0.95 }, ['scale']), N('analytics', 'Kunden-Analytics', 'Kunden sehen, was die Software ihnen bringt.', { arpu: 1.08 }, ['ai'])],
+    gtm: [NI('webinar', 'Webinar-Marketing', 'Wöchentliche Demos füllen den Trichter.', { cac: 0.95 }, ['cost']), N('pricing', 'Preisstaffeln', 'Starter, Pro, Enterprise – für jeden das Richtige.', { arpu: 1.06 }, ['cost'])],
+    infra: [NI('sec', 'Security-Team', 'Eigene Sicherheitsexperten.', { churn: 0.96 }, ['security']), NI('devex', 'Developer Experience', 'Bessere Werkzeuge für das eigene Team: alle Projekte schneller.', { speed: 1.08 }, ['cost'])] },
+  b2c: { p: [N('onboarding', 'Onboarding-Flow', 'Neue Nutzer sind in einer Minute startklar.', { conv: 1.06 }, ['scale']), N('wear', 'Wearable-App', 'Auf Uhr und Brille dabei.', { churn: 0.94 }, ['ai'])],
+    growth: [NI('abtest', 'Growth-Experimente', 'Dutzende Tests pro Woche.', { conv: 1.05 }, ['cost']), N('push', 'Push-Kampagnen', 'Die richtige Nachricht im richtigen Moment.', { churn: 0.95 }, ['scale'])],
+    plat: [NI('api2', 'Öffentliche API', 'Andere Apps docken an.', { net: 0.05 }, ['scale']), NI('fraud2', 'Betrugsschutz', 'Fake-Konten und Bots fliegen raus.', { gm: 0.02 }, ['security'])] },
+  fintech: { p: [N('p2p', 'P2P-Überweisungen', 'Geld an Freunde in Sekunden.', { cac: 0.92, net: 0.05 }, ['scale']), N('budget', 'Budget-Assistent', 'Die App plant mit.', { churn: 0.94 }, ['ai'])],
+    dist: [NI('brandfin', 'Vertrauensmarke', 'Seriöser Auftritt senkt die Werbekosten.', { cac: 0.94 }, ['security']), N('api3', 'Partner-Portal', 'Partner richten alles selbst ein.', { conv: 1.05 }, ['scale'])],
+    risk: [NI('audit2', 'Interne Revision', 'Fehler fallen früh auf.', { opex: 0.98 }, ['security']), NI('regtech', 'RegTech-Automatisierung', 'Meldungen an die Aufsicht laufen automatisch: weniger Kosten, schnellere Projekte.', { opex: 0.96, speed: 1.05 }, ['ai'])] },
+  deeptech: { p: [NI('sim', 'Chip-Simulation', 'Designs werden virtuell getestet: alle Projekte schneller.', { speed: 1.08 }, ['ai']), N('tapeout', 'Erster Tape-out', 'Der erste echte Chip verlässt die Fabrik.', { conv: 1.06 }, ['scale'])],
+    fab: [NI('cleanroom', 'Reinraum-Upgrade', 'Sauberere Produktion, mehr Ausbeute.', { gm: 0.015, capU: 1.05 }, ['cost']), NI('mes', 'Fertigungs-IT', 'Jede Maschine im Blick.', { opex: 0.97 }, ['ai'])],
+    sales: [NI('trade', 'Messen & Konferenzen', 'Sichtbar, wo die Ingenieure sind.', { cac: 0.95 }, ['scale']), NI('support', 'Kundensupport-Labor', 'Probleme werden beim Kunden gelöst.', { churn: 0.94 }, ['cost'])] },
+  cleantech: { p: [N('inverter', 'Wechselrichter-Eigenbau', 'Kernkomponente aus eigener Hand.', { gm: 0.02 }, ['cost']), N('sensors', 'Smart-Sensorik', 'Anlagen melden jeden Wert.', { churn: 0.95 }, ['ai'])],
+    proj: [NI('permits', 'Genehmigungs-Taskforce', 'Weniger Warten auf Behörden: Projekte schneller.', { speed: 1.05, conv: 1.03 }, ['green']), NI('esg', 'ESG-Reporting', 'Investoren und Kunden sehen die Wirkung.', { cac: 0.95 }, ['green'])],
+    grid: [NI('scada', 'Leitwarte', 'Alle Anlagen rund um die Uhr überwacht.', { churn: 0.95 }, ['security']), N('meter', 'Smart-Meter-Rollout', 'Kunden sehen ihren Verbrauch live.', { arpu: 1.05 }, ['green'])] },
+  biotech: { p: [NI('target', 'Target-Validierung', 'Der Angriffspunkt im Körper ist bewiesen.', { pat: 1e7 }, ['ai']), N('formul', 'Neue Darreichungsform', 'Tablette statt Spritze.', { conv: 1.05 }, ['cost'])],
+    clin: [NI('ethics', 'Ethik-Vorabprüfung', 'Studien starten ohne Verzögerung.', { trial: 1.05 }, ['security']), NI('biobank', 'Biobank', 'Tausende Proben für bessere Studien.', { trial: 1.08 }, ['ai'])],
+    comm: [NI('medaffairs', 'Medical Affairs', 'Wissenschaftlicher Austausch mit Ärzten.', { conv: 1.04 }, ['cost']), NI('hta', 'Nutzenbewertung', 'Belegter Zusatznutzen rechtfertigt den Preis.', { arpu: 1.05 }, ['cost'])] }
+};
+// Gemeinsamer Bereich „Organisation & Kapital“: mehr Fokus, mehr Slots, schnellere Projekte, früherer Börsengang
+const ORG = [NI('pm', 'Projektmanagement-Büro', 'Klare Prioritäten und Roadmaps: Fokus-Maximum +2.', { fmax: 2 }, ['cost']), NI('rituals', 'OKR-Rituale', 'Wöchentliche Ziele, kurze Meetings: Fokus lädt sich schneller auf.', { freg: 0.25 }, ['scale']),
+  NI('hire', 'Recruiting-Maschine', 'Talente in Wochen statt Monaten: alle Projekte 8 % schneller.', { speed: 1.08 }, ['scale']), NI('hub', 'Engineering-Hub', 'Ein zweites Entwicklungsteam: +1 Projekt-Slot.', { slot: 1 }, ['scale']),
+  NI('esop2', 'Mitarbeiterbeteiligung', 'Das Team denkt wie Gründer: Fokus und Tempo.', { freg: 0.25, speed: 1.05 }, ['cost']), NI('academy', 'Tech-Akademie', 'Eigene Ausbildung: Wissen bleibt im Haus.', { speed: 1.1 }, ['ai']),
+  NI('remote', 'Remote-first', 'Talente weltweit, kein Büro-Overhead: Fixkosten −5 %.', { opex: 0.95 }, ['cost']), NI('campus', 'Innovations-Campus', 'Alle an einem Ort: Projekte 8 % schneller.', { speed: 1.08 }, ['scale']),
+  NI('ir', 'Investor Relations', 'Professionelle Investorenkommunikation: IPO-Schwelle −8 %.', { ipo: 0.08 }, ['scale']), NI('cos', 'Chief of Staff', 'Die rechte Hand der Gründer: Fokus-Maximum +2, schnellere Aufladung.', { fmax: 2, freg: 0.25 }, ['cost']),
+  NI('hub2', 'Zweiter Engineering-Hub', 'Noch ein Team: +1 Projekt-Slot.', { slot: 1 }, ['scale']), NI('ipoready', 'IPO-Readiness', 'Prüfer, Reporting und Governance stehen: IPO-Schwelle −12 %.', { ipo: 0.12 }, ['security'])];
+const ORG_SPEC = 'pm rituals hire ir hub<pm+p@2 esop2<rituals academy<hire remote<hire#cult campus<hire#cult cos<pm+esop2 hub2<hub+academy+p@4 ipoready<ir+p@3';
+const SPEC = {
+  saas: { p: 'viral api mobile<viral agent<viral onprem<api analytics<api copilot<agent templates<analytics+gtm:csm eco<mobile+copilot#v1 suite<templates+onprem#v1 aos<copilot+infra:dataplat#v2 openplat<eco#v2',
+    gtm: 'trial sdr webinar<trial plg<trial+p:viral partner<sdr csm<sdr pricing<webinar enterprise<partner+infra:soc2 market<plg+partner vertical<csm+enterprise global<enterprise#g channel2<market#g',
+    infra: 'monitor ci devex<ci multireg<monitor finops<ci sec<monitor soc2<sec+multireg perf<multireg dataplat<finops+p:analytics sovereign<soc2#c edgeinf<perf+multireg#c ownmodel<dataplat+p:agent' },
+  b2c: { p: 'social sub onboarding<social aifeed<social+plat:recsys privacy<sub creator<onboarding premium2<sub+privacy market<creator#m super<aifeed+premium2#m companion<aifeed wear<companion worldapp<super+growth:localize',
+    growth: 'referral aso abtest<aso creators<referral#k streaks<referral#k push<abtest community<creators+p:social brand<aso gamify<streaks+push localize<brand globallaunch<localize+plat:scale1 loyal<gamify',
+    plat: 'scale1 trust recsys<scale1 cdn<scale1 dataprot<trust fraud2<trust payments<cdn+fraud2 aiops<cdn ads<recsys#a ownai<recsys+aiops#a api2<payments ecosys2<api2+p:creator' },
+  fintech: { p: 'card bnpl p2p<card fraud<card+risk:kyc license<bnpl+risk:compl budget<p2p embedded<p2p+dist:merchants#e wealth<license#e robo<budget bizacc<license banking<license+budget#b rails<embedded#b',
+    dist: 'partnerbank waitlist affiliate<waitlist merchants<partnerbank brandfin<waitlist smb<merchants api3<merchants embedded2<api3 corporate<smb+risk:licup crossborder<embedded2 intlic<crossborder+risk:stress bankpart<corporate',
+    risk: 'kyc aml riskmodel<kyc compl<aml audit2<compl licup<compl+kyc insure<licup privacy2<riskmodel regtech<riskmodel+audit2 stress<insure+regtech sifi<stress#s cbdc<stress+dist:crossborder#s' },
+  deeptech: { p: 'plat custom sim tapeout<sim edge<plat+tapeout secure<custom fab<edge+fab:pilot#f fabless<edge#f nextgen<edge+sim module<secure neuro<nextgen#n ecosys<module+sales:devkit#n',
+    fab: 'pilot qa supply<pilot lean<qa cleanroom<pilot automation<supply+cleanroom mes<lean yield<mes+qa plant2<automation+sales:oem adv<yield+p:nextgen foundry<plant2#z megafab<plant2+adv#z',
+    sales: 'designwin fae trade<designwin devkit<designwin+p:tapeout oem<fae support<fae distri<trade+devkit auto<oem+fab:qa refdesign<devkit gov<auto+support keyacc<oem+distri#k sovchip<gov#k' },
+  cleantech: { p: 'storage h2 inverter<storage sensors<storage soft<sensors+grid:remote modular<inverter ppa<h2+proj:projfin#l vpp<soft#l solidst<modular turnkey<modular+proj:epc fusionready<vpp+grid:forecast greenh2<h2+proj:bigproj',
+    proj: 'pilotproj grants projfin<grants permits<pilotproj epc<pilotproj esg<grants gridteam<permits ppa2<projfin bigproj<epc+gridteam intl<bigproj+esg fund<projfin+esg#u utility<ppa2+p:storage#u',
+    grid: 'remote spares scada<remote forecast<remote+p:sensors app<spares meter<app o_m<spares gridserv<scada+forecast storagenet<gridserv+p:storage trading<forecast+meter#t vpp2<storagenet+trading selfheal<storagenet#t' },
+  biotech: { p: 'small#s bio#s target aidesign<target orphan<target+clin:biomarker formul<small mrna<aidesign+bio mass<formul+comm:reps combo<aidesign lifecycle<orphan cure<mrna+clin:fasttrack#c platform2<mrna+combo#c',
+    clin: 'sites2 cro biomarker<sites2+p:target rwe<cro ethics<sites2 biobank<biomarker fasttrack<ethics+biomarker adaptive<rwe+biobank decentral<sites2+rwe pediatric<fasttrack#k globalappr<fasttrack+adaptive aisim<adaptive+biobank#k',
+    comm: 'access kol reps<kol hta<access medaffairs<kol patientapp<medaffairs reimb<hta+clin:rwe mfg<access pharmapart<reps+reimb#p dtc<patientapp+reimb#p worldmkt<pharmapart+clin:globalappr valuebased<reimb+hta' }
+};
+export const ORG_LANE = { k: 'org', name: 'Organisation & Kapital' };
+// Aufbau: TREES[modell] = { lanes: [{ k, name, nodes }], by: { 'bereich:k': Knoten } }; Knoten = Vorlage + { ln, id, req: [...], x, d (Tiefe 1–6), ic (Kürzel) }
+export const TREES = {};
+for (const m in SPEC) {
+  const lanes = [{ k: 'p', name: PROD_LANE[m], pool: PRODUCT_TREE[m].flat().concat(NEWN[m].p), spec: SPEC[m].p }]
+    .concat(LANES[m].map(l => ({ k: l.k, name: l.name, pool: l.tiers.flat().concat(NEWN[m][l.k]), spec: SPEC[m][l.k] })), [{ k: 'org', name: ORG_LANE.name, pool: ORG, spec: ORG_SPEC }]);
+  const by = {}, out = [];
+  for (const L of lanes) { const nodes = [];
+    for (const tok of L.spec.split(/\s+/)) { const mt = tok.match(/^(\w+)(?:<([\w:@+]+))?(?:#(\w+))?$/); if (!mt) throw new Error('Baum-Spec: ' + tok);
+      const base = L.pool.find(n => n.k === mt[1]); if (!base) throw new Error(`Baum: ${m}/${L.k}/${mt[1]} fehlt`);
+      const req = (mt[2] ? mt[2].split('+') : []).map(r => r.includes(':') || r.includes('@') ? r : `${L.k}:${r}`);
+      const ws = base.name.replace(/[^A-Za-zÄÖÜäöü0-9 &-]/g, '').split(/[\s&-]+/).filter(Boolean), used = new Set(nodes.map(x => x.ic));
+      let ic = ws.slice(0, 2).map(w => w[0].toUpperCase()).join(''); if (used.has(ic)) ic = ws[0][0].toUpperCase() + (ws[0][1] || '').toLowerCase() + (ws[1] ? ws[1][0].toUpperCase() : ''); for (let i = 2; used.has(ic); i++) ic = ws[0][0].toUpperCase() + i;
+      const n = Object.assign({}, base, { ln: L.k, id: `${L.k}:${base.k}`, req, x: mt[3] ? `${L.k}:${mt[3]}` : null, d: 1, ic }); nodes.push(n); by[n.id] = n; }
+    out.push({ k: L.k, name: L.name, nodes }); }
+  for (let it = 0; it < 10; it++) for (const L of out) for (const n of L.nodes) n.d = 1 + Math.max(0, ...n.req.filter(r => r.startsWith(L.k + ':')).map(r => by[r] ? by[r].d : 0));
+  for (const L of out) for (const n of L.nodes) n.d = Math.min(6, n.d);
+  TREES[m] = { lanes: out, by };
+}
 
 export const VENTURE_STAGES = [
   { k: 'garage', name: 'Garage & Bootstrapping', min: 0, liq: 0.60, ltv: 0, qd: 7, base: 900 },

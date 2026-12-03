@@ -137,7 +137,7 @@ const reviewLines = o => { const L = typeof o.lines === 'function' ? o.lines() :
 export function refreshReview() { const o = cur; if (!o || o.step !== 'review') return; const l = document.getElementById('sh-lines'); if (l) l.innerHTML = reviewLines(o); const w = document.getElementById('sh-warn'); if (w && typeof o.warn === 'function') w.textContent = o.warn(); }
 function renderReview() {
   const o = cur;
-  if (o.step === 'review') frame(`${top(o.title, o.sub || '')}${o.body || ''}<div class="lines" id="sh-lines">${reviewLines(o)}</div>${o.warn ? `<p class="note" id="sh-warn">${esc(typeof o.warn === 'function' ? o.warn() : o.warn)}</p>` : ''}<div class="btns"><button class="btn ghost" data-a="sheetx">Abbrechen</button><button class="btn" data-a="rconfirm">${esc(o.confirm || 'Bestätigen')}</button></div>`);
+  if (o.step === 'review') frame(`${top(o.title, o.sub || '')}${o.body || ''}<div class="lines" id="sh-lines">${reviewLines(o)}</div>${o.warn ? `<p class="note" id="sh-warn">${esc(typeof o.warn === 'function' ? o.warn() : o.warn)}</p>` : ''}<div class="btns">${o.run ? `<button class="btn ghost" data-a="sheetx">Abbrechen</button><button class="btn" data-a="rconfirm">${esc(o.confirm || 'Bestätigen')}</button>` : '<button class="btn ghost" data-a="sheetx">Schließen</button>'}</div>`);
   else frame(doneHTML(o.ok, o.ok ? (o.doneTitle || 'Erledigt') : 'Das hat nicht geklappt', o.msg));
 }
 
