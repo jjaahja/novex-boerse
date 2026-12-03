@@ -12,9 +12,29 @@ export function spark(x, w = 72, h = 26) {
   const lo = Math.min(...a), hi = Math.max(...a), r = hi - lo || 1;
   return `<svg class="spark spk" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline fill="none" stroke="var(--${chg(x) >= 0 ? 'up' : 'dn'})" stroke-width="1.5" stroke-linejoin="round" points="${a.map((v, i) => (i / (a.length - 1) * w).toFixed(1) + ',' + (h - 3 - (v - lo) / r * (h - 6)).toFixed(1)).join(' ')}"/></svg>`;
 }
+// Bewegte Zahlen: Kurswert blinkt, wenn sich der Kurs mit dem letzten Takt geändert hat.
+// Nur Vergleich im Speicher (Map id → [Kurs, Takt, Richtung]); die Klasse kommt mit dem neuen Markup, die CSS-Animation startet von selbst.
+const PX = new Map();
+function moved(x) {
+  const t = S.lastTick, e = PX.get(x.id);
+  if (!e) { PX.set(x.id, [x.price, 0, 0]); return 0; }
+  if (e[0] !== x.price) { e[2] = x.price > e[0] ? 1 : -1; e[0] = x.price; e[1] = t; }
+  return t && e[1] === t && Date.now() - t < 1000 ? e[2] : 0; // nur direkt nach dem Takt, nicht bei Klicks dazwischen
+}
 export function row(x, o = {}) {
-  const c = chg(x), right = o.right || `<b>${fmtPx(x, x.price)}</b><small class="${sc(c)}">${pctS(c)}</small>`;
-  return `<button class="r" data-go="i-${x.id}">${av(x)}<span style="min-width:0"><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${esc(o.sub || subOf(x))}</span></span>${o.noSpark ? '<span></span>' : spark(x)}<span class="val">${right}</span></button>`;
+  const c = chg(x), right = o.right || `<b>${fmtPx(x, x.price)}</b><small class="${sc(c)}">${pctS(c)}</small>`, m = moved(x);
+  const cls = o.tint && Math.abs(c) > 1e-9 ? (c > 0 ? ' tone-up' : ' tone-dn') : '';
+  return `<button class="r${cls}" data-go="i-${x.id}">${av(x)}<span style="min-width:0"><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${esc(o.sub || subOf(x))}</span></span>${o.noSpark ? '<span></span>' : spark(x)}<span class="val${m > 0 ? ' flash-up' : m < 0 ? ' flash-dn' : ''}">${right}</span></button>`;
+}
+// Große Zahl zählt bei spürbarer Änderung (≥ 0,1 %, z. B. nach einem Kauf) kurz hoch: ein requestAnimationFrame-Lauf, ≤ 600 ms.
+// Normale Kursbewegungen je Takt, reduzierte Bewegung oder Hintergrund-Tab: sofort setzen (kein Layout pro Frame im Dauerbetrieb).
+const RM = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+export function countTo(el, to, f) {
+  if (!el) return; const had = el.dataset.v !== undefined, from = +el.dataset.v; el.dataset.v = to;
+  if (el._raf) { cancelAnimationFrame(el._raf); el._raf = 0; }
+  if (!had || !isFinite(from) || Math.abs(to - from) < 0.001 * Math.max(1, Math.abs(to)) || (RM && RM.matches) || document.hidden) { el.textContent = f(to); return; }
+  const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = f(from + (to - from) * e); el._raf = k < 1 ? requestAnimationFrame(step) : 0; };
+  el._raf = requestAnimationFrame(step);
 }
 // „Warum bewegt sich der Kurs?“ – Grund von heute oder Einordnung gegenüber Markt und Branche
 export function whyText(x) {

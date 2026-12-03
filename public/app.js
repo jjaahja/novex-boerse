@@ -36,6 +36,7 @@ const ICON = {
   mehr: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
 const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['bank', 'Bank'], ['fortschritt', 'Fortschritt'], ['admin', 'Admin']];
+const SYS = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse' }; // Kennfarbe je Spielsystem (Punkt in der Navigation)
 const BNAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['news', 'News'], ['konto', 'Konto'], ['mehr', 'Mehr']];
 let WS = null, wsRetry = 1000, hideTimer = null, loading = false;
 
@@ -59,7 +60,7 @@ S.go = go;
 function navHTML(bottom) {
   const r = S.UI.route, act0 = isDetail(r) ? S.UI.back : r, badge = S.A && S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A);
   const active = bottom && ['ventures', 'makro', 'firmen', 'fortschritt', 'bank', 'admin'].includes(act0) ? 'mehr' : bottom && act0 === 'pulse' ? 'news' : act0;
-  return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
+  return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${!bottom && SYS[k] ? `data-sys="${SYS[k]}" ` : ''}${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
 }
 function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
 function buildView() {
@@ -73,9 +74,16 @@ S.redraw = updateView;
 function update() {
   if (!S.booted) return;
   updateStatus(); updateTopbar(); updateView(); Order.updateOrder(); Notify.syncTitle();
+  setMood();
   const badge = S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A); if (badge !== !!$('#tabs .badge') || pn !== S.navPn) { S.navPn = pn; buildNav(); }
 }
 setRefresh(update);
+// Marktstimmung: Fläche und Kopflinie folgen der Tagesveränderung des Depots. Nur bei einem Wechsel wird das DOM angefasst.
+function setMood() {
+  if (S.moodKey === S.lastTick && S.moodA === S.A) return; S.moodKey = S.lastTick; S.moodA = S.A; // einmal je Takt bzw. neuem Kontostand
+  let m = 'flat'; try { const r = Home.todayDelta(S.A).rel; m = r > 0.003 ? 'good' : r < -0.003 ? 'bad' : 'flat'; } catch { }
+  if (document.documentElement.dataset.mood !== m) document.documentElement.dataset.mood = m;
+}
 function updateTopbar() {
   const a = S.ann && S.ann.until > Date.now() && S.annHide !== S.ann.t ? S.ann : null;
   const h = Admin.spyBar() + (E.M && E.M.halt ? '<div class="ann-bar halt wrap"><span><b>Handelsstopp:</b> Der Betreiber hat den Handel vorübergehend ausgesetzt. Kurse stehen, Orders werden abgelehnt.</span></div>' : '') + (a ? `<div class="ann-bar wrap"><span><b>Ankündigung:</b> ${esc(a.txt)}</span><button class="btn sm ghost" data-a="annhide">Ausblenden</button></div>` : '');
