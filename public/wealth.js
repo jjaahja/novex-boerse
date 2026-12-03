@@ -53,10 +53,16 @@ export function nextPlanDate(pl, from) {
 }
 
 /* ---------- Meilensteine bei jedem Vermögens-Schnappschuss ---------- */
+// Stufe abgleichen: bei jedem Schnappschuss (alle 15 Min. Handelszeit), nach jeder Aktion und bei der Registrierung –
+// sonst bleibt die Stufe abends, am Wochenende oder direkt nach dem Start bis zum nächsten Handelstag stehen.
+export function syncTier(A, T) {
+  if (!A || !A.agg) return; if (T === undefined) T = totals(A).total;
+  const t = tierOf(T); if (t !== (A.tier || 0)) { A.tier = t; ENV.dirty(A); }
+  if (t > (A.tierMax || 0)) { for (let i = (A.tierMax || 0) + 1; i <= t; i++) ENV.event(A, 'tier', { tier: i }); A.tierMax = t; ENV.dirty(A); }
+}
 hook('mark', (A, T) => {
   if (!A.agg) return;
-  const t = tierOf(T); A.tier = t;
-  if (t > (A.tierMax || 0)) { for (let i = (A.tierMax || 0) + 1; i <= t; i++) ENV.event(A, 'tier', { tier: i }); A.tierMax = t; ENV.dirty(A); }
+  syncTier(A, T);
   const nav = unitNav(A, T), day = dayStart(M.t);
   if (nav > (A.ath || 0)) { if (A.ath && nav > 100.5 && A.athDay !== day) { A.athDay = day; ENV.event(A, 'ath', { nav }); } A.ath = nav; }
   const has = k => A.ach && A.ach[k];
