@@ -429,7 +429,9 @@ export class Exchange extends DurableObject {
     }
     // Markt
     if (t === 'market') {
-      const op = String(b.op || ''), err = E.adminMarket(op, b); if (err) return bad(err);
+      const op = String(b.op || '');
+      if (op === 'vcatch') { const r = E.ventCatchUp(); touchMarket(); const msg = r.s ? `Startups: ${r.s} Teilschritt${r.s === 1 ? '' : 'e'} bei ${r.n} Startup${r.n === 1 ? '' : 's'} nachgeholt` : 'Startups: nichts ausstehend'; return ok(msg, { msg, ...r }); }
+      const err = E.adminMarket(op, b); if (err) return bad(err);
       touchMarket(); return ok(`Markt: ${op} ${JSON.stringify({ id: b.id, pct: b.pct, lz: b.lz, k: b.k, on: b.on, txt: b.txt }).slice(0, 200)}`, { halt: !!M.halt, lz: M.lz });
     }
     // Spieler

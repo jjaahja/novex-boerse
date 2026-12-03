@@ -1105,6 +1105,12 @@ hook('step', () => {
   const today = dayStart(M.t), k = sliceNow(); if (!k) return;
   for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd === today && v.sl < k && sliceTo(A, v, k)) ENV.dirty(A); }
 });
+// Admin: alle bis jetzt fälligen Teilschritte sofort nachholen (z. B. nach einem Handelsstopp) – nichts Zusätzliches
+export function ventCatchUp() {
+  const today = dayStart(M.t), k = M.isOpen ? sliceNow() : SLICES; let n = 0, s = 0;
+  for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd !== today) continue; const d = sliceTo(A, v, k); if (d) { n++; s += d; ENV.dirty(A); } }
+  return { n, s };
+}
 hook('close', () => {
   const today = dayStart(M.t);
   for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd === today && sliceTo(A, v, SLICES)) ENV.dirty(A); }
