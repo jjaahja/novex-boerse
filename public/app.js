@@ -4,6 +4,7 @@ import { unpackSeries } from './pack.js';
 import { S, E, $, esc, toast, getJSON, post, actions, inputs, changes, setRefresh, berlinNow, act } from './ui/store.js';
 import { togglePop, hidePop } from './ui/glossary.js';
 import { hover } from './ui/chart.js';
+import * as Palette from './ui/palette.js';
 import * as Home from './ui/views/home.js';
 import * as Markets from './ui/views/markets.js';
 import * as Detail from './ui/views/detail.js';
@@ -49,7 +50,7 @@ export function go(route) {
   const from = S.UI.route; (S.scrollPos || (S.scrollPos = {}))[from] = window.scrollY; // Scroll-Position merken
   if (!isDetail(route) && route !== S.UI.route) S.UI.back = route;
   if (isDetail(route) && !isDetail(S.UI.route)) S.UI.back = S.UI.route;
-  S.UI.route = route; hover.id = null; hidePop(); S.qa = null;
+  S.UI.route = route; hover.id = null; hover.a = null; hidePop(); S.qa = null;
   // Detailansichten bekommen einen eigenen Verlaufseintrag: „Zurück“ im Browser oder am Handy führt zur Liste zurück
   try { if (location.hash.slice(1) !== route) { if (isDetail(route) && !isDetail(from)) history.pushState(null, '', '#' + route); else history.replaceState(null, '', '#' + route); } } catch { }
   buildView();
@@ -63,8 +64,12 @@ function navHTML(bottom) {
   return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${!bottom && SYS[k] ? `data-sys="${SYS[k]}" ` : ''}${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
 }
 function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
+// Zone je Spielsystem (Broker Plus): tönt Kopfband, aktiven Reiter und Umschalter; Fortschritt bekommt den Spielbrett-Stil
+const ZONE = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse', firmen: 'ven', fortschritt: 'game' };
+const zoneOf = r => r.startsWith('i-') || r.startsWith('p-') ? 'mkt' : ZONE[r] || '';
 function buildView() {
-  buildNav(); const r = S.UI.route, v = $('#view');
+  buildNav(); const r = S.UI.route, v = $('#view'), z = zoneOf(r), de = document.documentElement;
+  if ((de.dataset.zone || '') !== z) { if (z) de.dataset.zone = z; else delete de.dataset.zone; }
   v.innerHTML = r.startsWith('i-') ? Detail.render(r.slice(2)) : r.startsWith('p-') ? DerivPos.render(r.slice(2)) : VIEWS[r].render();
   update();
 }
@@ -93,7 +98,7 @@ actions.annhide = () => { S.annHide = S.ann && S.ann.t; update(); };
 function updateStatus() {
   const M = E.M, now = berlinNow(), open = M.isOpen;
   const st = open ? `<span title="Börse offen"><span class="dot on"></span><span class="stl">Börse offen</span></span>` : `<span title="Geschlossen"><span class="dot"></span><span class="stl">Geschlossen</span><span class="hide-m stl"> · ab ${dayStart(nextOpenFrom(M.t)) === dayStart(now) ? '' : fDate(nextOpenFrom(M.t), true).slice(0, 2) + ' '}08:00</span></span>`;
-  $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span>${Notify.bellHTML()}<button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
+  $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span><button class="kbtn" data-a="pal" aria-label="Suchen und Befehle (Strg+K)" title="Suchen und Befehle (Strg+K)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><kbd class="hide-m">Strg K</kbd></button>${Notify.bellHTML()}<button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
 }
 
 /* ---------- Daten & Live-Verbindung ---------- */
@@ -175,6 +180,8 @@ async function applyTickInner(m) {
   M.news.sort((a, b) => b.n - a.n); if (M.news.length > 300) M.news.length = 300;
   if (m.pulse) { E.pulseMerge(m.pulse); S.pulseV = (S.pulseV || 0) + 1; }
   S.lastTick = Date.now();
+  // Sparmodus: nur jeden dritten Takt neu zeichnen (Status immer), außer ein Order-Sheet ist offen
+  if (S.save && !Order.isOpenSheet() && ((S.saveN = (S.saveN || 0) + 1) % 3)) { updateStatus(); return; }
   update();
 }
 // Lange Kursverläufe (Minuten des Tages, Stunden, ein Jahr Tageskerzen) erst laden, wenn ein Chart sie braucht
@@ -186,6 +193,7 @@ export async function ensureHist(id) {
   finally { histLoading.delete(id); }
 }
 S.ensureHist = ensureHist;
+Palette.init({ nav: NAV.filter(n => n[0] !== 'admin'), go: r => { if (Order.isOpenSheet()) Order.close(); go(r); }, order: (id, side, pre) => Order.openOrder(id, side, pre) });
 
 /* ---------- Anmeldung ---------- */
 function showAuth() {
@@ -224,10 +232,18 @@ document.addEventListener('toggle', () => updateView(), true);
 let raf = 0;
 document.addEventListener('pointermove', ev => {
   const cv = ev.target;
-  if (!(cv instanceof HTMLCanvasElement) || !cv.classList.contains('chart')) { if (hover.id) { hover.id = null; if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateView(); }); } return; }
+  if (!(cv instanceof HTMLCanvasElement) || !cv.classList.contains('chart')) { if (hover.id && hover.a === null) { hover.id = null; if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateView(); }); } return; }
   const r = cv.getBoundingClientRect(); hover.id = cv.id; hover.x = ev.clientX - r.left;
   if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateView(); });
 });
+// Chart-Zeitreise: gedrückt halten und ziehen misst die Spanne (nur Zeichnen im Browser, keine Anfrage)
+document.addEventListener('pointerdown', ev => {
+  const cv = ev.target; if (!(cv instanceof HTMLCanvasElement) || !cv.classList.contains('chart') || ev.button > 0) return;
+  const r = cv.getBoundingClientRect(); hover.id = cv.id; hover.x = hover.a = ev.clientX - r.left;
+  if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateView(); });
+});
+const endSpan = () => { if (hover.a === null) return; hover.a = null; if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateView(); }); };
+document.addEventListener('pointerup', endSpan); document.addEventListener('pointercancel', endSpan);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { hidePop(); if (Order.isOpenSheet()) Order.close(); } });
 window.addEventListener('resize', () => { if (S.booted) updateView(); });
 window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (S.booted && r && r !== S.UI.route && validRoute(r)) go(r); });
@@ -235,6 +251,31 @@ document.addEventListener('visibilitychange', () => { clearTimeout(hideTimer); i
 window.addEventListener('focus', () => { if (S.paused) resumeWS(); });
 setInterval(() => { if (S.booted) updateStatus(); }, 15000);
 
+// Sparmodus (Akku/Datenvolumen): weniger Rendern, keine Sparklines und Blinker. Automatisch bei „Datensparen“ des Browsers.
+export function setSave() {
+  let v = null; try { v = localStorage.getItem('novex-save'); } catch { }
+  const auto = !!(navigator.connection && navigator.connection.saveData);
+  S.save = v === '1' || (v === null && auto); S.saveMode = v === '1' ? 'on' : v === '0' ? 'off' : 'auto';
+  document.documentElement.classList.toggle('save', S.save);
+}
+S.setSave = setSave;
+// Profi-Modus (Handelsraum): dichter, Mono-Beschriftung, Bernstein als Signalfarbe, Tastenkürzel. Umschaltbar wie Hell/Dunkel.
+export function setPro(on) {
+  if (on !== undefined) try { if (on) localStorage.setItem('novex-pro', '1'); else localStorage.removeItem('novex-pro'); } catch { }
+  let v = null; try { v = localStorage.getItem('novex-pro'); } catch { }
+  S.pro = v === '1'; document.documentElement.classList.toggle('pro', S.pro);
+}
+S.setPro = setPro;
+const PROKEY = { 1: 'home', 2: 'markt', 3: 'ventures', 4: 'makro', 5: 'news', 6: 'pulse', 7: 'konto', 8: 'fortschritt' };
+document.addEventListener('keydown', e => {
+  if (!S.pro || !S.booted || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = document.activeElement; if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
+  if (document.querySelector('.scrim,.pal-scrim') || Order.isOpenSheet()) return;
+  const r = S.UI.route, k = e.key.toLowerCase();
+  if (PROKEY[k]) { e.preventDefault(); go(PROKEY[k]); }
+  else if ((k === 'b' || k === 's') && r.startsWith('i-')) { e.preventDefault(); Order.openOrder(r.slice(2), k === 'b' ? 'buy' : 'sell'); }
+  else if (k === 'h') { e.preventDefault(); S.UI.mkt = 'stock'; S.UI.mview = S.UI.route === 'markt' && S.UI.mview === 'map' ? 'list' : 'map'; if (S.UI.route === 'markt') buildView(); else go('markt'); }
+});
 /* ---------- Start ---------- */
 async function start() {
   await loadState(); if (!E.M || !S.A) return;
@@ -244,7 +285,7 @@ async function start() {
   Notify.catchUp();
 }
 (async function init() {
-  try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
+  setSave(); setPro(); try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
   const r = await getJSON('/api/session');
   if (r.status !== 200) { $('#view').innerHTML = '<div class="auth"><h1 class="h1">NOVEX</h1><p class="err">Der Server ist gerade nicht erreichbar. Bitte später noch einmal versuchen.</p></div>'; return; }
   if (!r.data.user) { showAuth(); return; }

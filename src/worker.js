@@ -551,6 +551,7 @@ export class Exchange extends DurableObject {
       const A = E.newAccount(uid, name, cfg.start); A.week.k = E.M.week; E.book(A, 'start', cfg.start, 'Startkapital');
       this.accts.set(uid, A); this.bank.minted += cfg.start; this.bankDirty = true; this.dirty.add(uid);
       this.note(A, `Willkommen bei NOVEX! Dein Startkapital: ${E.fmtE(cfg.start)}`, 'up');
+      E.syncTier(A); // Startkapital kann schon über der ersten Stufe liegen
       return json({ ok: true }, 200, { 'Set-Cookie': await this.newSession(uid) });
     }
     if (path === '/api/login') {
@@ -647,6 +648,7 @@ export class Exchange extends DurableObject {
       else if (t === 'vdiv') err = E.dividend(A, n(b.amt));
       else if (t === 'vreset') err = E.ventureReset(A);
       else err = this.economy(A, b);
+      if (!err) E.syncTier(A); // Stufe sofort nachziehen (z. B. nach Tagesbonus oder Verkauf am Abend)
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt

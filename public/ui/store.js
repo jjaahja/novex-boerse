@@ -1,5 +1,6 @@
 // Gemeinsamer Client-Zustand, Server-Aufrufe und kleine Helfer
 import * as E from '../market.js';
+import { burst } from './fx.js';
 export { E };
 
 export const S = {
@@ -61,5 +62,5 @@ export function toast(msg, tone) {
   el.innerHTML = `<span class="m"></span><span>${esc(msg)}</span>`; box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), tone === 'tier' || tone === 'ath' ? 7000 : 5000);
-  if (tone === 'tier' || tone === 'ath') S.celebrate = { msg, tone, t: Date.now() };
+  if (tone === 'tier' || tone === 'ath') { S.celebrate = { msg, tone, t: Date.now() }; burst(); }
 }

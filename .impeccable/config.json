@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-03T15:11:34.960Z",
+        "reason": "Nutzer hat das Konzept Broker 2.0 gewählt, das Geist/Geist Mono ausdrücklich zeigte (Konzeptseite MtxaN4XTL8F81WbfbPCgL6)"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-03T15:11:34.967Z",
+        "reason": "Ventures-Violett und Markt-Petrol sind flache Kennfarben aus dem vom Nutzer gewählten Broker-2.0-Konzept, keine Verläufe"
+      }
+    ]
+  }
+}

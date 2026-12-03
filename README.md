@@ -18,6 +18,25 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Gestaltung „Broker 2.0“: warmes Grau, Zahlen in Geist Mono, eine Kennfarbe je Spielsystem (Markt, Ventures, Makro, Pulse, Bank).
   - Bewegte Zahlen: Kurse blinken bei Änderungen kurz grün oder rot, Depot-Zeilen sind nach Tagesperformance getönt, der Gesamtwert zählt bei größeren Sprüngen hoch, ein Live-Punkt zeigt die offene Börse.
   - Marktstimmung: Fläche, Kopflinie und Gesamtwert färben sich nach deinem Börsentag (ab ±0,3 %). Ventures zeigt Fortschritt-Chips.
+  - Befehlspalette (Strg/⌘ + K oder „/“, auf dem Handy die Lupe): springt zu Ansichten und Wertpapieren und versteht „kaufe 10 mvda“ (öffnet das Order-Sheet mit der Menge).
+  - Wischen zum Kaufen/Verkaufen: Im Prüfschritt bestätigt ein Wisch nach rechts die Order (Tastatur: Pfeil rechts oder Enter).
+  - Chart-Zeitreise: Beim Überfahren zeigt der Kurschart, was 1.000 € zu diesem Zeitpunkt heute wert wären; gedrückt halten und ziehen misst die Veränderung zwischen zwei Zeitpunkten.
+  - Markt-Heatmap (Markt → Aktien → Heatmap): Fläche = Börsenwert, Farbe = Tagesveränderung, nach Branchen gruppiert. Je Takt werden nur Farben gesetzt, spürbare Sprünge leuchten kurz auf.
+  - Fabrik-Bauplatz: Kapazitätsmodelle zeigen ihre Ausbaustufen als Grundstücke (gebaut, im Bau mit Fortschritt, geplant) samt Auslastung.
+  - Erfolgs-Moment: Aufstieg oder Allzeithoch lösen einmal kurz Konfetti aus (1,6 s, nicht bei reduzierter Bewegung).
+  - Orderbuch im Order-Sheet: Geld- und Briefseite als Tiefenbalken aus der Preisfunktion des Spiels; deine Menge bzw. dein Limit wird im Buch markiert.
+  - Nachrichten-Pins im Kurschart: Meldungen mit Kurswirkung als Punkte (Farbe = Richtung, Größe = Stärke), Schlagzeile im Tooltip.
+  - Makro-Cockpit: Zeiger für Leitzins, Inflation und Marktphase plus Markterwartung zum nächsten Zinsentscheid.
+  - News → Strahl: der Börsentag als Zeitstrahl der Meldungen mit Kurswirkung, Filter „Nur mein Depot“.
+  - Pulse → Deine Calls live: Wirkung jedes offenen Calls seit dem Posten als Balken.
+  - Ventures: Runway-Uhr in der Prognose; mehrere offene Entscheidungen als wischbarer Stapel.
+  - Handy: Kaufen/Verkaufen fest im Daumenbereich, in der Detailansicht seitlich zum nächsten Depotwert wischen, kurzes Vibrieren bei Ausführung (wo verfügbar).
+  - Sparmodus (Fortschritt → Darstellung): zeichnet nur alle 15 statt 5 Sekunden, ohne Sparklines und Blinker; „Automatisch“ folgt der Datensparen-Einstellung des Browsers.
+  - Gesamtdesign „Broker Plus“: Jedes Spielsystem (Markt, Ventures, Bank, Makro, Pulse) tönt Kopfband, aktiven Reiter und Umschalter in seiner Kennfarbe.
+  - Fallblatt-Zahl: Nettovermögen und Kurs in der Detailansicht als Klapptafeln; je Takt klappen nur die Ziffern um, die sich ändern (eine kurze transform-Animation).
+  - Spielbrett-Stil nur für Fortschritt und Erfolge: Konturen, harte Schatten, gestreifte Fortschrittsbalken; Stufen- und Rekordmeldungen in Gelb.
+  - Profi-Modus (Fortschritt → Darstellung oder Befehlspalette): dichter, Mono-Beschriftung, Bernstein als Signalfarbe, Tastenkürzel 1–8 (Ansichten), B/S (Kaufen/Verkaufen), H (Heatmap).
+  - Alles davon rechnet nur im Browser: keine zusätzlichen Anfragen, WebSocket-Felder oder Speicherzugriffe beim Worker.
   - Alles läuft im Browser mit den vorhandenen Daten, ohne zusätzliche Server-Anfragen. Animationen nutzen nur transform/opacity und sind bei „Bewegung reduzieren“ aus.
 - **Warum bewegt sich der Kurs?** Jede Aktie zeigt den Grund ihrer Bewegung, z. B. „+6,4 % nach starken Q3-Zahlen“.
 - **Quartalszahlen:** Jedes Unternehmen berichtet vierteljährlich (Umsatz, Gewinn je Aktie, Marge, Ausblick) gegen die Erwartung der Analysten. Übertroffen, getroffen oder verfehlt bewegt Kurs und Umsatz. Mit Terminkalender und Balkendiagramm Erwartung gegen Ergebnis.
