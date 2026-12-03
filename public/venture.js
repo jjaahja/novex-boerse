@@ -1,7 +1,7 @@
 // NOVEX Börse – Ventures: das eigene Startup von der Garage bis zur Börse.
 // Läuft im Spieltakt automatisch mit (Autopilot), der Spieler steuert über Strategie-Regler, Quartals-Board-Meetings und eine ruhige Entscheidungs-Inbox.
 // Verzahnt mit Börse (Marktanteile kosten gelistete Rivalen Gewinn), Makro (Zinsen, Konsumklima, Zölle) und Neobroker-Depot (Börsengang als echte Aktie).
-import { M, hook, ENV, I, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY } from './engine.js';
+import { M, hook, ENV, I, minuteOfDay, OPEN_MIN, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY } from './engine.js';
 import { TREES, RING, MASTER_SOFT, LANE_STEPS, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS, sensOf } from './data.js';
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
@@ -180,12 +180,13 @@ export function forecast(v, patch = {}, days) {
   if (patch.hyper !== undefined && vm(w).hyper) w.hyper = { on: !!patch.hyper, since: w.qi };
   if (patch.capex && w.cap && !w.cap.building) { const c = capCost(w); w.cash -= c; w.capexSum = (w.capexSum || 0) + c; }
   setBudget(w);
-  const n = Math.max(1, days || (qDays(w) - (w.day || 0))), A = { cash: 0 }, a0 = w.arr, c0 = w.cash, p0 = w.pmf, q0 = w.quality, s0 = vShare(w);
+  // heute schon gerechnete Teilschritte zählen nicht doppelt
+  const n = days || Math.max(1 / SLICES, qDays(w) - (w.day || 0) - (w.sd === dayStart(M.t) ? (w.sl || 0) / SLICES : 0)), A = { cash: 0 }, a0 = w.arr, c0 = w.cash, p0 = w.pmf, q0 = w.quality, s0 = vShare(w);
   let gross = 0, lost = 0; const cu0 = w.customers;
-  for (let i = 0; i < n; i++) { const u = unit(w), ch = w.customers * u.churn / qDays(w); lost += ch * (w.arpuB || 0) * u.priceF; dayStep(A, w); }
+  for (let i = 0; i < n - 1e-9; i++) { const k = Math.min(1, n - i), u = unit(w), ch = w.customers * u.churn * k / qDays(w); lost += ch * (w.arpuB || 0) * u.priceF; dayStep(A, w, k); }
   const b = confBand(v), burnM = Math.max(0, (c0 - w.cash) / (n / qDays(w)) / 3), add = Math.max(0, w.arr - a0 + lost);
   const lo = a0 + add * (1 - b) - lost * (1 + b / 2), hi = a0 + add * (1 + b) - lost * (1 - b / 2), u1 = unit(w);
-  return { days: n, arr0: a0, arr: w.arr, lo: Math.max(0, lo), hi, g: a0 > 0 ? w.arr / a0 - 1 : null, gLo: a0 > 0 ? lo / a0 - 1 : null, gHi: a0 > 0 ? hi / a0 - 1 : null,
+  return { days: Math.max(1, Math.ceil(n - 1e-9)), arr0: a0, arr: w.arr, lo: Math.max(0, lo), hi, g: a0 > 0 ? w.arr / a0 - 1 : null, gLo: a0 > 0 ? lo / a0 - 1 : null, gHi: a0 > 0 ? hi / a0 - 1 : null,
     burn: burnM, burnLo: burnM * (1 - b / 2), burnHi: burnM * (1 + b / 2), cash: w.cash, runwayQ: burnM > 0 ? Math.max(0, w.cash) / (burnM * 3) : Infinity,
     pmf: w.pmf - p0, quality: w.quality - q0, share: vShare(w) - s0, cust: w.customers - cu0, rev: w.cur.rev - (v.cur ? v.cur.rev : 0), qrev: w.cur.rev, qebit: w.cur.gross - w.cur.opex - w.cur.mkt - w.cur.rd - w.cur.capex, band: b, prem: !!(w.hyper && w.hyper.on && !hyperReady(w)), ratio: u1.ratio };
 }
@@ -602,7 +603,7 @@ function migrate(v) {
     v.bl = (v.bl || []).filter(b => nodeDef(v, b.ln || 'p', b.k)).map(b => ({ ln: b.ln || 'p', k: b.k, d0: b.d0 || 0 })); v.ship = v.ship || 'auto'; delete v.tree; delete v.lanes; v.ft = 2; }
 }
 export function clockAdd(v, c) { c.i = v.seq++; (v.clk = v.clk || []).push(c); if (v.clk.length > 10) v.clk.splice(v.clk.findIndex(x => x.k !== 'node'), 1); return c; } // laufende Projekte nie verdrängen
-// Täglicher Betrieb (im open-Hook, einmal je Handelstag): Fokus, Uhren, Patente, Ausfälle, Kurz-Bilanz des Tages
+// Täglicher Betrieb (im open-Hook, einmal je Handelstag; die Wirtschaft läuft stündlich in Teilschritten): Fokus, Uhren, Patente, Ausfälle, Kurz-Bilanz des Tages
 function daily(A, v, before) {
   migrate(v);
   v.focus = Math.min(focusMax(v), (v.focus || 0) + focusRegen(v));
@@ -1058,8 +1059,8 @@ function rumors5(A, v) {
 }
 
 /* ---------- Tagesgeschäft (Autopilot) ---------- */
-function dayStep(A, v) {
-  const m = vm(v), u = unit(v), f = 1 / qDays(v), sh = v.shk || { n: 1, c: 1 };
+function dayStep(A, v, w = 1) { // w = Anteil eines Tages (Teilschritte über den Handelstag)
+  const m = vm(v), u = unit(v), f = w / qDays(v), sh = v.shk || { n: 1, c: 1 };
   if (v.budget === undefined) setBudget(v);
   const commit = budgetFloor(v) * f, spend = Math.max(Math.min(v.budget * f, Math.max(0, v.cash + v.arr / 4 * f)), Math.min(commit, v.budget * f)), rdS = spend * rdShare(v), mktS = spend - rdS; // frei verfügbares Budget nur mit Geld, gebundene Ausgaben laufen weiter
   v.budgetLeft -= spend; if (v.hyper && v.hyper.on) v.cur.hyp = (v.cur.hyp || 0) + spend;
@@ -1089,19 +1090,38 @@ function dayStep(A, v) {
   const rev = v.arr / 4 * f, gross = rev * u.gm;
   if (salaryOf(v) > 0 && v.cash > 0) { const s = Math.min(v.cash, salaryOf(v) * f); v.cash -= s; v.cur.opex += s; if (!v._sim) { A.cash += s; v.paid = (v.paid || 0) + s; book(A, 'venture', r2(s), `Gründergehalt ${v.name}`); } }
   v.cash += gross - opex - spend;
-  Object.assign(v.cur, { rev: v.cur.rev + rev, gross: v.cur.gross + gross, opex: v.cur.opex + opex, mkt: v.cur.mkt + mktS, rd: v.cur.rd + rdS, newC: v.cur.newC + newC, churnC: v.cur.churnC + churnC, days: v.cur.days + 1 });
+  Object.assign(v.cur, { rev: v.cur.rev + rev, gross: v.cur.gross + gross, opex: v.cur.opex + opex, mkt: v.cur.mkt + mktS, rd: v.cur.rd + rdS, newC: v.cur.newC + newC, churnC: v.cur.churnC + churnC, days: v.cur.days + w });
+  v.nSum = (v.nSum || 0) + newC;
 }
 const active = v => v && (v.status === 'private_startup' || v.status === 'public_listed');
-// Autopilot: genau ein Schritt je Handelstag (idempotent – ein zweites „open“ am selben Tag rechnet nichts doppelt)
+// Autopilot: Die Wirtschaft (Umsatz, Kosten, Kunden, PMF) läuft in SLICES stündlichen Teilschritten über den Handelstag (09:00 … 22:00);
+// Fokus, Projekte, Zufälle und Board-Meetings einmal je Handelstag zur Eröffnung. Spielgeschwindigkeit: weiterhin 1 Startup-Tag je Handelstag.
+export const SLICES = 14;
+const sliceNow = () => Math.max(0, Math.min(SLICES, Math.floor((minuteOfDay(M.t) - OPEN_MIN) / 60)));
+// Spielstände ohne Teilschritt-Zustand: der heutige Tag gilt als gerechnet (alte Eröffnung hat ihn vollständig gerechnet)
+function sliceInit(v) { if (v.sd === undefined) { v.sd = dayStart(M.t); v.sl = SLICES; } if (!v.b0) v.b0 = { rd: v.rdSum || 0, n: v.nSum || 0, arr: v.arr, cash: v.cash }; }
+function sliceTo(A, v, k) { let n = 0; while ((v.sl || 0) < k && active(v)) { dayStep(A, v, 1 / SLICES); v.sl = (v.sl || 0) + 1; n++; } return n; }
+hook('step', () => {
+  const today = dayStart(M.t), k = sliceNow(); if (!k) return;
+  for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd === today && v.sl < k && sliceTo(A, v, k)) ENV.dirty(A); }
+});
+hook('close', () => {
+  const today = dayStart(M.t);
+  for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd === today && sliceTo(A, v, SLICES)) ENV.dirty(A); }
+});
+// idempotent – ein zweites „open“ am selben Tag rechnet nichts doppelt
 hook('open', () => {
   const today = dayStart(M.t);
   for (const A of ENV.accounts()) {
     const v = A.venture; if (!active(v) || v.lastDay === today) continue;
+    sliceInit(v); if (v.sd !== today) sliceTo(A, v, SLICES); // Reste des Vortags (z. B. Handelsstopp)
+    if (!active(v)) { ENV.dirty(A); continue; }
     v.lastDay = today; v.age = (v.age || 0) + 1; migrate(v);
-    const before = { rd: v.cur.rd, newC: v.cur.newC, arr: v.arr, cash: v.cash }, seq0 = v.seq;
-    dayStep(A, v); daily(A, v, before);
+    const b = v.b0, before = { rd: v.cur.rd - ((v.rdSum || 0) - b.rd), newC: v.cur.newC - ((v.nSum || 0) - b.n), arr: b.arr, cash: b.cash }, seq0 = v.seq; // seit der letzten Eröffnung
+    daily(A, v, before);
     if (v.status === 'public_listed') { const x = I(v.listedId); if (x && x.fin) x.fin.rev = v.arr / 4; }
     else if (v.status === 'private_startup' && ++v.day >= qDays(v)) board(A, v);
+    v.sd = today; v.sl = 0; v.b0 = { rd: v.rdSum || 0, n: v.nSum || 0, arr: v.arr, cash: v.cash };
     const fresh = (v.inbox || []).filter(it => it.id >= seq0 && it.opts); // neue Entscheidungen → Benachrichtigung
     if (fresh.length) ENV.note(A, `Startup ${v.name}: ${fresh.length > 1 ? `${fresh.length} neue Entscheidungen – ` : ''}${fresh[0].title}`, '', 'venture');
     ENV.dirty(A);
