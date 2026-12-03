@@ -80,7 +80,14 @@ function ventHTML(v) {
     <div class="adm-kv">${Object.keys(F).map(f => `<label><span>${f}</span><input class="inp" id="ad-v-${f}" value="${esc(v[f] ?? '')}"><button class="btn xs ghost" data-a="advset" data-v="${f}">Setzen</button></label>`).join('')}
       <label><span>Phase</span><select class="inp" id="ad-vstage">${STAGES.map((s, i) => `<option value="${i}" ${v.stage === i ? 'selected' : ''}>${i} · ${s}</option>`).join('')}</select><button class="btn xs ghost" data-a="advstage">Setzen</button></label></div>
     ${act ? `<div class="adm-acts"><span class="adm-f"><select class="inp" id="ad-vcr">${cr.map(c => `<option value="${c.k}">${esc(c.name)}</option>`).join('')}</select><button class="btn sm ghost" data-a="advcrisis">Krise auslösen</button></span>
-      <span class="adm-f">${v.status === 'private_startup' ? `<button class="btn sm ghost" data-a="advipo">Börsengang auslösen</button><button class="btn sm ghost dn" data-a="advkill">Schließen</button>` : ''}</span></div>` : ''}</section>`;
+      <span class="adm-f">${v.status === 'private_startup' ? `<button class="btn sm ghost" data-a="advipo">Börsengang auslösen</button><button class="btn sm ghost dn" data-a="advkill">Schließen</button>` : ''}</span></div>` : ''}${dwHTML(v.mg)}</section>`;
+}
+// Deep Work: Runden, Bestwert und Auffälligkeiten der Server-Prüfung (Vertrauen < 1 mit Begründung)
+function dwHTML(m) {
+  if (!m || !m.runs) return '';
+  const fl = (m.fl || []).slice().reverse();
+  return `<h3>Deep Work</h3><div class="lines"><div><span>Runden gesamt</span><b>${m.runs}</b></div><div><span>Bestwert</span><b>${m.best || 0}</b></div><div><span>Auffällige Runden</span><b>${m.flags || 0}</b></div></div>
+    ${fl.length ? `<ul class="adm-warn">${fl.map(f => `<li>${dt(f.t)} · Score ${f.s} · Vertrauen ${Math.round(f.tr * 100)} %: ${f.why.map(esc).join('; ')}</li>`).join('')}</ul>` : ''}`;
 }
 actions.advset = el => { const f = el.dataset.v, x = num('ad-v-' + f); if (!isFinite(x)) return toast('Ungültiger Wert.', 'dn'); pAct({ type: 'venture', op: 'set', f, val: x }); };
 actions.advstage = () => pAct({ type: 'venture', op: 'stage', stage: +val('ad-vstage') });

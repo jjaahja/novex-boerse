@@ -552,6 +552,8 @@ export const projRunning = v => (v.clk || []).filter(c => c.k === 'node').length
 // Fokus wächst mit den Slots: Maximum 6 + 2 je weiterem Slot (+ Organisation), Aufladung 2 + 0,5 je weiterem Slot; Tech Debt > 50 % oder Moral < 40 % halbieren sie
 export const focusMax = v => Math.floor(FOCUS.max + 2 * (projSlots(v) - 1) + treeFx(v).fmax);
 export const focusRegen = v => (FOCUS.regen + 0.5 * (projSlots(v) - 1) + treeFx(v).freg) * ((v.debt || 0) > 0.5 || (v.moral ?? 1) < 0.4 ? 0.5 : 1);
+// Fokus gutschreiben bis zum Maximum; Überstunden-Fokus aus Deep Work (über dem Maximum) wird dabei nie gekürzt
+export const addFocus = (v, n) => { const f = v.focus || 0; v.focus = Math.max(f, Math.min(focusMax(v), f + n)); };
 // Launch-Backlog: Hype (+1 % je Tag, höchstens 30 %), Bündel-Gewicht 1 + 0,35 je weiterem Feature (bis ×2,4)
 export const SHIP = { hypeDay: 0.01, hypeMax: 0.3, bundle: 0.35, bundleMax: 2.4, leak: 0.006, board: 45 };
 export function shipQuote(v, items) { const L = items || v.bl || [], n = L.length; if (!n) return { n: 0, w: 1, hype: 0, days: 0 };
@@ -606,7 +608,7 @@ export function clockAdd(v, c) { c.i = v.seq++; (v.clk = v.clk || []).push(c); i
 // Täglicher Betrieb (im open-Hook, einmal je Handelstag; die Wirtschaft läuft stündlich in Teilschritten): Fokus, Uhren, Patente, Ausfälle, Kurz-Bilanz des Tages
 function daily(A, v, before) {
   migrate(v);
-  v.focus = Math.min(focusMax(v), (v.focus || 0) + focusRegen(v));
+  addFocus(v, focusRegen(v));
   const rdD = v.cur.rd - before.rd, P = v.clk.filter(c => c.k === 'node'), al = rdAlloc(v, rdD, P), sp = nodeSpeed(v);
   P.forEach((c, i) => { c.s = Math.min(c.S, c.s + al[i] * sp); }); // F&E-Budget im Wasserfall auf parallele Projekte
   for (const c of [...v.clk]) {
@@ -870,7 +872,7 @@ function daily5(A, v) {
   const wk = weekStart(M.t), o = v.okr, due = o && o.p !== null && o.p !== undefined && a >= o.u;
   if (due || (v.wk !== wk && !(o && o.p !== null && o.p !== undefined))) { // gewähltes Ziel läuft 7 Tage ab der Wahl; ohne Wahl neue Karten zum Wochenstart
     if (due) { const c = o.c[o.p], ok = okrProgress(v, c, o.b) >= 1;
-      if (ok) { v.focus = Math.min(focusMax(v), (v.focus || 0) + 2); v.auth = clamp((v.auth ?? 50) + 3, 0, 100); if (c.k === 'cust' || c.k === 'share') v.fx.push({ k: 'conv', m: 1.08, until: v.qi + 1 }); else if (c.k === 'pmf' || c.k === 'quality') v.pmf = clamp(v.pmf + 0.01, 0, 1); else if (c.k === 'burn') v.cash += r2(Math.max(200, c.t * 0.1)); }
+      if (ok) { addFocus(v, 2); v.auth = clamp((v.auth ?? 50) + 3, 0, 100); if (c.k === 'cust' || c.k === 'share') v.fx.push({ k: 'conv', m: 1.08, until: v.qi + 1 }); else if (c.k === 'pmf' || c.k === 'quality') v.pmf = clamp(v.pmf + 0.01, 0, 1); else if (c.k === 'burn') v.cash += r2(Math.max(200, c.t * 0.1)); }
       else v.auth = clamp((v.auth ?? 50) - 3, 0, 100);
       chron(v, `Wochenziel „${okrText(c)}“ ${ok ? 'erreicht – +2 Fokus, Autorität +3' : 'verfehlt – Autorität −3'}.`, ok ? 'up' : 'dn'); }
     v.lastBurn = v.wkCash !== undefined ? Math.max(0, v.wkCash - v.cash) : 0; v.wkCash = Math.round(v.cash); v.wk = wk;
@@ -897,7 +899,7 @@ export function vTask(A, b) {
   if (e.px && v.status === 'public_listed') { const x = I(v.listedId); if (x) { x.f *= Math.exp(e.px); x.price = x.f * Math.exp(x.tr); d.px += e.px; } }
   if (e.tb) { v.tb = v.tb || {}; for (const key in e.tb) { const cap = TB_CAP[key], nv = (v.tb[key] || 0) + e.tb[key]; v.tb[key] = Math.round((cap < 0 ? Math.max(cap, nv) : Math.min(cap, nv)) * 1e4) / 1e4; d.tb += Math.abs(e.tb[key]); } }
   d.n++; v.tdone = (v.tdone || 0) + 1;
-  if (!extra && d.n % TODO.perFocus === 0 && d.f < TODO.maxFocus) { d.f++; v.focus = Math.min(focusMax(v), (v.focus || 0) + 1); }
+  if (!extra && d.n % TODO.perFocus === 0 && d.f < TODO.maxFocus) { d.f++; addFocus(v, 1); }
   ENV.dirty(A); return null;
 }
 // Wochen-Agenda: eine der drei Karten verbindlich wählen (1 Fokus)
@@ -1432,3 +1434,39 @@ export function dividend(A, amt) {
   note(A, `Sonderdividende über ${fmtE(amt, 0)} beschlossen – auch du erhältst deinen Anteil.`, 'div'); ENV.dirty(A); return null;
 }
 export function ventureReset(A) { const v = A.venture; if (!v || (v.status !== 'failed' && v.status !== 'exited')) return 'Erst nach Insolvenz oder Exit möglich.'; A.venture = null; ENV.dirty(A); return null; }
+
+/* ---------- Deep Work: Minigame „Lastspitze“ → Fokus-Splitter (10 = 1 Fokus) ----------
+   Rohwert je Runde = min(12, Score / 90). Gutschrift = Rohwert × (1 − heute verdient / 50) × Vertrauensstufe:
+   weiche Abnahme statt harter Rundengrenze (Tag nähert sich 5 Fokus, Woche höchstens 25). Aus Deep Work darf der Fokus
+   bis zu 5 über das Maximum steigen (Überstunden). Wer viel spielt (ab 30 Splittern am Tag), braucht ein höheres Vertrauen. */
+export const MGR = { div: 90, rawMax: 12, day: 50, week: 250, over: 5, full: 0.75, half: 0.4, strict: 30, strictTrust: 0.9 };
+const MG_BN = { saas: 'digital', b2c: 'digital', fintech: 'fintech', deeptech: 'deeptech', cleantech: 'cleantech', biotech: 'biotech' };
+export const mgModel = v => MG_BN[v && v.model] || 'digital';
+export const focusCap = v => focusMax(v) + MGR.over;
+// Stand von heute/dieser Woche (ohne zu verändern) – für Anzeige und Gutschrift
+export function mgToday(v) {
+  const m = (v && v.mg) || {}, d = dayStart(M.t), w = weekStart(M.t);
+  return { e: m.d === d ? m.e || 0 : 0, n: m.d === d ? m.n || 0 : 0, we: m.w === w ? m.we || 0 : 0, b: m.b || 0, best: m.best || 0, h: m.h || [], fl: m.fl || [] };
+}
+export function mgCanStart(A) {
+  const v = live(A); if (!v) return 'Deep Work gibt es nur für ein aktives Unternehmen.'; migrate(v);
+  return null;
+}
+export function mgApply(A, r) {
+  const v = live(A); if (!v) return null; migrate(v);
+  const T = mgToday(v), m = v.mg = Object.assign(v.mg || {}, { d: dayStart(M.t), w: weekStart(M.t), e: T.e, n: T.n, we: T.we });
+  const hist = (m.h || []).slice(-20), sorted = [...hist].sort((a, b) => a - b), p90 = sorted.length ? sorted[Math.floor(sorted.length * 0.9)] : 0;
+  let trust = r.trust; const why = [...(r.why || [])];
+  if (hist.length >= 5 && r.score > Math.max(500, 1.6 * p90)) { trust *= 0.8; why.push('Weit über deinen bisherigen Runden'); }
+  const strict = m.e >= MGR.strict, tf = trust >= (strict ? MGR.strictTrust : MGR.full) ? 1 : trust >= MGR.half ? 0.5 : 0;
+  const raw = Math.min(MGR.rawMax, r.score / MGR.div);
+  let cr = raw * Math.max(0, 1 - m.e / MGR.day) * tf; cr = Math.max(0, Math.min(cr, MGR.day - m.e, MGR.week - m.we)); cr = Math.round(cr * 100) / 100;
+  m.e += cr; m.we += cr; m.n++; m.b = (m.b || 0) + cr;
+  const whole = Math.floor(m.b / 10 + 1e-9), room = Math.max(0, Math.floor(focusCap(v) - (v.focus || 0))), add = Math.min(whole, room);
+  v.focus = (v.focus || 0) + add; m.b = Math.round((m.b - whole * 10) * 100) / 100; const lost = whole - add;
+  m.h = hist.concat(r.score).slice(-20); m.best = Math.max(m.best || 0, r.score); m.runs = (m.runs || 0) + 1;
+  if (tf < 1 && why.length) { m.fl = (m.fl || []).concat({ t: M.t, s: r.score, tr: Math.round(trust * 100) / 100, why: why.slice(0, 3) }).slice(-10); m.flags = (m.flags || 0) + 1; }
+  if (add) chron(v, `Deep Work: +${add} Fokus erspielt (${r.score} Punkte).`, 'up');
+  ENV.dirty(A);
+  return { score: r.score, reason: r.reason, sec: r.sec, raw: Math.round(raw * 100) / 100, cr, add, lost, tf, strict, why: tf < 1 ? why : [], e: m.e, we: m.we, b: m.b, best: m.best, focus: v.focus, cap: focusCap(v) };
+}

@@ -8,6 +8,7 @@
 // - Ein Nutzungszähler (Anfragen, geschriebene Zeilen) drosselt Takt und Speicherhäufigkeit, bevor ein Tageslimit erreicht wird.
 import { DurableObject } from 'cloudflare:workers';
 import * as E from '../public/market.js';
+import { verify as mgVerify } from './mgcheck.js';
 import { BUILD } from '../public/version.js';
 import { packSeries, unpackSeries } from '../public/pack.js';
 
@@ -494,6 +495,39 @@ export class Exchange extends DurableObject {
     return bad('Unbekannte Admin-Aktion.');
   }
 
+  /* ---------- Deep Work (Minigame): Runde nur im Speicher, Gutschrift nur nach Nachspielen auf dem Server ----------
+     start: Seed und Runden-ID, keine Schreiboperation. end: Zeitprüfung, Nachspielen, Telemetrie, Gutschrift (ein Konto-Schreiben).
+     Geht das Objekt zwischendurch schlafen, verfällt die Runde – gewollt. Höchstens alle 20 s ein Start, 30 Starts je Stunde. */
+  async deepWork(A, b) {
+    const now = Date.now(), mg = this.mgRun || (this.mgRun = new Map()), st = this.mgStarts || (this.mgStarts = new Map());
+    if (b.op === 'start') {
+      const err = E.mgCanStart(A); if (err) return json({ error: err }, 400);
+      const list = (st.get(A.uid) || []).filter(t => now - t < 3600000), last = list[list.length - 1] || 0;
+      if (now - last < 20000) return json({ error: `Kurz durchatmen: neue Schicht in ${Math.ceil((20000 - (now - last)) / 1000)} s.`, wait: 20000 - (now - last) }, 429);
+      if (list.length >= 30) return json({ error: 'Genug Deep Work für diese Stunde – später geht es weiter.' }, 429);
+      list.push(now); st.set(A.uid, list);
+      const seed = hex(crypto.getRandomValues(new Uint8Array(16))), sid = hex(crypto.getRandomValues(new Uint8Array(12))), model = E.mgModel(A.venture);
+      mg.set(A.uid, { sid, seed, t0: now, model });
+      return json({ ok: true, sid, seed, model, today: E.mgToday(A.venture) });
+    }
+    if (b.op === 'end') {
+      const run = mg.get(A.uid); if (!run || run.sid !== String(b.sid || '')) return json({ error: 'Diese Schicht ist abgelaufen. Starte eine neue.' }, 400);
+      mg.delete(A.uid); // jede Runde nur einmal einlösbar
+      const r = mgVerify(run, b, now);
+      if (r.err) {
+        console.log('deepwork', A.name, r.flag || '', r.err);
+        if (r.flag && A.venture) { const m = A.venture.mg || (A.venture.mg = {}); m.fl = (m.fl || []).concat({ t: now, s: 0, tr: 0, why: [r.err] }).slice(-10); m.flags = (m.flags || 0) + 1; this.saveAcct(A); } // nur bei Manipulationsverdacht wird geschrieben
+        return json({ error: r.err }, 400);
+      }
+      if (Number.isFinite(+b.sc) && +b.sc !== r.score) console.log('deepwork Abweichung', A.name, +b.sc, r.score);
+      this.acting = A.uid; const res = E.mgApply(A, r); this.acting = null;
+      const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
+      this.saveAcct(A); this.dirty.delete(A.uid);
+      return json({ ok: true, res, rt: r.rt, acct: A, notes, ins: E.insightsFor(A), bank: this.publicBank() });
+    }
+    return json({ error: 'Unbekannte Aktion.' }, 400);
+  }
+
   /* ---------- HTTP ---------- */
   async fetch(req) {
     this.bump('req'); this.awake();
@@ -529,6 +563,7 @@ export class Exchange extends DurableObject {
     if (req.method !== 'POST') return json({ error: 'Methode nicht erlaubt.' }, 405);
     if (origin && origin !== url.origin) return json({ error: 'Ungültige Herkunft.' }, 403);
     if (!(req.headers.get('content-type') || '').includes('application/json')) return json({ error: 'JSON erwartet.' }, 415);
+    if (+(req.headers.get('content-length') || 0) > 65536) return json({ error: 'Anfrage zu groß.' }, 413);
     let b; try { b = await req.json(); } catch { return json({ error: 'Ungültige Anfrage.' }, 400); }
     if (!b || typeof b !== 'object') return json({ error: 'Ungültige Anfrage.' }, 400);
 
@@ -660,6 +695,7 @@ export class Exchange extends DurableObject {
       if (online && !trade && !err) this.broadcastBoard();
       return json({ ok: !err, error: err || undefined, acct: A, notes, ins: E.insightsFor(A), bank: this.publicBank() }, err ? 400 : 200);
     }
+    if (path === '/api/mg') return this.deepWork(A, b);
     if (path === '/api/admin') {
       if (!this.isAdmin(A)) return json({ error: 'Nur für den Administrator.' }, 403);
       return await this.admin(A, b);

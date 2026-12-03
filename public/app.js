@@ -20,6 +20,7 @@ import * as Notify from './ui/notify.js';
 import * as Pulse from './ui/views/pulse.js';
 import * as Bank from './ui/views/bank.js';
 import * as Admin from './ui/views/admin.js';
+import './ui/minigame.js'; // Deep Work: registriert actions.mgopen
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
 S.toast = toast; S.berlin = berlinNow;
@@ -181,6 +182,7 @@ async function applyTickInner(m) {
   if (m.pulse) { E.pulseMerge(m.pulse); S.pulseV = (S.pulseV || 0) + 1; }
   S.lastTick = Date.now();
   // Sparmodus: nur jeden dritten Takt neu zeichnen (Status immer), außer ein Order-Sheet ist offen
+  if (S.mgOpen) { updateStatus(); return; } // Minigame offen: Daten kommen an, die Ansicht wird erst beim Schließen neu gezeichnet
   if (S.save && !Order.isOpenSheet() && ((S.saveN = (S.saveN || 0) + 1) % 3)) { updateStatus(); return; }
   update();
 }
@@ -270,7 +272,7 @@ const PROKEY = { 1: 'home', 2: 'markt', 3: 'ventures', 4: 'makro', 5: 'news', 6:
 document.addEventListener('keydown', e => {
   if (!S.pro || !S.booted || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = document.activeElement; if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
-  if (document.querySelector('.scrim,.pal-scrim') || Order.isOpenSheet()) return;
+  if (document.querySelector('.scrim,.pal-scrim,.mg-scrim') || Order.isOpenSheet()) return;
   const r = S.UI.route, k = e.key.toLowerCase();
   if (PROKEY[k]) { e.preventDefault(); go(PROKEY[k]); }
   else if ((k === 'b' || k === 's') && r.startsWith('i-')) { e.preventDefault(); Order.openOrder(r.slice(2), k === 'b' ? 'buy' : 'sell'); }
