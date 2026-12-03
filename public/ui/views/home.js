@@ -2,7 +2,7 @@
 import { S, E, esc, sc, pctS, signE, actions, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
-import { row, upcoming, av } from '../parts.js';
+import { row, upcoming, av, countTo } from '../parts.js';
 import { phaseTone } from './macro.js';
 const { fmt, fmtE, fmtQty, fmtPx, fDate, fTime, dayStart, DAY, chg, totals, unitNav, posValue, derivValue, derivName, REGIMES, TIERS } = E;
 
@@ -49,7 +49,7 @@ export function update() {
   const A = S.A, M = E.M, T = totals(A), U = S.UI;
   const cel = S.celebrate && Date.now() - S.celebrate.t < 60000 ? S.celebrate : null;
   $('#h-cele').innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : '';
-  $('#h-total').textContent = fmtE(T.total);
+  countTo($('#h-total'), T.total, fmtE);
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
@@ -63,12 +63,12 @@ export function update() {
     <div><span class="label">Verrechnungskonto ${info('cash')}</span><b class="${T.cash < 0 ? 'dn' : ''}">${fmtE(T.cash)}</b><span class="small fg2">${T.cash < 0 ? 'Wertpapierkredit genutzt' : `+ ${fmtE(T.dep + T.fxv, 0)} Festgeld & Währung`}</span></div>
     ${T.pe > 0 || A.pe.length ? `<div><span class="label">Beteiligungen ${info('evmult')}</span><b>${fmtE(T.pe, 0)}</b><span class="small fg2">${A.pe.length} eigene${A.pe.length === 1 ? 's Unternehmen' : ' Unternehmen'}</span></div>` : ''}
     ${T.vent > 0 ? `<div><span class="label">Startup (illiquide) ${info('liqdisc')}</span><b>${fmtE(T.vent, 0)}</b><span class="small fg2">liquide: ${fmtE(T.liquid, 0)}</span></div>` : ''}
-    ${T.debt > 0 ? `<div><span class="label">Kredite ${info('credit')}</span><b class="dn">−${fmtE(T.debt, 0)}</b><span class="small fg2">${T.loans > 0 ? 'inkl. Unternehmenskredit' : 'Wertpapierkredit'}</span></div>` : `<div><span class="label">Stufe ${info('tier')}</span><b>${esc(TIERS[A.tier || 0].name)}</b></div>`}`;
+    ${T.debt > 0 ? `<div><span class="label">Kredite ${info('credit')}</span><b class="dn">−${fmtE(T.debt, 0)}</b><span class="small fg2">${T.loans > 0 ? 'inkl. Unternehmenskredit' : 'Wertpapierkredit'}</span></div>` : `<div><span class="label">Stufe ${info('tier')}</span><b class="txt">${esc(TIERS[A.tier || 0].name)}</b></div>`}`;
   const ids = Object.keys(A.pos).sort((a, b) => posValue(b, A.pos[b]) - posValue(a, A.pos[a]));
   $('#h-pos').innerHTML = ids.length ? ids.map(id => {
     const x = E.I(id), p = A.pos[id], v = posValue(id, p), g = v - p.cost;
     const ao = (A.auto || []).filter(o => o.tg === 'pos' && o.ref === id).length, open = S.qa === id;
-    return `<div class="rq">${row(x, { sub: `${fmtQty(x, p.qty)} · ${fmt(chg(x) * 100, 2).replace(/^(?!-)/, '+')} % heute${ao ? ` · ${ao} Auto-Order${ao > 1 ? 's' : ''}` : ''}`, right: `<b>${fmtE(v)}</b><small class="${sc(g)}">${signE(g)} (${pctS(p.cost ? g / p.cost : 0)})</small>` })}<button class="qa" data-a="qa" data-v="${id}" aria-expanded="${open}" aria-label="Schnellaktionen für ${esc(x.name)}">⋯</button></div>`
+    return `<div class="rq">${row(x, { tint: true, sub: `${fmtQty(x, p.qty)} · ${fmt(chg(x) * 100, 2).replace(/^(?!-)/, '+')} % heute${ao ? ` · ${ao} Auto-Order${ao > 1 ? 's' : ''}` : ''}`, right: `<b>${fmtE(v)}</b><small class="${sc(g)}">${signE(g)} (${pctS(p.cost ? g / p.cost : 0)})</small>` })}<button class="qa" data-a="qa" data-v="${id}" aria-expanded="${open}" aria-label="Schnellaktionen für ${esc(x.name)}">⋯</button></div>`
       + (open ? `<div class="qmenu"><button class="btn sm" data-a="dbuy" data-v="${id}">Kaufen</button><button class="btn sm ghost" data-a="dsell" data-v="${id}">Verkaufen</button>${E.autoBlocked(x) ? '' : `<button class="btn sm ghost" data-a="dauto" data-v="${id}">Stop-Loss / Take-Profit</button>`}<button class="btn sm ghost" data-go="i-${id}">Details</button></div>` : '');
   }).join('') : `<p class="empty">Noch keine Wertpapiere. Unter <button class="link" data-go="markt">Markt</button> findest du Aktien, ETFs und mehr – ein Sparplan auf den WELTIX-ETF ist ein guter Start.</p>`;
   $('#h-der-sec').hidden = !A.derivs.length;

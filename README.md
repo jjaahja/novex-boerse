@@ -15,6 +15,10 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 ## Was der Markt alles kann
 
 - **Neobroker-Oberfläche:** Übersicht, Markt, News, Konto, Fortschritt. Hell und dunkel, für Handy und Desktop. Jede Kennzahl hat ein ⓘ mit einer Erklärung in Alltagssprache.
+  - Gestaltung „Broker 2.0“: warmes Grau, Zahlen in Geist Mono, eine Kennfarbe je Spielsystem (Markt, Ventures, Makro, Pulse, Bank).
+  - Bewegte Zahlen: Kurse blinken bei Änderungen kurz grün oder rot, Depot-Zeilen sind nach Tagesperformance getönt, der Gesamtwert zählt bei größeren Sprüngen hoch, ein Live-Punkt zeigt die offene Börse.
+  - Marktstimmung: Fläche, Kopflinie und Gesamtwert färben sich nach deinem Börsentag (ab ±0,3 %). Ventures zeigt Fortschritt-Chips.
+  - Alles läuft im Browser mit den vorhandenen Daten, ohne zusätzliche Server-Anfragen. Animationen nutzen nur transform/opacity und sind bei „Bewegung reduzieren“ aus.
 - **Warum bewegt sich der Kurs?** Jede Aktie zeigt den Grund ihrer Bewegung, z. B. „+6,4 % nach starken Q3-Zahlen“.
 - **Quartalszahlen:** Jedes Unternehmen berichtet vierteljährlich (Umsatz, Gewinn je Aktie, Marge, Ausblick) gegen die Erwartung der Analysten. Übertroffen, getroffen oder verfehlt bewegt Kurs und Umsatz. Mit Terminkalender und Balkendiagramm Erwartung gegen Ergebnis.
 - **Nachrichten** filterbar nach Mein Portfolio, Quartalszahlen, Makro & Zentralbank, Sektoren, Gerüchten (unbestätigt, mit späterer Auflösung).

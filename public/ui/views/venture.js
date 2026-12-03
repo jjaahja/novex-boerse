@@ -94,7 +94,7 @@ export function update() {
   const left = Math.max(0, E.qDays(v) - v.day), last = v.q[v.q.length - 1], c = v.cur;
   const arrDrv = c.newC > c.churnC * 1.4 ? 'Neukunden' : c.churnC > c.newC ? 'Abwanderung' : 'Bestand';
   const cashDrv = last && v.cash > last.cash ? (v.rounds.length && last.cash < v.cash * 0.5 ? 'Finanzierung' : 'Überschuss') : 'Burn';
-  $('#v-head').innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><span class="label">${esc(m.name)} · ${esc(SECTORS[m.sector])}</span><h1 class="h1" style="margin:2px 0 0">${esc(v.name)}</h1></div>
+  $('#v-head').innerHTML = `<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px"><div><span class="label">${esc(m.name)} · ${esc(SECTORS[m.sector])}</span><h1 class="h1" style="margin:2px 0 0">${esc(v.name)}</h1>${vchips(v)}</div>
       <div style="text-align:right"><span class="pill ${v.stage >= 3 ? 'ok' : 'n'}">${esc(st.name)}</span><div class="small fg2" style="margin-top:4px">Board-Meeting in ${left} Tag${left === 1 ? '' : 'en'} · ${m.hyper ? 'hyperscale-fähig' : 'wächst über CapEx'}</div></div></div>
     <div class="figs"><div><span class="label">ARR ${info('arr')}</span><b class="num">${big(v.arr)}</b>${trend(v.arr, last && last.arr, arrDrv) || `<span class="small fg2">MRR ${big(v.arr / 12)}</span>`}</div>
       <div><span class="label">Firmenkasse ${info('runway')}</span><b class="num ${v.cash < 0 ? 'dn' : ''}">${big(v.cash)}</b><span class="small ${rw < 6 ? 'dn' : 'fg2'}">${isFinite(rw) ? `Runway ${fmt(rw, 0)} Monate` : 'profitabel'}</span>${trend(v.cash, last && last.cash, cashDrv)}</div>
@@ -600,6 +600,15 @@ actions.vlock = el => { S.UI.vLock = +el.dataset.v; el.parentElement.querySelect
 actions.vipo = () => { const v = S.A.venture, U = S.UI, band = U.vBand || 'fair', B = E.BANDS[band], float = U.vFloat ?? 0.25, lock = U.vLock ?? 60, q = E.vIpoQuote(v, B.disc, float);
   openReview({ title: `Bookbuilding ${v.name}`, lines: [['Preisspanne', B.name], ['Emissionspreis', fmt(q.P, 2) + ' €'], ['Free Float', pctx(float)], ['Lock-up', lock + ' Tage'], ['Erlös bei voller Zeichnung', fmtE(q.raise, 0)], ['Deine Aktien zum Emissionspreis', fmtE(q.after, 0)]], warn: `${B.desc} Danach ist dein Unternehmen eine normale Aktie mit Chart, Quartalszahlen und Beleihung (55 %). Während des Lock-ups kannst du nicht verkaufen.`, confirm: 'Börsenglocke läuten', run: () => act({ type: 'vipo', band, float, lock }, true) }); };
 
+// Fortschritt-Chips in der Ventures-Kennfarbe: nur vorhandene Felder, keine Server-Anfrage
+function vchips(v) {
+  const c = [];
+  if (v.status === 'public_listed') c.push(['Börsennotiert', v.listedId]);
+  if (v.cap) c.push(['Fabrik', `Stufe ${v.cap.level}`]);
+  if (v.rel && v.rel.n) c.push(['Launches', v.rel.n]);
+  if ((v.rounds || []).length) c.push(['Runden', v.rounds.length]);
+  return c.length ? `<div class="vchips">${c.map(([k, x]) => `<span class="vchip">${k} <b>${esc(String(x))}</b></span>`).join('')}</div>` : '';
+}
 /* ---------- Nach dem Börsengang: CEO mit Guidance-Risiko ---------- */
 function ceoHTML(v) {
   return `<div class="grid2"><div class="stack" style="gap:0"><div id="c-head"></div>
@@ -624,7 +633,7 @@ function ceoFc(v, x) {
 }
 function ceoUpdate(v) {
   const x = E.I(v.listedId); if (!x) return; const p = S.A.pos[x.id], u = E.unit(v);
-  $('#c-head').innerHTML = `<span class="label">CEO · börsennotiert als ${esc(x.id)}</span><h1 class="h1" style="margin:2px 0 12px">${esc(v.name)}</h1>
+  $('#c-head').innerHTML = `<span class="label">CEO · börsennotiert als ${esc(x.id)}</span><h1 class="h1" style="margin:2px 0 12px">${esc(v.name)}</h1>${vchips(v)}
     <div class="figs"><div><span class="label">Aktienkurs</span><b class="num">${fmt(x.price, 2)} €</b><span class="small ${sc(E.chg(x))}">${pctS(E.chg(x))} heute</span></div><div><span class="label">Börsenwert</span><b class="num">${big(x.price * x.shares)}</b><span class="small fg2">${fmt(x.shares / 1e6, 1)} Mio. Aktien</span></div>
       <div><span class="label">Deine Aktien</span><b class="num">${p ? big(p.qty * x.price) : '–'}</b><span class="small fg2">${p ? pctx(p.qty / x.shares, 1) : ''}${p && p.lock > E.M.t ? ` · Lock-up bis ${E.fDate(p.lock)}` : ''}</span></div><div><span class="label">Firmenkasse</span><b class="num">${big(v.cash)}</b></div></div>
     <div class="btns" style="margin-top:12px"><button class="btn sm ghost" data-go="i-${x.id}">Zur Aktie (Chart, Zahlen, Stop-Orders)</button></div>`;
