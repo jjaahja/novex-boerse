@@ -195,7 +195,7 @@ export const REGIONS = {
   us: { name: 'USA', home: 'us', tam: 0.5, days: 12, risk: 'Klagefreudige Platzhirsche: Legacy-Rivalen greifen öfter an.' },
   asia: { name: 'Asien', home: 'asia', tam: 0.4, days: 14, risk: 'Fast-Follower kopieren eine Woche schneller.' }
 };
-export const regionOpen = v => (v.stage || 0) >= 2 || !!(v.tree && v.tree[2] && v.tree[2].d);
+export const regionOpen = v => (v.stage || 0) >= 2 || Object.keys(v.nodes || {}).filter(id => id.startsWith('p:') && v.nodes[id].d).length >= 3;
 export const regionCost = v => Math.max(5000, Math.max(0, v.cash) * 0.12);
 
 /* ---------- B2: Gerüchteküche ---------- */
@@ -223,7 +223,7 @@ export function catReq(v, share) {
   r.push([`Produktqualität ≥ ${Math.round(C.q * 100)} %`, v.quality >= C.q]);
   r.push([`Marktanteil ≥ ${Math.round(C.share * 100)} % in der ${CATS[n - 1].name}`, share >= C.share]);
   if (C.stage) r.push(['Scale-Up-Phase erreicht', v.status === 'public_listed' || (v.stage || 0) >= C.stage]);
-  if (C.tree) r.push(['Produkt-Bahn bis Stufe 3 gelauncht', (v.tree || []).length >= 3 && v.tree.slice(0, 3).every(n => n && n.d && n.l !== 0)]);
+  if (C.tree) r.push(['Drei Produkt-Projekte gelauncht', Object.keys(v.nodes || {}).filter(id => id.startsWith('p:') && v.nodes[id].d && v.nodes[id].l !== 0).length >= 3]);
   if (C.listed) r.push(['Börsennotiert', v.status === 'public_listed']);
   if (C.reg) r.push([`${C.reg} ${C.reg > 1 ? 'Regionen' : 'Region'} erschlossen`, (v.reg2 || []).length >= C.reg]);
   return r;
