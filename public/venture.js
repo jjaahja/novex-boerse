@@ -123,6 +123,7 @@ function note(A, msg, tone) { ENV.note(A, msg, tone); const v = A.venture; if (v
 function chron(v, msg, tone) { if (v._sim) return; (v.log = Array.isArray(v.log) ? v.log : []).unshift({ d: v.age || 0, t: M.t, m: String(msg).slice(0, 160), k: tone || '' }); if (v.log.length > 10) v.log.length = 10; }
 const blankCur = () => ({ rev: 0, gross: 0, opex: 0, mkt: 0, rd: 0, capex: 0, newC: 0, churnC: 0, days: 0 });
 const own = A => { const v = A.venture; return v && v.status === 'private_startup' ? v : null; };
+const live = A => { const v = A.venture; return v && (v.status === 'private_startup' || v.status === 'public_listed') ? v : null; }; // privat oder börsennotiert
 export function fund(A, amt) {
   const v = A.venture; if (!v || (v.status !== 'private_startup' && v.status !== 'public_listed')) return 'Kein aktives Unternehmen.';
   amt = Number(amt); if (!(amt >= 100)) return 'Mindestens 100 €.';
@@ -149,7 +150,7 @@ export function vSlider(A, b) {
   if (sal !== undefined) v.salary = r2(sal);
   let err = null;
   if (b.hyper !== undefined && !!b.hyper !== !!(v.hyper && v.hyper.on) && v.status === 'private_startup') err = setHyper(A, !!b.hyper);
-  if (b.capex && v.status === 'private_startup') err = buildCapacity(A) || err;
+  if (b.capex) err = buildCapacity(A) || err; // auch nach dem Börsengang
   setBudget(v);
   const nr = ratesOf(v), pc = x => Math.round(x * 100) + ' %';
   if (Math.abs(nr.s - was.s) > 0.004) parts.push(`Vertrieb ${pc(nr.s)}`); if (Math.abs(nr.r - was.r) > 0.004) parts.push(`F&E ${pc(nr.r)}`);
@@ -223,9 +224,9 @@ export function simRun(v, o = {}) {
         w.quality = clamp(w.quality + res.quality, 0.3, 1.15); w.pmf = clamp(w.pmf + res.pmf, 0, 1); w.rel.n++; rels++;
         w.rel.next = w.age + RELEASE.every[0] + Math.floor(Math.random() * (RELEASE.every[1] - RELEASE.every[0] + 1)); // wie im Spiel: Fenster öffnet nach 14–19 Tagen, Launch 5 Tage später
       }
-      // Kapazität: Ausbau läuft in Tagen wie die Spiel-Uhr (cap.qLeft × qDays); Regel prüft täglich wie ein aktiver Spieler
-      if (w.cap && w.cap.building) { if (w.cap.dLeft === undefined) w.cap.dLeft = Math.max(1, w.cap.qLeft || 1) * qd; if (--w.cap.dLeft <= 0) { w.cap.level++; w.cap.building = 0; w.cap.wear = 0; delete w.cap.dLeft; } }
-      if (capRule && !w.cap.building && isFinite(capacity(w)) && w.customers >= 0.85 * capacity(w)) { const cc = capCost(w); if (w.cash >= cc) { w.cash -= cc; w.cur.capex += cc; w.capexSum = (w.capexSum || 0) + cc; w.cap.building = 1; w.cap.qLeft = Math.max(1, m.cap.q + (ex(w, 'coo').capQ || 0)); w.cap.dLeft = w.cap.qLeft * qd; caps++; } }
+      // Kapazität: Ausbau läuft in Tagen wie die Spiel-Uhr (cap.qLeft × capDays, auch nach dem Börsengang); Regel prüft täglich wie ein aktiver Spieler
+      if (w.cap && w.cap.building) { if (w.cap.dLeft === undefined) w.cap.dLeft = Math.max(1, w.cap.qLeft || 1) * capDays(w); if (--w.cap.dLeft <= 0) { w.cap.level++; w.cap.building = 0; w.cap.wear = 0; delete w.cap.dLeft; } }
+      if (capRule && !w.cap.building && isFinite(capacity(w)) && w.customers >= 0.85 * capacity(w)) { const cc = capCost(w); if (w.cash >= cc) { w.cash -= cc; w.cur.capex += cc; w.capexSum = (w.capexSum || 0) + cc; w.cap.building = 1; w.cap.qLeft = Math.max(1, m.cap.q + (ex(w, 'coo').capQ || 0)); w.cap.dLeft = w.cap.qLeft * capDays(w); caps++; } }
       // Ausfälle unter Last (daily): technische Schuld bei Hyperscaling
       if (w.hyper && w.hyper.on && Math.random() < 0.03 * (w.debt || 0)) { w.customers *= 0.97; w.quality = clamp(w.quality - 0.03, 0.3, 1.15); }
       if (w.pat && w.pat.length) { for (const pt of w.pat) pt.d--; w.pat = w.pat.filter(pt => pt.d > 0); } // befristete Patente laufen ab
@@ -303,13 +304,17 @@ export function setHyper(A, on) {
   ENV.dirty(A); return null;
 }
 export function buildCapacity(A) {
-  const v = own(A); if (!v) return 'Kein Startup.'; const m = vm(v); if (!m.cap) return 'Dein Geschäftsmodell braucht keine Fabriken – es skaliert digital.';
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const m = vm(v); if (!m.cap) return 'Dein Geschäftsmodell braucht keine Fabriken – es skaliert digital.';
   migrate(v); if (v.cap.building || v.clk.some(c => c.k === 'cap')) return 'Es wird bereits ausgebaut.';
   const sub = subsidyActive(v), cost = capCost(v);
   if (v.cash < cost) return `Der Ausbau kostet ${fmtE(cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
-  v.cash -= cost; v.cur.capex += cost; v.capexSum = (v.capexSum || 0) + cost; v.cap.building = 1; v.cap.qLeft = Math.max(1, m.cap.q + (ex(v, 'coo').capQ || 0)); clockAdd(v, { k: 'cap', s: 0, S: v.cap.qLeft * qDays(v) }); v.plan = planOf(v);
-  note(A, `Kapazitätsausbau gestartet (${fmtE(cost, 0)}${sub ? ', 30 % Förderung' : ''}) – fertig in ${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'en' : ''}.`, 'up'); ENV.dirty(A); return null;
+  v.cash -= cost; v.cur.capex += cost; v.capexSum = (v.capexSum || 0) + cost; v.cap.building = 1; v.cap.qLeft = Math.max(1, m.cap.q + (ex(v, 'coo').capQ || 0)); clockAdd(v, { k: 'cap', s: 0, S: v.cap.qLeft * capDays(v) }); if (v.status === 'private_startup') v.plan = planOf(v);
+  const dur = v.status === 'public_listed' ? `${v.cap.qLeft * capDays(v)} Tagen` : `${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'en' : ''}`;
+  note(A, `Kapazitätsausbau gestartet (${fmtE(cost, 0)}${sub ? ', 30 % Förderung' : ''}) – fertig in ${dur}.`, 'up'); ENV.dirty(A); return null;
 }
+// Bauzeit je Ausbau-Quartal in Handelstagen: vor dem Börsengang eine Board-Periode, danach fest (sonst 91 Tage je Quartal)
+export const CAP_DAYS_LISTED = 29; // = Board-Periode „Börsenreif“ – kein Sprung beim IPO
+export const capDays = v => v.status === 'public_listed' ? CAP_DAYS_LISTED : qDays(v);
 export const capCost = v => vm(v).cap ? r2(vm(v).cap.cost * Math.pow(1.9, v.cap.level - 1) * (subsidyActive(v) ? 0.7 : 1) * (1 - 0.1 * synergy(v)) * (v.sb && v.sb.cap ? 0.85 : 1)) : 0;
 export const capacity = v => { const m = vm(v); return m.cap ? v.cap.level * m.cap.unit * (ex(v, 'coo').capU || 1) * treeFx(v).capU * (v.capB || 1) * (1 - (v.cap.wear || 0)) * Math.pow(1.6, v.cap.level - 1) : Infinity; };
 function subsidyActive(v) { const m = vm(v); return !!(m.subsidy && M.mac && M.mac.stim > 0.3); }
@@ -415,7 +420,7 @@ export const nodeScale = v => Math.sqrt(1 + v.arr / 5e5);
 function migrate(v) {
   if (v.focus === undefined) { v.focus = 4; v.tree = [null, null, null]; v.debt = 0; v.moral = 0.9; v.auth = 50; v.clk = []; v.pat = []; v.radar = radarNow(); v.hits = 0; v.miss = 0; }
   if (v.sp) { for (const s of v.sp) if (s.k === 'attack' || s.k === 'audit') v.clk.push({ i: v.seq++, k: s.k === 'attack' ? 'atk' : 'audit', sub: s.sub, r: s.r, s: s.D - s.d, S: s.D, p: s.p }); delete v.sp; }
-  if (v.cap && v.cap.building && !v.clk.some(c => c.k === 'cap')) { v.clk.push({ i: v.seq++, k: 'cap', s: 0, S: Math.max(1, v.cap.qLeft) * qDays(v) }); }
+  if (v.cap && v.cap.building && !v.clk.some(c => c.k === 'cap')) { v.clk.push({ i: v.seq++, k: 'cap', s: 0, S: Math.max(1, v.cap.qLeft) * capDays(v) }); }
   if (v.target && !v.mand) { v.mand = { arr: v.target.arr, q: v.target.q }; delete v.target; }
 }
 export function clockAdd(v, c) { c.i = v.seq++; (v.clk = v.clk || []).push(c); if (v.clk.length > 6) v.clk.shift(); return c; }
@@ -624,7 +629,6 @@ export function vOffice(A) {
 }
 
 /* ==================== Startup 5.0: Gründer-Alltag, Wochen-Agenda, Earnings-Duell, CEO-Alltag ==================== */
-const live = A => { const v = A.venture; return v && (v.status === 'private_startup' || v.status === 'public_listed') ? v : null; };
 // Earnings-Duell: Angriffe in den 7 Tagen vor den Quartalszahlen eines Rivalen wirken ×1,3 – und der Schaden wird mitgeschrieben
 export const earnMult = x => x && x.fin && x.fin.next && x.fin.next - M.t <= 7 * DAY && x.fin.next > M.t ? 1.3 : 1;
 function hurt(v, x, amt) { if (!x || !(amt > 0)) return; (v.dmg = v.dmg || {})[x.id] = Math.round(((v.dmg[x.id] || 0) + amt) * 10000) / 10000; }
