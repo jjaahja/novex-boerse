@@ -16,3 +16,4 @@ export * from './issuers.js';
 export * from './bank.js';
 export * from './admin.js';
 export * from './vforecast.js';
+export * from './vadvisor.js';

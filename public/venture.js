@@ -194,7 +194,9 @@ export const SIM_SCEN = { cur: 'Aktueller Kurs', hyperOn: 'Hyperscaling an', hyp
 export function simScenarios(v) { const m = vm(v), o = ['cur']; if (m.hyper && v.status === 'private_startup') o.push(v.hyper && v.hyper.on ? 'hyperOff' : 'hyperOn'); if (m.cap && v.cap) o.push('capAuto'); if (v.status === 'private_startup' || v.status === 'public_listed') o.push('optimal'); return o; }
 export function simRun(v, o = {}) {
   const N = Math.max(1, o.periods || 8), m = vm(v), listed = v.status === 'public_listed', x = listed ? I(v.listedId) : null, val0 = valuation(v) || 1, mcap0 = x ? x.price * x.shares : val0;
-  const w = JSON.parse(JSON.stringify(v)); w._sim = 1; w.inbox = []; w.log = []; w.clk = []; migrate(w);
+  const w = JSON.parse(JSON.stringify(v)); w._sim = 1; w.log = []; if (!o.full) { w.clk = []; w.inbox = []; } migrate(w);
+  // o.full (nur im Sandkasten des Tagesberaters): laufende Uhren (Produktknoten, Angriffe, Audits, Expansion …) und Fokus wie daily()
+  const Ax = o.full ? Object.assign({}, o.Ax || { cash: 0 }, { venture: w }) : null;
   { const ck = (v.clk || []).find(c => c.k === 'cap'); if (w.cap && w.cap.building && ck) w.cap.dLeft = Math.max(1, Math.round(ck.S - ck.s)); } // laufender Ausbau: Resttage der Spiel-Uhr
   if (o.scen === 'hyperOn' && m.hyper) w.hyper = { on: true, since: w.qi }; if (o.scen === 'hyperOff' && m.hyper) w.hyper = { on: false, since: 0 };
   // Strategie (Optimal-Szenario bzw. Regeln): Regler wie vSlider, Hyperscaling-Regel 'auto'/'off', Kapazitätsregel 'auto'
@@ -211,7 +213,13 @@ export function simRun(v, o = {}) {
     let cBefore = w.customers;
     for (let d = 0; d < qd; d++) {
       if (needsParts(w)) cBefore = w.customers;
-      dayStep(A, w); w.age = (w.age || 0) + 1;
+      const rd0 = w.cur.rd; dayStep(A, w); w.age = (w.age || 0) + 1;
+      if (Ax) { w.focus = Math.min(FOCUS.max, (w.focus || 0) + focusRegen(w)); const rdDay = w.cur.rd - rd0;
+        for (const ck of [...(w.clk || [])]) { if (ck.k === 'node') { const st = NODE_COST[ck.t] * nodeScale(w) / NODE_STEPS[ck.t]; ck.s = Math.min(ck.S, ck.s + Math.min(1, st > 0 ? rdDay / st : 1) * nodeSpeed(w)); } else ck.s = Math.min(ck.S, ck.s + 1);
+          if (ck.s >= ck.S - 1e-9) { w.clk.splice(w.clk.indexOf(ck), 1); if (ck.k === 'cap' && w.cap && w.cap.dLeft !== undefined) continue; clockDone(Ax, w, ck); } }
+        // verzögerte Folgen wie play(): eskalierende Krisen, Whistleblower nach vertuschter Sicherheitslücke
+        if (w.crisis && w.crisis.at !== null && w.crisis.at !== undefined && w.age >= w.crisis.at) { w.crisis.at = null; crisisInbox(Ax, w, w.crisis.k, w.crisis.st); }
+        if (w.bomb && w.age >= w.bomb.at) { const leak = Math.random() < 0.7; w.bomb = null; if (leak) { w.down = (w.down || 1) * 0.7; w.board = clamp(w.board - 20, 0, 100); (w.fx = w.fx || []).push({ k: 'churn', m: 1.4, until: w.qi + 1 }); } } }
       if (w.pipe) { // B2B-Vertriebspipeline wie ops5: alle 4 Tage ein Lead, fällige Deals mit ihrer Abschlusschance
         if (w.pipe.length < 5 && w.age % 4 === 0) { const u = unit(w); w.pipe.push(Object.assign({ i: w.seq++ }, newLead(w, Math.random, u.arpuNew * 1.4))); }
         for (const L of [...w.pipe]) if (w.age >= L.due) { w.pipe.splice(w.pipe.indexOf(L), 1); if (Math.random() < L.c) { const u = unit(w), base = w.arpuB || u.arpuNew / u.priceF, c0 = w.customers, n = addCust(w, L.q); w.arpuB = (c0 * base + n * base * 1.4 * (1 - (L.d || 0))) / Math.max(1e-9, c0 + n); w.arr = w.customers * w.arpuB * u.priceF; deals++; } }
@@ -261,6 +269,12 @@ export function simRun(v, o = {}) {
     if (w.cash < 0 && !listed && o.vc !== false && ((w.capt && w.capt.inv.length) || (w.rounds || []).length) && (w.board ?? 60) >= 25 && i - lastBridge >= 4) { lastBridge = i; bridges++; const amt = -w.cash + opexQ(w) * 2; own *= 1 - clamp(amt / Math.max(1, V * 0.6), 0.05, 0.35); w.cash += amt; }
     // Insolvenz wie im Spiel: drei Perioden in Folge im Minus
     if (w.cash < 0) { if (++fails >= 3) { dead = true; rec.push(null); continue; } } else fails = 0;
+    if (Ax) {
+      // Board-Mandat / Covenant (wie board()): verfehlt → Bewertungsabschlag, beim Shark-VC Straf-Verwässerung
+      if (w.mand && w.qi >= w.mand.q) { if (w.arr >= w.mand.arr) w.auth = clamp((w.auth ?? 50) + 15, 0, 100); else { w.auth = clamp((w.auth ?? 50) - 20, 0, 100); w.down = (w.down || 1) * 0.8; if (w.mand.pen && w.capt && w.capt.inv.length) { const f0 = w.capt.founder, pn = Math.min(w.mand.pen, f0 - 0.05); if (pn > 0) { w.capt.founder -= pn; own *= w.capt.founder / f0; } } } w.mand = null; }
+      // Unbeantwortete Entscheidungen fallen nach zwei Quartalen auf die Standard-Option (wie im Spiel, Board −8)
+      for (const it of [...(w.inbox || [])]) if (it.opts && w.qi - (it.q ?? w.qi) >= 2) { decideItem(Ax, w, it, it.def ?? 0, true); w.board = clamp(w.board - 8, 0, 100); }
+    }
     w.qi++; w.fx = (w.fx || []).filter(e => e.until > w.qi); // befristete Effekte laufen ab
     const ipoOk = !listed && w.qi >= IPO_MIN_QUARTERS && (w.arr >= (m.ipoArr || VENTURE_STAGES[3].min) || (m.trial && w.trial && w.trial.phase >= 3 && w.trial.prog >= 0.4 && valuation(w) >= 1e9));
     w.stage = listed ? w.stage : ipoOk ? 3 : VENTURE_STAGES.reduce((k, s2, j) => (j < 3 && w.arr >= s2.min ? j : k), 0);
