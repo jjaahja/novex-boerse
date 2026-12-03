@@ -133,7 +133,7 @@ function pulseUpdate(v) {
     band = `<div class="vband" title="Prognose-Korridor bis zum Board-Meeting"><div class="rail"></div><div class="cor" style="left:${x(P.lo)};width:calc(${x(P.hi)} - ${x(P.lo)})"></div><div class="base" style="left:${x(P.base)}"></div><div class="now ${tone}" style="left:${x(v.arr)}"></div></div>
       <div class="small fg2" style="display:flex;justify-content:space-between;font-variant-numeric:tabular-nums"><span>Plan ${kE(P.lo)} – ${kE(P.hi)} (Basis ${kE(P.base)})</span><span>jetzt ${kE(v.arr)}</span></div>`;
   }
-  $('#v-pulse').innerHTML = `<div class="vlive"><span class="dot on"></span>Quartal läuft · Tag ${Math.min(v.day, qd)} von ${qd} · der Autopilot rechnet jeden Handelstag zur Eröffnung</div>
+  $('#v-pulse').innerHTML = `<div class="vlive"><span class="dot on"></span>Quartal läuft · Tag ${Math.min(v.day, qd)} von ${qd} · Zahlen laufen stündlich, Projekte und Fokus zur Eröffnung</div>
     <div class="vprog" role="progressbar" aria-valuemin="0" aria-valuemax="${qd}" aria-valuenow="${v.day}"><i style="width:${(prog * 100).toFixed(0)}%"></i></div>
     <div class="vmini"><div><span>Neukunden</span><b>+${fmt(c.newC, c.newC < 100 ? 1 : 0)}</b></div><div><span>Abgewandert</span><b>−${fmt(c.churnC, c.churnC < 100 ? 1 : 0)}</b></div><div><span>Umsatz</span><b>${kE(c.rev)}</b></div><div><span>Ausgaben</span><b>${kE(c.opex + c.mkt + c.rd + c.capex)}</b></div></div>${band}`;
 }

@@ -72,7 +72,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Optional Systembenachrichtigungen des Browsers (Nur Risiko oder Alles), solange NOVEX im Hintergrund offen ist. Mit offenem Kredit oder Hebelprodukten bleibt die Verbindung dann bis zu 30 statt 2 Minuten aktiv. Bei geschlossener Seite ruht die Simulation für dich und holt beim nächsten Besuch nach.
 - **Ventures – eigenes Startup:**
   - Gründung ab 2.500 € in sechs Geschäftsmodellen: SaaS, B2C-Plattform, Fintech, DeepTech, CleanTech, Biotech. Hyperscaling ist nur bei digitalen Modellen möglich, physische wachsen über CapEx und Patente.
-  - Autopilot im Tagesgeschäft, Board-Meeting jedes Startup-Quartal (eine Woche, rund um den Börsengang langsamer), ruhige Entscheidungs-Inbox.
+  - Autopilot im Tagesgeschäft: Umsatz, Kosten und Kunden laufen stündlich in 14 Teilschritten über den Handelstag (Reglerwechsel wirken innerhalb einer Stunde), Projekte, Fokus und Ereignisse einmal je Handelstag zur Eröffnung. Board-Meeting jedes Startup-Quartal (eine Woche, rund um den Börsengang langsamer), ruhige Entscheidungs-Inbox.
   - Unit Economics: CAC, LTV, Churn, Product-Market Fit, Burn, Runway.
   - Strategy War Room: Regler für Vertrieb, F&E, Effizienz, Preisniveau und Gründergehalt plus Schnellwahl (Freemium, Enterprise, Marge). Die Prognose-Bandbreiten (ARR-Wachstum, Burn, Runway, PMF, Qualität, Marktanteil) rechnet der Browser live; erst „Kurs setzen“ schickt eine Aktion.
   - Prognose-Genauigkeit als Hebel: Garage ±30 %, ab Traction ±16–18 %, ein CFO halbiert die Abweichung, Hyperscaling +10 Punkte. Die echten Quartale streuen in dieser Spanne. Board-Berichte zeigen Plan vs. Ist mit Begründung, nach dem Börsengang entscheidet der Guidance-Puffer über Beat oder Miss.
@@ -306,6 +306,8 @@ Gemessener Verbrauch, wenn den ganzen Handelstag (14 Stunden) jemand online ist.
 | CPU-Zeit | ca. 17 s (vorher 37 s) | – |
 | Gespeicherter Spielstand | ca. 5 MB (vorher 13 MB), größte Zeile ca. 400 KB | – |
 | Nacht (22:00–08:00) | 1 Anfrage | – |
+
+Die stündlichen Startup-Teilschritte kosten bei 30 Startups zusätzlich etwa 420 geschriebene Zeilen (0,4 %), 30 MB und 0,1 s CPU pro Handelstag; Laufzeit und Anfragen bleiben gleich.
 
 Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seitenaufrufe. Statische Dateien (HTML, JavaScript) zählen nicht mit.
 
