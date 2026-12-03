@@ -18,6 +18,13 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Gestaltung „Broker 2.0“: warmes Grau, Zahlen in Geist Mono, eine Kennfarbe je Spielsystem (Markt, Ventures, Makro, Pulse, Bank).
   - Bewegte Zahlen: Kurse blinken bei Änderungen kurz grün oder rot, Depot-Zeilen sind nach Tagesperformance getönt, der Gesamtwert zählt bei größeren Sprüngen hoch, ein Live-Punkt zeigt die offene Börse.
   - Marktstimmung: Fläche, Kopflinie und Gesamtwert färben sich nach deinem Börsentag (ab ±0,3 %). Ventures zeigt Fortschritt-Chips.
+  - Befehlspalette (Strg/⌘ + K oder „/“, auf dem Handy die Lupe): springt zu Ansichten und Wertpapieren und versteht „kaufe 10 mvda“ (öffnet das Order-Sheet mit der Menge).
+  - Wischen zum Kaufen/Verkaufen: Im Prüfschritt bestätigt ein Wisch nach rechts die Order (Tastatur: Pfeil rechts oder Enter).
+  - Chart-Zeitreise: Beim Überfahren zeigt der Kurschart, was 1.000 € zu diesem Zeitpunkt heute wert wären; gedrückt halten und ziehen misst die Veränderung zwischen zwei Zeitpunkten.
+  - Markt-Heatmap (Markt → Aktien → Heatmap): Fläche = Börsenwert, Farbe = Tagesveränderung, nach Branchen gruppiert. Je Takt werden nur Farben gesetzt, spürbare Sprünge leuchten kurz auf.
+  - Fabrik-Bauplatz: Kapazitätsmodelle zeigen ihre Ausbaustufen als Grundstücke (gebaut, im Bau mit Fortschritt, geplant) samt Auslastung.
+  - Erfolgs-Moment: Aufstieg oder Allzeithoch lösen einmal kurz Konfetti aus (1,6 s, nicht bei reduzierter Bewegung).
+  - Alles davon rechnet nur im Browser: keine zusätzlichen Anfragen, WebSocket-Felder oder Speicherzugriffe beim Worker.
   - Alles läuft im Browser mit den vorhandenen Daten, ohne zusätzliche Server-Anfragen. Animationen nutzen nur transform/opacity und sind bei „Bewegung reduzieren“ aus.
 - **Warum bewegt sich der Kurs?** Jede Aktie zeigt den Grund ihrer Bewegung, z. B. „+6,4 % nach starken Q3-Zahlen“.
 - **Quartalszahlen:** Jedes Unternehmen berichtet vierteljährlich (Umsatz, Gewinn je Aktie, Marge, Ausblick) gegen die Erwartung der Analysten. Übertroffen, getroffen oder verfehlt bewegt Kurs und Umsatz. Mit Terminkalender und Balkendiagramm Erwartung gegen Ergebnis.

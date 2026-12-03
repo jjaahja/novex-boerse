@@ -1,22 +1,24 @@
 // Order-Sheet: Eingabe → Prüfen → Bestätigung. Für Wertpapiere, Fonds und als Prüfschritt für Hebelprodukte und Kontoaktionen.
 import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
+import { swipeHTML, bindSwipe } from '../fx.js';
 const { fmt, fmtE, fmtPx, fmtQty, dig, availCash, estimateExchange, maxBuyQty, roundQty, settleVal, reservedUnits, avgRatio, fDate } = E;
 
 let cur = null; // { kind: 'order'|'fund'|'review', ... }
 const host = () => $('#sheet');
 export const isOpenSheet = () => !!cur;
 export function close() { cur = null; host().innerHTML = ''; document.body.style.overflow = ''; if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus(); }
-function frame(inner) { host().innerHTML = `<div class="scrim" data-a="sheetbg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">${inner}</div></div>`; document.body.style.overflow = 'hidden'; }
+function frame(inner) { host().innerHTML = `<div class="scrim" data-a="sheetbg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">${inner}</div></div>`; document.body.style.overflow = 'hidden'; const sw = host().querySelector('.swipe'); if (sw) bindSwipe(sw, () => actions[sw.dataset.sw]()); }
 const top = (title, sub) => `<div class="top"><div><h3 id="sh-t">${esc(title)}</h3>${sub ? `<span class="small fg2">${sub}</span>` : ''}</div><button class="x" data-a="sheetx" aria-label="Schließen">×</button></div>`;
 const doneHTML = (ok, title, text) => `<div class="done ${ok ? '' : 'fail'}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/>${ok ? '<path d="M20 33l8 8 16-17"/>' : '<path d="M23 23l18 18M41 23L23 41"/>'}</svg><h3>${esc(title)}</h3><p class="fg2" style="margin:0">${text}</p></div><button class="btn full" data-a="${ok ? 'sheetx' : 'sheetback'}">${ok ? 'Fertig' : 'Zurück'}</button>`;
 
 /* ---------- Börsenorder ---------- */
-export function openOrder(id, side) {
+export function openOrder(id, side, pre) { // pre: { qty } – z. B. aus der Befehlspalette
   const x = E.I(id); if (!x) return;
   S.lastFocus = document.activeElement;
   if (x.cls === 'fund') { cur = { kind: 'fund', id, side: side || 'buy', step: 'form', val: '' }; renderFund(); return; }
   cur = { kind: 'order', id, side: side || 'buy', mode: x.cls === 'bond' ? 'qty' : 'amt', type: E.M.isOpen ? 'market' : 'limit', val: '', limit: '', stop: '', gtc: false, step: 'form' };
+  if (pre && pre.qty > 0) { cur.mode = 'qty'; cur.val = String(pre.qty); }
   renderOrder(); setTimeout(() => { const i = $('#o-amt'); if (i) i.focus(); }, 30);
 }
 function orderSpec() {
@@ -59,7 +61,7 @@ function renderOrder() {
       </div>
       ${buy && e && A.cash - e.total < 0 ? (() => { const debt = e.total - A.cash, lv = E.lombardValue(A) + e.total * E.ltvOf(x), u = lv > 0 ? debt / lv : 9; return `<p class="note">${u >= 0.75 ? '<b class="amb">Achtung:</b> ' : ''}Kredit-Auslastung danach etwa ${fmt(u * 100, 0)} %. ${u >= 0.75 ? 'Schon ein kleiner Kursrückgang kann einen Margin Call auslösen.' : 'Zinsen: Leitzins + Bankmarge.'}</p>`; })() : ''}
       ${o.type === 'market' ? '<p class="note">Market-Orders werden sofort zum besten verfügbaren Kurs ausgeführt. Der endgültige Kurs kann minimal abweichen.</p>' : ''}
-      <div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button><button class="btn" data-a="oconfirm">${buy ? 'Jetzt kaufen' : 'Jetzt verkaufen'}</button></div>`);
+      ${swipeHTML(buy ? 'Zum Kaufen wischen' : 'Zum Verkaufen wischen', 'oconfirm', buy ? 'up' : 'dn')}<div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button></div>`);
   } else frame(doneHTML(o.ok, o.ok ? (buy ? 'Gekauft' : 'Verkauft') : 'Nicht ausgeführt', o.msg));
 }
 export function updateOrder() {
@@ -110,7 +112,7 @@ function renderFund() {
   } else if (o.step === 'review') {
     const v = parseNum(o.val);
     frame(`${top('Order prüfen', esc(x.name))}<div class="lines">${buy ? `<div><span>Anlagebetrag</span><b>${fmtE(v)}</b></div><div><span>Ausgabeaufschlag</span><b>${fmtE(v - v / (1 + x.aa))}</b></div>` : `<div><span>Anteile</span><b>${fmt(v, 3)}</b></div><div><span>Erlös ca.</span><b>${fmtE(v * x.nav)}</b></div>`}<div><span>Abrechnung</span><b>heute 17:30 Uhr</b></div></div>
-      <div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button><button class="btn" data-a="oconfirm">${buy ? 'Jetzt kaufen' : 'Jetzt verkaufen'}</button></div>`);
+      ${swipeHTML(buy ? 'Zum Kaufen wischen' : 'Zum Verkaufen wischen', 'oconfirm', buy ? 'up' : 'dn')}<div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button></div>`);
   } else frame(doneHTML(o.ok, o.ok ? 'Order angenommen' : 'Nicht angenommen', o.msg));
 }
 function updateFund() {

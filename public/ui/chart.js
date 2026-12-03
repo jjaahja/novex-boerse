@@ -2,7 +2,8 @@
 import { E } from './store.js';
 const { fmt, fDate, fTime, clamp } = E;
 
-export const hover = { id: null, x: 0 };
+// hover.a: Ankerpunkt beim Gedrückthalten (Spanne messen), sonst null
+export const hover = { id: null, x: 0, a: null };
 const css = () => { const s = getComputedStyle(document.documentElement), g = n => s.getPropertyValue(n).trim(); return { up: g('--up'), dn: g('--dn'), fg: g('--fg'), fg2: g('--fg2'), mute: g('--mute'), line: g('--line'), line2: g('--line2'), bg: g('--bg'), f: g('--f') }; };
 function prep(cv) {
   const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return null;
@@ -71,13 +72,29 @@ export function drawChart(cv, bars, o = {}) {
   // Fadenkreuz
   if (hover.id === cv.id && hover.x >= 0 && hover.x <= pw) {
     const i = clamp(Math.round(hover.x / Math.max(sp, 1e-9)), 0, n - 1), b = bars[i], x = X(i), y = Y(o.candle && !cmp ? b[4] : yv(b));
+    // Zeitreise: gedrückt halten und ziehen misst die Spanne zwischen zwei Zeitpunkten
+    const ia = hover.a !== null && hover.a !== undefined ? clamp(Math.round(hover.a / Math.max(sp, 1e-9)), 0, n - 1) : -1;
+    if (ia >= 0 && ia !== i) {
+      const lo2 = Math.min(ia, i), hi2 = Math.max(ia, i), r = bars[hi2][4] / bars[lo2][4] - 1, rc = r >= 0 ? C.up : C.dn;
+      g.fillStyle = rc + '1f'; g.fillRect(X(lo2), padT, X(hi2) - X(lo2), ph);
+      g.strokeStyle = rc; g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(Math.round(X(ia)) + 0.5, padT); g.lineTo(Math.round(X(ia)) + 0.5, padT + ph); g.stroke(); g.setLineDash([]);
+      g.beginPath(); g.moveTo(X(lo2), Y(yv(bars[lo2]))); for (let k = lo2 + 1; k <= hi2; k++) g.lineTo(X(k), Y(yv(bars[k]))); g.strokeStyle = rc; g.lineWidth = 3; g.stroke();
+      const t1 = (r >= 0 ? '+' : '−') + fmt(Math.abs(r) * 100, 2) + ' %', t2 = `${tl(bars[lo2][0])} → ${tl(bars[hi2][0])}`;
+      g.font = `600 15px ${C.f}`; const w1 = g.measureText(t1).width; g.font = `12px ${C.f}`; const w2 = g.measureText(t2).width, bw = Math.max(w1, w2) + 20, bx = clamp((X(lo2) + X(hi2)) / 2 - bw / 2, 0, pw - bw);
+      g.fillStyle = C.bg; g.strokeStyle = rc; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, 40, 8) : g.rect(bx, 0, bw, 40); g.fill(); g.stroke();
+      g.fillStyle = rc; g.font = `600 15px ${C.f}`; g.textBaseline = 'alphabetic'; g.fillText(t1, bx + 10, 18); g.fillStyle = C.mute; g.font = `12px ${C.f}`; g.fillText(t2, bx + 10, 33);
+      return;
+    }
     g.strokeStyle = C.line2; g.beginPath(); g.moveTo(Math.round(x) + 0.5, padT); g.lineTo(Math.round(x) + 0.5, padT + ph); g.stroke();
     g.fillStyle = C.bg; g.strokeStyle = cmp ? C.fg : col; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); g.stroke();
     const vtxt = cmp ? `Du ${(b[4] / base - 1 >= 0 ? '+' : '')}${fmt((b[4] / base - 1) * 100, 2)} %` + (cmp[Math.round(i / (n - 1 || 1) * (cmp.length - 1))] ? ` · WELTIX ${(() => { const v = cmp[Math.round(i / (n - 1 || 1) * (cmp.length - 1))][1] / cbase - 1; return (v >= 0 ? '+' : '') + fmt(v * 100, 2); })()} %` : '') : (o.fmtV ? o.fmtV(b[4]) : fmt(b[4], o.digits === undefined ? 2 : o.digits)) + `  ${(b[4] / base - 1 >= 0 ? '+' : '')}${fmt((b[4] / base - 1) * 100, 2)} %`;
     const ttxt = o.daily ? fDate(b[0], true) : fDate(b[0]).slice(0, 6) + ' ' + fTime(b[0]);
-    g.font = `600 13px ${C.f}`; const w1 = g.measureText(vtxt).width; g.font = `12px ${C.f}`; const w2 = g.measureText(ttxt).width, bw = Math.max(w1, w2) + 20;
-    const bx = clamp(x - bw / 2, 0, pw - bw); g.fillStyle = C.bg; g.strokeStyle = C.line2; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, 38, 8) : g.rect(bx, 0, bw, 38); g.fill(); g.stroke();
+    const wr = !cmp && !o.pct && i < n - 1 && b[4] > 0 ? bars[n - 1][4] / b[4] - 1 : null; // „Was wäre, wenn“: 1.000 € zu diesem Zeitpunkt
+    const wtxt = wr === null ? '' : `1.000 € hier → heute ${fmt(1000 * (1 + wr), 0)} €`;
+    g.font = `600 13px ${C.f}`; const w1 = g.measureText(vtxt).width; g.font = `12px ${C.f}`; const w2 = Math.max(g.measureText(ttxt).width, wtxt ? g.measureText(wtxt).width : 0), bw = Math.max(w1, w2) + 20, bh = wtxt ? 54 : 38;
+    const bx = clamp(x - bw / 2, 0, pw - bw); g.fillStyle = C.bg; g.strokeStyle = C.line2; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, bh, 8) : g.rect(bx, 0, bw, bh); g.fill(); g.stroke();
     g.fillStyle = C.fg; g.font = `600 13px ${C.f}`; g.fillText(vtxt, bx + 10, 16); g.fillStyle = C.mute; g.font = `12px ${C.f}`; g.fillText(ttxt, bx + 10, 31);
+    if (wtxt) { g.fillStyle = wr >= 0 ? C.up : C.dn; g.fillText(wtxt, bx + 10, 47); }
   }
 }
 

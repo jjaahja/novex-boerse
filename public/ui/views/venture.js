@@ -169,7 +169,7 @@ function warHTML(v) {
     ${SL.map(([k, n, lo, hi, step, f, d1, fx]) => `<label class="vsl"><span>${n} ${tip(n, d1, fx)}</span><input type="range" id="vw-${k}" min="${lo}" max="${hi}" step="${step}" value="${d[k]}" aria-label="${n}"><b id="vw-${k}-v">${f(d[k])}</b></label>`).join('')}
     <label class="vsl"><span>Gründergehalt ${tip('Gründergehalt', `Dein Gehalt je Quartal aus der Firmenkasse aufs Verrechnungskonto. Maximal ${fmtE(smax, 0)} in dieser Phase – mehr akzeptieren die Investoren nicht.`, 'Mehr Geld für dich, kürzere Runway für die Firma.')}</span><input type="range" id="vw-salary" min="0" max="${smax}" step="${Math.max(50, Math.round(smax / 40))}" value="${Math.min(d.salary, smax)}" aria-label="Gründergehalt"><b id="vw-salary-v">${fmtE(Math.min(d.salary, smax), 0)}</b></label>
     ${m.hyper ? `<div class="vtog"><span><b>Hyperscaling</b> ${info('hyper')}<small>${E.hyperReady(v) ? 'Voraussetzungen erfüllt (PMF ≥ 80 %, LTV/CAC ≥ 3)' : `Noch nicht bereit: PMF ${pctx(v.pmf)} · LTV/CAC ${fmt(E.unit(v).ratio, 1)} – Gefahr von Premature Scaling`}</small></span><button type="button" class="toggle ${d.hyper ? 'on' : ''}" data-a="vwhyper" aria-pressed="${d.hyper}" aria-label="Hyperscaling"></button></div>` : ''}
-    ${v.cap ? `<div class="vtog"><span><b>Kapazität ausbauen</b> ${info('capex')}<small>${v.cap.building ? `Ausbau läuft (${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'e' : ''})` : `${fmtE(E.capCost(v), 0)} einmalig, danach ${fmtE(E.capCost(v) * 0.05, 0)} laufende Kosten je Quartal · Auslastung ${pctx(Math.min(1, v.customers / E.capacity(v)))}`}</small></span><button type="button" class="toggle ${d.capex ? 'on' : ''}" data-a="vwcap" aria-pressed="${d.capex}" aria-label="Kapazität ausbauen" ${v.cap.building ? 'disabled' : ''}></button></div>` : ''}
+    ${v.cap ? `<div class="vtog"><span><b>Kapazität ausbauen</b> ${info('capex')}<small>${v.cap.building ? `Ausbau läuft (${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'e' : ''})` : `${fmtE(E.capCost(v), 0)} einmalig, danach ${fmtE(E.capCost(v) * 0.05, 0)} laufende Kosten je Quartal · Auslastung ${pctx(Math.min(1, v.customers / E.capacity(v)))}`}</small></span><button type="button" class="toggle ${d.capex ? 'on' : ''}" data-a="vwcap" aria-pressed="${d.capex}" aria-label="Kapazität ausbauen" ${v.cap.building ? 'disabled' : ''}></button></div>${lotsHTML(v, d.capex)}` : ''}
     <div class="vfc" id="v-fc"></div>
     <div class="vbtns"><button type="button" class="btn sm ghost" data-a="vwreset" id="vw-reset">Zurücksetzen</button><button type="button" class="btn sm" data-a="vwset" id="vw-set">Kurs setzen</button></div>`;
 }
@@ -736,11 +736,26 @@ function ceoUpdate(v) {
   capxUpdate(v);
   inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
 }
+// Fabrik-Bauplatz: jede Kapazitätsstufe ein Grundstück. Gebaut = gefüllt, im Bau = Füllstand nach Baufortschritt, geplant = gestrichelt.
+// Nur Markup aus vorhandenen Feldern (Stufe, Bau-Uhr); der Füllstand ändert sich höchstens einmal je Takt.
+const FAB = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 21V10l6 3V10l6 3V6h3V3h3v18z"/></svg>';
+export function lotsHTML(v, plan) {
+  if (!v.cap) return ''; const L = v.cap.level, ck = (v.clk || []).find(c => c.k === 'cap'), b = v.cap.building;
+  const prog = b ? (ck && ck.S > 0 ? Math.min(1, Math.max(0.04, ck.s / ck.S)) : 0.5) : 0, n = Math.max(6, L + (b ? 1 : 0) + 2);
+  const per = l => E.capacity(v) / (L * Math.pow(1.6, L - 1)) * l * Math.pow(1.6, l - 1);
+  const cells = Array.from({ length: n }, (_, i) => {
+    const l = i + 1, on = l <= L, bld = b && l === L + 1, pl = !b && plan && l === L + 1, cls = on ? 'on' : bld ? 'bld' : pl ? 'plan' : '';
+    const t = on ? `Stufe ${l} gebaut` : bld ? `Stufe ${l} im Bau (${Math.round(prog * 100)} %)` : pl ? `Stufe ${l} geplant` : `Stufe ${l} frei`;
+    return `<li class="lot ${cls}" title="${t} · ${fmt(per(l), 0)} Kunden"><span class="lf"${bld ? ` style="transform:scaleY(${prog.toFixed(3)})"` : ''}></span>${on || bld || pl ? FAB : ''}<span class="ln">${l}</span><span class="sr">${t}</span></li>`;
+  }).join('');
+  const cap = E.capacity(v), use = cap > 0 && isFinite(cap) ? Math.min(1, v.customers / cap) : 0;
+  return `<div class="fab"><ul class="lots" aria-label="Fabrik-Bauplatz">${cells}</ul><div class="fab-use"><span>Auslastung <b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></span><i style="--u:${use.toFixed(3)}"></i><span class="num fg2">${fmt(v.customers, 0)} / ${fmt(cap, 0)}</span></div></div>`;
+}
 // Kapazitätsausbau nach dem Börsengang (Fabriken, Anlagen, Labore): feste Bauzeit statt Board-Periode
 function capxUpdate(v) {
   const box = $('#c-capx'); if (!box || !v.cap) return; const cap = E.capacity(v), cost = E.capCost(v), ck = (v.clk || []).find(c => c.k === 'cap');
   const left = ck ? Math.max(0, Math.ceil(ck.S - ck.s)) : 0, use = cap > 0 ? Math.min(1, v.customers / cap) : 0;
-  box.innerHTML = `<div class="lines"><div><span>Stufe</span><b class="num">${v.cap.level}</b></div><div><span>Auslastung</span><b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></div>
+  box.innerHTML = `${lotsHTML(v, true)}<div class="lines"><div><span>Stufe</span><b class="num">${v.cap.level}</b></div><div><span>Auslastung</span><b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></div>
     <div><span>Ausbau</span><b class="num">${fmtE(cost, 0)} einmalig · +${fmtE(cost * 0.05, 0)} je Quartal</b></div><div><span>Bauzeit</span><b>${v.cap.building ? `läuft – noch ${left} Tag${left === 1 ? '' : 'e'}` : `${E.CAP_DAYS_LISTED} Tage`}</b></div></div>
     <div class="vbtns"><button class="btn sm" data-a="cvcap" ${v.cap.building || v.cash < cost ? 'disabled' : ''}>${v.cap.building ? 'Ausbau läuft' : v.cash < cost ? 'Firmenkasse reicht nicht' : 'Kapazität ausbauen'}</button></div>`;
 }
