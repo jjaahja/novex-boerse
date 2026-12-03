@@ -39,7 +39,7 @@ export function render() {
 export function update() {
   const box = $('#ad-body'); if (!box) return;
   if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, vs: vsHTML, mk: mkHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
-  if (AD.tab === 'vs') drawVs();
+  if (AD.tab === 'vs') { drawVs(); drawTop(); }
   const px = $('#ad-mpx'), x = E.M.inst[AD.mid]; if (px && x) px.textContent = E.fmtPx(x, x.price);
   const hs = $('#ad-halt'); if (hs) hs.textContent = E.M.halt ? 'Handel ausgesetzt' : 'Handel läuft';
 }
@@ -221,8 +221,11 @@ function driversHTML(d) {
   if (d.trial && d.trial.phase < 4) warn.push(`Studie: ${d.trial.name}, ${pc(Math.min(1, d.trial.prog))} – Umsatz erst nach Zulassung`);
   const rows = [['Geschäftsmodell', esc(d.model)], ['Hyperscaling', d.hyperOk ? (d.hyper ? (d.ready ? 'an · bereit' : 'an · verfrüht') : (d.ready ? 'aus · bereit' : 'aus · nicht bereit')) : 'nicht möglich'], ['LTV/CAC', fmt(d.ratio, 1)], ['Churn je Quartal', pc(d.churn, 1)], ['Bruttomarge', pc(d.gm)], ['CAC / ARPU', `${fmtE(d.cac, 0)} / ${fmtE(d.arpu, 0)}`],
     ['Marktanteil', `${pc(d.share, 1)} · Grenze ${big(d.lim)}`], ...(d.cap !== null ? [['Kapazität', isFinite(d.cap) ? `Stufe ${d.capLvl} · ${fmt(d.cap, 0)} Kunden · ${pc(d.capUse || 0)}` : '–']] : []), ...(d.trial ? [['Studie', `${esc(d.trial.name)} · ${pc(Math.min(1, d.trial.prog))}`]] : []),
-    ['IPO-Schwelle', big(d.ipoArr) + ' ARR'], ['Budget je Quartal', big(d.budget)], ['Vertrieb / F&E', `${pc(d.rates.s)} / ${pc(d.rates.r)} der Kasse`]];
-  return `<div class="adm-drv"><div class="adm-kpi">${rows.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${warn.length ? `<ul class="adm-warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}</div>`;
+    ['IPO-Schwelle', big(d.ipoArr) + ' ARR'], ['Budget je Quartal', big(d.budget)], ['Vertrieb / F&E', `${pc(d.rates.s)} / ${pc(d.rates.r)} der Kasse`],
+    ['Kategorie', `${esc(d.catName)} (Stufe ${d.cat} von 4)`], ['Regionen', d.regs.length ? d.regs.map(r => ({ eu: 'EU', us: 'USA', asia: 'Asien' }[r] || r)).join(', ') : 'nur Heimatmarkt'],
+    ['Bewertungsdecke heute', `${big(d.ceilNow.lo)} – ${big(d.ceilNow.hi)}`], ['Decke bei Weltstandard', `${big(d.ceilTop.lo)} – ${big(d.ceilTop.hi)}`]];
+  const req = d.catReq ? `<div class="small" style="margin-top:8px"><b>Nächster Durchbruch: ${esc(d.catNext)}</b> ${info('vcat')}<div class="adm-req">${d.catReq.map(r => `<span class="${r[1] ? 'up' : 'dn'}">${r[1] ? '✓' : '✗'} ${esc(r[0])}</span>`).join('')}</div></div>` : '<div class="small up" style="margin-top:8px">Höchste Kategorie erreicht.</div>';
+  return `<div class="adm-drv"><div class="adm-kpi">${rows.map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${req}${warn.length ? `<ul class="adm-warn">${warn.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}</div>`;
 }
 function optHTML(op, f, ip) {
   if (!op) return ''; const p = op.pol, fc = op.fc, n = f.n - 1, pc = x => fmt(x * 100, 0) + ' %', q = r => r && r.q50 ? `${r.q50} Q` : r && r.listed ? 'börsennotiert' : '–';
@@ -239,12 +242,12 @@ function ipoHTML(ip, s) {
   if (!ip) return '';
   const q = n => `${n} ${n === 1 ? 'Quartal' : 'Quartalen'}`, d = t => t ? dShort(t) : '–';
   return `<div class="adm-ipo"><span class="small fg2">Börsengang realistisch ${info('vipo')}</span>${ip.q50 ? `<b class="adm-ipo-big">in ${q(ip.q50)}</b><span>Median, etwa ${d(ip.t50)} · Spanne ${ip.q10}–${ip.q90} Quartale (${d(ip.t10)} bis ${d(ip.t90)})</span>` : `<b class="adm-ipo-big">nicht in Sicht</b><span>in keinem simulierten Verlauf innerhalb von ${ip.maxQ} Quartalen</span>`}
-    <span class="small fg2">Chance innerhalb von ${ip.maxQ} Quartalen: <b>${fmt(ip.p * 100, 0)} %</b>${ip.fail > 0.01 ? ` · vorher insolvent: ${fmt(ip.fail * 100, 0)} %` : ''}${ip.need ? ` · mindestens noch ${q(ip.need)} bis zur Mindest-Historie` : ''} · 1 Quartal = ${ip.qd} Handelstage (Board-Periode)</span></div>`;
+    <span class="small fg2">Chance innerhalb von ${ip.maxQ} Quartalen: <b>${fmt(ip.p * 100, 0)} %</b>${ip.fail > 0.01 ? ` · vorher insolvent: ${fmt(ip.fail * 100, 0)} %` : ''}${ip.need ? ` · mindestens noch ${q(ip.need)} bis zur Mindest-Historie` : ''} · 1 Quartal = ${ip.qd} Tage (Board-Periode)</span></div>`;
 }
 function vsDetail() {
   const s = AD.vs.find(z => z.owner === AD.vsel); if (!s) return ''; const k = AD.vk || 'val', fc = AD.vfc && AD.vfc.owner === s.owner ? AD.vfc.f : null, ip = AD.vfc && AD.vfc.owner === s.owner ? AD.vfc.ip : null, listed = s.status === 'public_listed';
   const full = AD.vfull && AD.vfull.owner === s.owner ? AD.vfull.v : null, drv = full ? E.ventureDrivers(full) : null, scs = full ? E.simScenarios(full) : ['cur'], sc = scs.includes(AD.vscen) ? AD.vscen : 'cur';
-  const kpi = [[listed ? 'Marktkapitalisierung' : 'Bewertung', big(s.val)], ['ARR', big(s.arr)], ['Kasse', big(s.cash)], ['Runway', s.runway === null ? 'unbegrenzt' : fmt(s.runway, 1) + ' Monate'], ['Gründeranteil', fmt((s.founder || 0) * 100, 1) + ' %'], ['Board', fmt(s.board || 0, 0)], ['Moral', s.moral === null ? '–' : fmt(s.moral * 100, 0) + ' %'], ['Quartale', `${(s.hist || []).length} × ${s.qd} Handelstage`]];
+  const kpi = [[listed ? 'Marktkapitalisierung' : 'Bewertung', big(s.val)], ['ARR', big(s.arr)], ['Kasse', big(s.cash)], ['Runway', s.runway === null ? 'unbegrenzt' : fmt(s.runway, 1) + ' Monate'], ['Gründeranteil', fmt((s.founder || 0) * 100, 1) + ' %'], ['Board', fmt(s.board || 0, 0)], ['Moral', s.moral === null ? '–' : fmt(s.moral * 100, 0) + ' %'], ['Quartale', `${(s.hist || []).length} × ${s.qd} Tage`]];
   const keys = Object.keys(VK).filter(x => fc || !['share', 'moral'].includes(x)), S = fc ? fc.sum : null, n = AD.vn || 8, job = AD.vjob && AD.vjob.owner === s.owner ? AD.vjob : null;
   const end = fc ? `<div class="tbl"><table><thead><tr><th>Kennzahl in ${n} Quartalen (${dShort(fc.t[fc.n - 1])})</th><th class="num">Pessimistisch (P10)</th><th class="num">Median</th><th class="num">Optimistisch (P90)</th></tr></thead><tbody>${Object.entries(E.FC_KEYS).map(([key, l]) => { const a = fc.k[key], f = key === 'cust' ? (x => fmt(x, 0)) : ['pmf', 'share', 'moral'].includes(key) ? fmtK(key) : big; return `<tr><td>${l}</td><td class="num">${f(a.p10[fc.n - 1])}</td><td class="num"><b>${f(a.p50[fc.n - 1])}</b></td><td class="num">${f(a.p90[fc.n - 1])}</td></tr>`; }).join('')}</tbody></table></div>
     <div class="lines"><div><span>Insolvenzrisiko im Zeitraum</span><b class="${S.fail > 0.2 ? 'dn' : ''}">${fmt(S.fail * 100, 0)} %</b></div>${S.ipoP === null ? '' : `<div><span>Börsenreif innerhalb von ${n} Quartalen</span><b>${fmt(S.ipoP * 100, 0)} %</b></div>`}<div><span>Wahrscheinliche Phase am Ende</span><b>${S.stage < 0 ? 'insolvent' : STG[S.stage] || '–'}</b></div>
@@ -261,6 +264,7 @@ function vsDetail() {
       ${listed ? '' : `<label class="adm-f small"><input type="checkbox" id="ad-vvc" ${AD.vvc === false ? '' : 'checked'}> VC-Runden annehmen</label>`}
       <button class="btn sm" data-a="advfc" ${full && !job ? '' : 'disabled'}>${job ? `Rechne … ${fmt(job.p * 100, 0)} %` : fc ? 'Neu berechnen' : 'Prognose berechnen'}</button>${info('vforecast')}</div>
     ${dayHTML(s, AD.vfull && AD.vfull.owner === s.owner ? AD.vfull : null)}
+    ${topHTML(s, full)}
     ${AD.vfc && AD.vfc.owner === s.owner ? optHTML(AD.vfc.opt, fc, ip) : ''}${ipoHTML(ip, s)}${end}
     ${(s.hist || []).length ? `<details><summary class="small">Bisherige Quartale (${s.hist.length})</summary><div class="tbl"><table><thead><tr><th>Quartal</th><th class="num">ARR</th><th class="num">Umsatz</th><th class="num">EBIT</th><th class="num">Kasse</th><th class="num">Kunden</th><th class="num">${listed ? 'Marktkap.' : 'Bewertung'}</th></tr></thead><tbody>${s.hist.slice().reverse().map(q => `<tr><td>${esc(q.q || dShort(q.t))}</td><td class="num">${big(q.arr)}</td><td class="num">${big(q.rev)}</td><td class="num ${q.ebit < 0 ? 'dn' : ''}">${big(q.ebit)}</td><td class="num">${big(q.cash)}</td><td class="num">${fmt(q.cust || 0, 0)}</td><td class="num">${big(q.val)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}</section>`;
 }
@@ -329,5 +333,40 @@ actions.advday = () => {
     const b = document.querySelector('[data-a=advday]'); if (b) b.textContent = `${job.lbl} … ${fmt(job.p * 100, 0)} %`;
     if (adv && adv.done) { AD.vdjob = null; AD.vday = { owner: s.owner, r: adv.result() }; bump(); } else setTimeout(tick, 0);
   };
+  bump(); setTimeout(tick, 0);
+};
+
+/* ---------- Weg zur Spitze: wann erreicht das Startup die Bewertung des wertvollsten Konzerns? ---------- */
+const topList = () => E.M.ids.map(id => E.M.inst[id]).filter(x => x && x.cls === 'stock' && !x.delisted && !x.player).sort((a, b) => b.price * b.shares - a.price * a.shares).slice(0, 6);
+function topHTML(s, full) {
+  if (s.status !== 'private_startup' && s.status !== 'public_listed') return '';
+  const T = AD.vtop && AD.vtop.owner === s.owner ? AD.vtop : null, r = T && T.r, job = AD.vtjob && AD.vtjob.owner === s.owner ? AD.vtjob : null, L = topList(), sel = AD.vgoal || (L[0] && L[0].id) || 'own';
+  const btn = `<button class="btn sm" data-a="advtop" ${full && !job ? '' : 'disabled'}>${job ? `Rechne … ${fmt(job.p * 100, 0)} %` : r ? 'Neu berechnen' : 'Weg berechnen'}</button>`;
+  const head = `<div class="adm-acts" style="margin:0"><b>Weg zur Spitze</b><span class="adm-f"><span class="small fg2">Ziel</span><select class="inp" id="ad-goal">${L.map(x => `<option value="${x.id}" ${sel === x.id ? 'selected' : ''}>${esc(x.name)} (${big(x.price * x.shares)})</option>`).join('')}<option value="own" ${sel === 'own' ? 'selected' : ''}>Eigener Betrag …</option></select>${sel === 'own' ? `<input class="inp" id="ad-goalv" placeholder="z. B. 1 Bio." value="${esc(AD.vgoalv || '')}" style="max-width:130px">` : ''}</span>${btn}${info('vtop')}</div>`;
+  if (!r) return `<div class="adm-day">${head}<p class="small fg2" style="margin:4px 0 0">Spielt das Startup bis zu drei Jahre mit der besten Strategie weiter – inklusive Produktbaum, Expansion, Kategorie-Durchbrüchen und Börsengang – und zeigt, ob und wann es das Ziel erreicht.</p></div>`;
+  const nm = { cat1: 'Durchbruch Segment', cat2: 'Durchbruch Neue Kategorie', cat3: 'Durchbruch Plattform', cat4: 'Durchbruch Weltstandard', ipo: 'Börsengang', reg_us: 'Expansion USA', reg_asia: 'Expansion Asien', reg_eu: 'Expansion EU' };
+  const day = d => d === null ? '–' : `Tag ${d} (${dShort(r.t0 + d * 864e5)})`;
+  return `<div class="adm-day">${head}
+    <div class="adm-ipo" style="margin:0"><span class="small fg2">${esc(T.label)} (${big(r.goal)})</span>${r.p > 0 ? `<b class="adm-ipo-big">${r.p >= 0.5 ? 'erreichbar' : 'möglich'}: ${fmt(r.p * 100, 0)} % der Verläufe</b><span>Median nach ${r.d50} Tagen (${r.q50} Quartale), etwa ${dShort(r.t0 + r.d50 * 864e5)} · Spanne ${r.d10}–${r.d90} Tage</span>` : `<b class="adm-ipo-big">in ${fmt(r.maxDays / 365, 0)} Jahren nicht erreicht</b><span>Bewertung am Ende im Median ${big(r.endVal)} – ${fmt(r.endVal / r.goal * 100, 1)} % des Ziels</span>`}
+      ${r.fail > 0.01 ? `<span class="small dn">Insolvent vorher: ${fmt(r.fail * 100, 0)} %</span>` : ''}</div>
+    <canvas class="chart adm-fan" id="ad-top"></canvas>
+    <div class="tbl"><table><thead><tr><th>Meilenstein</th><th class="num">Erreicht in</th><th class="num">Median</th></tr></thead><tbody>${r.ms.map(m => `<tr><td>${nm[m.k] || m.k}</td><td class="num">${fmt(m.p * 100, 0)} %</td><td class="num">${day(m.d50)}</td></tr>`).join('')}</tbody></table></div>
+    ${r.unmet.length ? `<div class="small"><b>Engpässe</b> (Tage, an denen die Bedingung für den nächsten Durchbruch fehlte, je Verlauf): ${r.unmet.map(u => `${esc(u.k)} – ${fmt(u.days, 0)} Tage`).join(' · ')}</div>` : ''}
+    <p class="small fg2">${r.runs} Verläufe mit ${T.pol ? 'der optimalen Strategie' : 'den aktuellen Reglern'} und Wachstumspfad (Produktbaum, Kapazität vor dem Börsengang, Expansion USA → Asien → EU, Durchbrüche sobald die Bedingungen erfüllt sind, Börsengang bei Börsenreife). Nach dem Börsengang folgt der Kurs wie im Spiel nur schrittweise mit jedem Quartalsbericht. Das Ziel ist die heutige Bewertung; der Konzern selbst wächst im Spiel weiter. Nicht enthalten: Kartellverfahren, Rivalen-Angriffe und Krisen.</p></div>`;
+}
+function drawTop() {
+  const cv = $('#ad-top'), T = AD.vtop && AD.vtop.owner === AD.vsel ? AD.vtop : null; if (!cv || !T || !T.r) return;
+  drawFan(cv, [], Object.assign({ t: T.r.fan.t }, T.r.fan), { fmt: short, lines: [{ v: T.r.goal, label: T.label }] });
+}
+document.addEventListener('change', ev => { if (ev.target.id === 'ad-goal') { AD.vgoal = ev.target.value; bump(); } if (ev.target.id === 'ad-goalv') AD.vgoalv = ev.target.value; });
+actions.advtop = () => {
+  const s = AD.vs.find(z => z.owner === AD.vsel), full = AD.vfull && AD.vfull.owner === AD.vsel ? AD.vfull.v : null; if (!s || !full || (AD.vtjob && AD.vtjob.owner === s.owner)) return;
+  const L = topList(), sel = AD.vgoal || (L[0] && L[0].id); let goal, label;
+  if (sel === 'own') { goal = parseNum(val('ad-goalv') || AD.vgoalv); label = 'Eigenes Ziel'; if (!(goal > 0)) return toast('Bitte einen Zielbetrag eingeben, z. B. 1 Bio.', 'dn'); }
+  else { const x = E.M.inst[sel]; goal = x.price * x.shares; label = x.name; }
+  const pol = AD.vfc && AD.vfc.owner === s.owner && AD.vfc.opt ? AD.vfc.opt.pol : null, t0 = Math.max(E.M.t, ((s.hist || [])[(s.hist || []).length - 1] || {}).t || 0);
+  const j = E.goalJob(full, { goal, maxDays: 1095, pol: pol ? Object.assign({}, pol, { path: 'auto' }) : { path: 'auto' }, vc: AD.vvc !== false, now: t0 }), job = AD.vtjob = { owner: s.owner, p: 0 };
+  const tick = () => { if (AD.vtjob !== job) return; const a = performance.now(); while (performance.now() - a < 40 && !j.done) j.step(1); job.p = j.progress; const b = document.querySelector('[data-a=advtop]'); if (b) b.textContent = `Rechne … ${fmt(job.p * 100, 0)} %`;
+    if (j.done) { AD.vtjob = null; AD.vtop = { owner: s.owner, r: Object.assign(j.result(), { t0 }), label, pol: !!pol }; bump(); } else setTimeout(tick, 0); };
   bump(); setTimeout(tick, 0);
 };

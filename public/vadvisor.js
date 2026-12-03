@@ -4,7 +4,7 @@
 // Quartale fortgeschrieben. Verglichen wird mit „heute nichts tun“ – mit denselben Zufallszahlen (Common Random Numbers).
 // Alles läuft in einem Sandkasten: Markt, News und ENV werden nach jeder Bewertung exakt zurückgesetzt.
 import { M, ENV, setEnv } from './engine.js';
-import { simRun, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf } from './venture.js';
+import { simRun, vIpo, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf } from './venture.js';
 import { PRODUCT_TREE, CAMPAIGNS, EXECS } from './data.js';
 import { RELEASE, REACTIONS, launchResolve, releaseSeed } from './venture-play.js';
 import { LEAD_OPS, REGIONS, LEAKS, TASKS, taskPhase } from './venture-ops.js';
@@ -29,11 +29,11 @@ export function sandbox(fn) {
 }
 
 /* ---------- Bewertung: Mittelwert des Gründeranteils nach H Quartalen + Veränderung des Privatvermögens ---------- */
-function score(A0, X, H, R, seed, vc) {
+function score(A0, X, H, R, seed, vc, cont) {
   let own = 0, fail = 0; const v = X.venture;
   for (let r = 0; r < R; r++) {
     Math.random = rng(seed + r * 7919);
-    const res = simRun(v, { periods: H, full: true, Ax: X, vc }), last = res.rec[H - 1];
+    const res = simRun(v, { periods: H, full: true, Ax: X, vc, pol: cont }), last = res.rec.filter(Boolean)[H - 1] || res.rec[res.rec.length - 1];
     if (res.dead || !last) fail++; else own += last.own;
   }
   return { own: own / R, fail: fail / R, cash: X.cash - A0.cash, total: own / R + (X.cash - A0.cash) };
@@ -96,6 +96,7 @@ export function candidates(A, o = {}) {
   for (const r in REGIONS) add('reg', 'Expansion', `Expansion nach ${REGIONS[r].name}`, X => vExpand(X, { r }));
   add('break', 'Expansion', 'Kategorie-Durchbruch starten', X => vBreak(X));
   if (priv) add('office', 'Betrieb', 'Büro vergrößern', X => vOffice(X));
+  if (priv && v.stage >= 3) for (const [band, nm] of [['cons', 'konservativ'], ['fair', 'marktgerecht'], ['aggr', 'aggressiv']]) add('ipo', 'Börsengang', `Börsengang heute (Preisspanne ${nm}, 25 % Streubesitz)`, X => vIpo(X, { band, float: 0.25, lock: 60 }));
   for (const role in EXECS) if (!(v.execs || {})[role]) for (const a of EXECS[role].a) for (const esop of [false, true]) add('hire' + role, 'Personal', `${EXECS[role].name} einstellen (${a.name || a.k}${esop ? ', mit ESOP' : ', Gehalt'})`, X => hire(X, { role, k: a.k, esop }));
   if (priv && v.secWin) for (const p of [0.3, 0.6, 1]) add('sec', 'Privat', `Secondary: ${pc(p)} des möglichen Anteils verkaufen`, X => vSecondary(X, { p }));
   if (priv && A.cash > 1000) for (const f of [0.1, 0.3]) add('fund', 'Privat', `${pc(f)} des Privatvermögens ins Startup einlegen`, X => fund(X, Math.floor(A.cash * f)));
@@ -106,9 +107,11 @@ export function candidates(A, o = {}) {
 /* ---------- Ablauf in Häppchen: Strategie (optional), Basis, Kandidaten, kombinierter Plan ---------- */
 export function advisorJob(A, o = {}) {
   const v = A.venture, listed = v && v.status === 'public_listed', H = o.H || (listed ? 2 : Math.max(2, Math.min(8, o.periods || 6))), R = o.runs || 20, seed = o.seed || 4242, vc = o.vc !== false;
+  // Fortsetzung nach heute: der Spieler spielt gut weiter (Wachstumspfad: Expansion, Durchbrüche, Börsengang; Kapazität bei Bedarf)
+  const cont = o.cont || { path: 'auto', cap: v && vm(v).cap ? 'auto' : undefined };
   let cands = null, base = null, i = 0, plan = null, done = false; const res = [];
   const steps = () => (cands ? cands.length : 60) + 2;
-  function evalOne(apply) { return sandbox(() => { const X = clone(A), f0 = X.venture.focus || 0; const err = apply ? apply(X) : null; if (err) return { err }; const f = Math.max(0, f0 - (X.venture.focus || 0)); return Object.assign(score(A, X, H, R, seed, vc), { f }); }); }
+  function evalOne(apply) { return sandbox(() => { const X = clone(A), f0 = X.venture.focus || 0; const err = apply ? apply(X) : null; if (err) return { err }; const f = Math.max(0, f0 - (X.venture.focus || 0)); return Object.assign(score(A, X, H, R, seed, vc, cont), { f }); }); }
   return {
     get done() { return done; }, get progress() { return done ? 1 : (res.length + (base ? 1 : 0)) / steps(); },
     step(n = 1) {
