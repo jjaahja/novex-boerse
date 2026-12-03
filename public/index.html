@@ -5,28 +5,33 @@
 <title>NOVEX Börse</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e0d" media="(prefers-color-scheme: dark)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
 <style>
 :root{
-  /* Neobroker-Layout: ruhige weiße Fläche, eine Schrift, 1px-Linien, Farbe nur für Kursbewegungen */
-  --bg:#ffffff; --bg2:#f4f4f5; --fg:#0d0d0f; --fg2:#55555d; --mute:#8b8b94; --line:#ececee; --line2:#dcdce0;
+  /* Broker 2.0: warmes Grau, 1px-Linien, Zahlen in Mono-Schrift, Kennfarbe je Spielsystem, Fläche folgt der Marktstimmung */
+  --bg:#fbfaf8; --bg2:#f0eeea; --fg:#141413; --fg2:#5f5c57; --mute:#8c8880; --line:#e9e6e1; --line2:#d8d4cd;
+  --sys-mkt:#0e6b70; --sys-ven:#6d4bd8; --sys-bank:#1f5fa8; --sys-mac:#9a5d00; --sys-pulse:#b8336f;
   --up:#0b8a4c; --dn:#d1293d; --upbg:rgba(11,138,76,.09); --dnbg:rgba(209,41,61,.08); --warn:#b26a00; --warnbg:rgba(178,106,0,.1);
-  --btn:#0d0d0f; --btnfg:#ffffff; --scrim:rgba(13,13,15,.32); --pop:0 10px 30px rgba(13,13,15,.08);
-  --f:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --btn:#141413; --btnfg:#fbfaf8; --scrim:rgba(20,20,19,.32); --pop:0 10px 30px rgba(20,20,19,.08);
+  --f:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --fn:'Geist Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --mood:var(--line); --moodbg:transparent;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0b0b0c; --bg2:#18181b; --fg:#f2f2f4; --fg2:#b4b4bc; --mute:#7a7a84; --line:#212125; --line2:#303036;
+  --bg:#0e0e0d; --bg2:#1b1a18; --fg:#f3f1ec; --fg2:#aaa69e; --mute:#7d7a73; --line:#24231f; --line2:#35332e;
+  --sys-mkt:#46b8bd; --sys-ven:#a68cff; --sys-bank:#6ea8ef; --sys-mac:#e0a040; --sys-pulse:#f07ab2;
   --up:#33c27a; --dn:#ff5d5d; --upbg:rgba(51,194,122,.12); --dnbg:rgba(255,93,93,.11); --warn:#f0a63a; --warnbg:rgba(240,166,58,.13);
-  --btn:#f2f2f4; --btnfg:#0b0b0c; --scrim:rgba(0,0,0,.55); --pop:0 10px 30px rgba(0,0,0,.5); color-scheme:dark; } }
+  --btn:#f3f1ec; --btnfg:#0e0e0d; --scrim:rgba(0,0,0,.55); --pop:0 10px 30px rgba(0,0,0,.5); color-scheme:dark; } }
 :root[data-theme="dark"]{
-  --bg:#0b0b0c; --bg2:#18181b; --fg:#f2f2f4; --fg2:#b4b4bc; --mute:#7a7a84; --line:#212125; --line2:#303036;
+  --bg:#0e0e0d; --bg2:#1b1a18; --fg:#f3f1ec; --fg2:#aaa69e; --mute:#7d7a73; --line:#24231f; --line2:#35332e;
+  --sys-mkt:#46b8bd; --sys-ven:#a68cff; --sys-bank:#6ea8ef; --sys-mac:#e0a040; --sys-pulse:#f07ab2;
   --up:#33c27a; --dn:#ff5d5d; --upbg:rgba(51,194,122,.12); --dnbg:rgba(255,93,93,.11); --warn:#f0a63a; --warnbg:rgba(240,166,58,.13);
-  --btn:#f2f2f4; --btnfg:#0b0b0c; --scrim:rgba(0,0,0,.55); --pop:0 10px 30px rgba(0,0,0,.5); color-scheme:dark; }
+  --btn:#f3f1ec; --btnfg:#0e0e0d; --scrim:rgba(0,0,0,.55); --pop:0 10px 30px rgba(0,0,0,.5); color-scheme:dark; }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0}
@@ -551,6 +556,41 @@ button.pav{border:0;padding:0;cursor:pointer}
 @media (max-width:560px){.ladder{grid-template-columns:1fr 1fr}}
 input[type=range]{width:100%;accent-color:var(--fg)}
 .stage{font-size:12px;color:var(--fg2)}
+/* Broker 2.0: Zahlen in Mono-Schrift */
+.big,.pos .big2,.val b,.val small,.figs b,.delta .up,.delta .dn,.num{font-family:var(--fn)}
+.figs b.txt{font-family:var(--f);font-weight:600;letter-spacing:-.01em}
+.big{font-weight:500;letter-spacing:-.045em}
+.pos .big2{font-weight:500;letter-spacing:-.04em}
+.figs b{font-weight:500;letter-spacing:-.02em}
+.val b{letter-spacing:-.01em}
+@media (max-width:560px){.big{font-size:34px}}
+/* Kennfarbe je Spielsystem: Punkt in der Navigation */
+.tabs [data-sys]::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--sys);margin-left:6px;vertical-align:1px}
+[data-sys="mkt"]{--sys:var(--sys-mkt)} [data-sys="ven"]{--sys:var(--sys-ven)} [data-sys="bank"]{--sys:var(--sys-bank)} [data-sys="mac"]{--sys:var(--sys-mac)} [data-sys="pulse"]{--sys:var(--sys-pulse)}
+.vchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+#c-head .vchips{margin:-4px 0 14px}
+.vchip{font-size:12px;border-radius:999px;padding:3px 10px;background:color-mix(in srgb,var(--sys-ven) 10%,transparent);color:var(--fg2);white-space:nowrap}
+.vchip b{color:var(--sys-ven);font-weight:600}
+/* Bewegte Zahlen: Kurswert blinkt bei Änderung (Klasse kommt mit dem neuen Markup, kein Reflow), Depot-Zeilen nach Tagesperformance getönt */
+.val{padding:1px 4px;margin-right:-4px;position:relative;isolation:isolate}
+/* Blinken nur über opacity eines Pseudo-Elements → Compositor statt Neuzeichnen */
+.val.flash-up,.val.flash-dn{animation:none}
+.val.flash-up::before,.val.flash-dn::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:6px;opacity:0;animation:flo .9s ease-out 1}
+.val.flash-up::before{background:color-mix(in srgb,var(--up) 22%,transparent)} .val.flash-dn::before{background:color-mix(in srgb,var(--dn) 22%,transparent)}
+@keyframes flo{from{opacity:1}to{opacity:0}}
+.r.tone-up{background:linear-gradient(90deg,var(--upbg),transparent 55%)} .r.tone-dn{background:linear-gradient(90deg,var(--dnbg),transparent 55%)}
+.rq .r.tone-up,.rq .r.tone-dn{padding-left:8px;margin-left:-8px;border-radius:10px 0 0 10px}
+/* Live-Punkt: ein Ring je Takt (Status wird pro Takt neu gezeichnet), nur transform/opacity → läuft auf dem Compositor, kein Neuzeichnen */
+.status .dot.on{position:relative}
+.status .dot.on::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--up);opacity:0;animation:ping 1.6s ease-out 1}
+@keyframes ping{from{transform:scale(1);opacity:.55}to{transform:scale(2.8);opacity:0}}
+/* Marktstimmung: Fläche, Kopflinie und Gesamtwert folgen deinem Börsentag */
+:root[data-mood="good"]{--mood:var(--up);--moodbg:color-mix(in srgb,var(--up) 7%,transparent)}
+:root[data-mood="bad"]{--mood:var(--dn);--moodbg:color-mix(in srgb,var(--dn) 7%,transparent)}
+body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repeat,var(--bg)}
+:root[data-mood="good"] .hdr,:root[data-mood="bad"] .hdr{border-bottom-color:var(--mood);box-shadow:0 1px 0 var(--mood)}
+:root[data-mood="good"] #h-total,:root[data-mood="bad"] #h-total{color:var(--mood)}
+.hdr{transition:box-shadow .6s,border-color .6s} #h-total{transition:color .6s}
 </style>
 </head>
 <body>
