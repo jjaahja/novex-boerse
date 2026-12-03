@@ -191,10 +191,12 @@ export function forecast(v, patch = {}, days) {
 // Admin-Prognose: mehrere Perioden mit dem echten Tagesmodell (Hyperscaling, Unit Economics, Kapazität, Studien, Marktgrenzen).
 // Monte-Carlo über Quartals-Schwankungen und Studienausgänge. Rechnet nur auf Kopien – keine News, Notizen oder Marktänderungen.
 // scen: 'cur' (aktueller Kurs), 'hyperOn', 'hyperOff', 'cap' (Kapazität jetzt ausbauen). onPath(i, rec) nach jedem Lauf.
-export const SIM_SCEN = { cur: 'Aktueller Kurs', hyperOn: 'Hyperscaling an', hyperOff: 'Hyperscaling aus', capAuto: 'Kapazität bei Bedarf ausbauen', optimal: 'Optimal' };
-export function simScenarios(v) { const m = vm(v), o = ['cur']; if (m.hyper && v.status === 'private_startup') o.push(v.hyper && v.hyper.on ? 'hyperOff' : 'hyperOn'); if (m.cap && v.cap) o.push('capAuto'); if (v.status === 'private_startup' || v.status === 'public_listed') o.push('optimal'); return o; }
+export const SIM_SCEN = { cur: 'Aktueller Kurs', hyperOn: 'Hyperscaling an', hyperOff: 'Hyperscaling aus', capAuto: 'Kapazität bei Bedarf ausbauen', path: 'Wachstumspfad', optimal: 'Optimal' };
+export function simScenarios(v) { const m = vm(v), o = ['cur']; if (m.hyper && v.status === 'private_startup') o.push(v.hyper && v.hyper.on ? 'hyperOff' : 'hyperOn'); if (m.cap && v.cap) o.push('capAuto'); if ((v.cat || 0) < CATS.length - 1 || v.status === 'private_startup') o.push('path'); if (v.status === 'private_startup' || v.status === 'public_listed') o.push('optimal'); return o; }
 export function simRun(v, o = {}) {
-  const N = Math.max(1, o.periods || 8), m = vm(v), listed = v.status === 'public_listed', x = listed ? I(v.listedId) : null, val0 = valuation(v) || 1, mcap0 = x ? x.price * x.shares : val0;
+  const N = Math.max(1, o.periods || 8), m = vm(v), listed0 = v.status === 'public_listed', x = listed0 ? I(v.listedId) : null, val0 = valuation(v) || 1, mcap0 = x ? x.price * x.shares : val0;
+  // Börsenwert nach dem Spiel-Mechanismus report(): Kurs bewegt sich je Quartalsbericht, eine Unterbewertung wird nur schrittweise aufgeholt (max. +0,9 log je Quartal)
+  let mcap = mcap0, gEst = x && x.fin ? x.fin.g : 0.6, lastRev = 0; const vol = m.hyper ? 0.55 : 0.42;
   const w = JSON.parse(JSON.stringify(v)); w._sim = 1; w.log = []; if (!o.full) { w.clk = []; w.inbox = []; } migrate(w);
   // o.full (nur im Sandkasten des Tagesberaters): laufende Uhren (Produktknoten, Angriffe, Audits, Expansion …) und Fokus wie daily()
   const Ax = o.full ? Object.assign({}, o.Ax || { cash: 0 }, { venture: w }) : null;
@@ -204,10 +206,11 @@ export function simRun(v, o = {}) {
   const pol = Object.assign({}, o.pol || {}); if (o.scen === 'capAuto') pol.cap = 'auto';
   if (pol.sR !== undefined || pol.rR !== undefined) { const r = ratesOf(w); w.sR = clamp(pol.sR ?? r.s, 0, 0.6); w.rR = clamp(pol.rR ?? r.r, 0, 0.6); }
   if (pol.pl !== undefined) w.pl = clamp(pol.pl, 0.8, 1.3); if (pol.eff !== undefined) w.eff = clamp(pol.eff, 0, 1);
-  if (pol.hyper && m.hyper && !listed) w.hyper = { on: pol.hyper === 'auto' && hyperReady(w), since: w.qi };
-  const capRule = pol.cap === 'auto' && m.cap && w.cap;
+  if (pol.hyper && m.hyper && !listed0) w.hyper = { on: pol.hyper === 'auto' && hyperReady(w), since: w.qi };
+  const pathRule = pol.path === 'auto' || o.scen === 'path', capRule = (pol.cap === 'auto' || pathRule) && m.cap && w.cap, isL = () => w.status === 'public_listed'; // Wachstumspfad baut Kapazität bei Bedarf aus
+  if (o.scen === 'path' && m.cap && w.cap) pol.cap = 'auto';
   w.rel = w.rel || { n: 0, next: (w.age || 0) + 8 }; let caps = 0, rels = 0;
-  const A = { cash: 0 }, rec = []; let dead = false, own = founderPct(w), ipoAt = -1, prem = 0, capHit = 0, tamHit = 0, lastBridge = -9, fails = w.fail || 0, lastCap = -9, rounds = 0, bridges = 0, deals = 0;
+  const A = { cash: 0 }, rec = [], catAt = {}, regAt = {}, unmet = {}; let days = 0, ipoSimAt = -1, goalAt = -1, nodes = 0, dead = false, own = founderPct(w), ipoAt = -1, prem = 0, capHit = 0, tamHit = 0, lastBridge = -9, fails = w.fail || 0, lastCap = -9, rounds = 0, bridges = 0, deals = 0;
   for (let i = 0; i < N; i++) {
     if (dead) { rec.push(null); continue; }
     w.shk = drawShock(w); setBudget(w); w.cur = blankCur(); w.day = 0; const qd = qDays(w);
@@ -235,6 +238,23 @@ export function simRun(v, o = {}) {
       // Kapazität: Ausbau läuft in Tagen wie die Spiel-Uhr (cap.qLeft × capDays, auch nach dem Börsengang); Regel prüft täglich wie ein aktiver Spieler
       if (w.cap && w.cap.building) { if (w.cap.dLeft === undefined) w.cap.dLeft = Math.max(1, w.cap.qLeft || 1) * capDays(w); if (--w.cap.dLeft <= 0) { w.cap.level++; w.cap.building = 0; w.cap.wear = 0; delete w.cap.dLeft; } }
       if (capRule && !w.cap.building && isFinite(capacity(w)) && w.customers >= 0.85 * capacity(w)) { const cc = capCost(w); if (w.cash >= cc) { w.cash -= cc; w.cur.capex += cc; w.capexSum = (w.capexSum || 0) + cc; w.cap.building = 1; w.cap.qLeft = Math.max(1, m.cap.q + (ex(w, 'coo').capQ || 0)); w.cap.dLeft = w.cap.qLeft * capDays(w); caps++; } }
+      // Wachstumspfad (pol.path): Expansion und Kategorie-Durchbrüche wie vExpand/vBreak, sobald möglich; Dauer in Tagen wie die Spiel-Uhren
+      if (pathRule) {
+        // Produktbaum wie vFocus('node', saubere Architektur): Fortschritt über das F&E-Budget (wie daily), Abschluss wie clockDone
+        if (!w._nodeT && !(w.clk || []).some(c => c.k === 'node') && (!Ax || (w.focus || 0) >= FOCUS.cost.clean)) { const T3 = PRODUCT_TREE[w.model] || [], tt = (w.tree || []).findIndex((n, k) => !n && (k === 0 || (w.tree[k - 1] && w.tree[k - 1].d)));
+          if (tt >= 0 && T3[tt]) { const N = T3[tt].find(z => z.tags.some(g => (w.radar || []).includes(g))) || T3[tt][0]; w._nodeT = { t: tt, n: N.k, s: 0, S: NODE_STEPS[tt] }; if (Ax) w.focus -= FOCUS.cost.clean; } }
+        if (w._nodeT) { const nt = w._nodeT, st = NODE_COST[nt.t] * nodeScale(w) / NODE_STEPS[nt.t]; nt.s += Math.min(1, st > 0 ? (w.cur.rd - rd0) / st : 1) * nodeSpeed(w);
+          if (nt.s >= nt.S - 1e-9) { const N = nodeOf(w, nt.t, nt.n); w.tree[nt.t] = { k: nt.n, d: 1, m: 'clean' }; if (N.tags.some(g => (w.radar || []).includes(g))) { w.hits = (w.hits || 0) + 1; w.pmf = clamp(w.pmf + 0.05, 0, 1); } else w.miss = (w.miss || 0) + 1;
+            if (N.fx.pat) { (w.pat = w.pat || []).push({ k: nt.n, n: N.name, d: 120, D: 120, v: N.fx.pat * (1 + w.stage) }); if (w.pat.length > 3) w.pat.shift(); } if (w.trial) w.pmf = clamp(w.pmf + 0.03, 0, 1); nodes++; delete w._nodeT; } }
+        if (w._regT && --w._regT.d <= 0) { (w.reg2 = w.reg2 || []).push(w._regT.r); if (w._regT.r === 'eu') w.reg = { until: w.qi + 1 }; regAt[w._regT.r] = days + d; delete w._regT; }
+        if (w._catT && --w._catT.d <= 0) { w.cat = w._catT.n; w.quality = clamp(w.quality - 0.04, 0, 1.15); catAt[w.cat] = days + d; delete w._catT; }
+        const nextR = ['us', 'asia', 'eu'].find(r => !(w.reg2 || []).includes(r));
+        if (nextR && !w._regT && regionOpen(w) && !(w.clk || []).some(c => c.k === 'reg') && (!Ax || (w.focus || 0) >= 2)) { const rc = regionCost(w); if (w.cash >= rc) { w.cash -= rc; w.cur.mkt += rc; if (Ax) w.focus -= 2; w._regT = { r: nextR, d: REGIONS[nextR].days }; } }
+        const nC = (w.cat || 0) + 1;
+        if (CATS[nC] && !w._catT && !(w.clk || []).some(c => c.k === 'cat')) { const req = catReq(w, vShare(w)), miss = req.filter(r => !r[1]);
+          if (!miss.length && (!Ax || (w.focus || 0) >= CAT_FOCUS)) { const cc = catCost(w); if (w.cash >= cc) { w.cash -= cc; w.cur.mkt += cc; if (Ax) w.focus -= CAT_FOCUS; w._catT = { n: nC, d: CATS[nC].days }; } }
+          else for (const r of miss) unmet[r[0]] = (unmet[r[0]] || 0) + 1; }
+      }
       // Ausfälle unter Last (daily): technische Schuld bei Hyperscaling
       if (w.hyper && w.hyper.on && Math.random() < 0.03 * (w.debt || 0)) { w.customers *= 0.97; w.quality = clamp(w.quality - 0.03, 0.3, 1.15); }
       if (w.pat && w.pat.length) { for (const pt of w.pat) pt.d--; w.pat = w.pat.filter(pt => pt.d > 0); } // befristete Patente laufen ab
@@ -254,20 +274,20 @@ export function simRun(v, o = {}) {
     if (m.trial && w.trial && w.trial.phase < 4 && w.trial.prog >= 1) { const T = TRIAL[w.trial.phase], ok = Math.random() < T.p + 0.15 * (w.pmf - 0.5), gone = !ok && w.trial.phase >= 2 && Math.random() < 0.3;
       if (ok) { w.trial.phase++; w.trial.prog = 0; w.pmf = clamp(w.pmf + 0.12, 0, 1); } else if (gone) { w.trial.phase = 1; w.trial.prog = 0; w.pmf = clamp(w.pmf - 0.2, 0.1, 1); w.down = (w.down || 1) * 0.7; } else w.trial.prog = 0.35; }
     // Hyperscaling-Regel 'auto': an, wenn bereit und die Kasse mindestens zwei Quartale Burn trägt
-    if (pol.hyper === 'auto' && m.hyper && !listed) { const on = hyperReady(w) && w.cash >= 2 * Math.max(0, -ebit); if (on !== !!(w.hyper && w.hyper.on)) w.hyper = { on, since: w.qi }; }
+    if (pol.hyper === 'auto' && m.hyper && !isL()) { const on = hyperReady(w) && w.cash >= 2 * Math.max(0, -ebit); if (on !== !!(w.hyper && w.hyper.on)) w.hyper = { on, since: w.qi }; }
     if (w.hyper && w.hyper.on && !hyperReady(w)) prem++;
     if (m.cap && capacity(w) < Infinity && w.customers >= capacity(w) * 0.98) capHit++;
     if (w.arr >= 0.94 * Math.min(0.95 * segTAM(w), ANTITRUST_REV * sectorRev(w.sector))) tamHit++;
     // Finanzierung wie im Spiel (offers): Term Sheet, sobald ARR und PMF die nächste Runde erreichen – angenommen wird Smart Money (o.vc !== false)
-    const burn = Math.max(0, -ebit), V = valuation(w), next = !listed && VC_ROUNDS.find(r => !(w.rounds || []).includes(r.k)), ri = next ? VC_ROUNDS.indexOf(next) : -1;
+    const burn = Math.max(0, -ebit), V = valuation(w), next = !isL() && VC_ROUNDS.find(r => !(w.rounds || []).includes(r.k)), ri = next ? VC_ROUNDS.indexOf(next) : -1;
     const okTrial = !!next && m.trial && w.trial && (w.trial.phase >= 4 ? w.arr >= next.arr : w.trial.phase >= ri && (ri > 0 || (w.rdSum || 0) >= 2000));
     if (o.vc !== false && next && V > 0 && (okTrial || (w.arr >= next.arr * (m.hyper ? 1 : 0.6) && w.pmf >= next.pmf * (m.hyper ? 1 : 0.75)))) {
       const pre = V * 0.95 * (ex(w, 'cfo').val || 1), dil = next.dil[1]; w.cash += pre * dil / (1 - dil); own *= 1 - dil; (w.rounds = w.rounds || []).push(next.k); w.down = 1;
       w.customers *= 1.08; w.arr *= 1.08; (w.fx = w.fx || []).push({ k: 'cac', m: 0.9, until: w.qi + 2 }); rounds++;
     }
-    if (listed && w.cash < 2 * burn && V > 0 && i - lastCap >= 4) { lastCap = i; const raise = burn * 4; w.cash += raise; own *= V / (V + raise); } // Kapitalerhöhung nach dem IPO
+    if (isL() && w.cash < 2 * burn && V > 0 && i - lastCap >= 4) { lastCap = i; const raise = burn * 4; w.cash += raise; own *= V / (V + raise); } // Kapitalerhöhung nach dem IPO
     // Brückenfinanzierung der Bestandsinvestoren (wie im Spiel: nur mit Investoren, Board ≥ 25, höchstens alle 4 Perioden)
-    if (w.cash < 0 && !listed && o.vc !== false && ((w.capt && w.capt.inv.length) || (w.rounds || []).length) && (w.board ?? 60) >= 25 && i - lastBridge >= 4) { lastBridge = i; bridges++; const amt = -w.cash + opexQ(w) * 2; own *= 1 - clamp(amt / Math.max(1, V * 0.6), 0.05, 0.35); w.cash += amt; }
+    if (w.cash < 0 && !isL() && o.vc !== false && ((w.capt && w.capt.inv.length) || (w.rounds || []).length) && (w.board ?? 60) >= 25 && i - lastBridge >= 4) { lastBridge = i; bridges++; const amt = -w.cash + opexQ(w) * 2; own *= 1 - clamp(amt / Math.max(1, V * 0.6), 0.05, 0.35); w.cash += amt; }
     // Insolvenz wie im Spiel: drei Perioden in Folge im Minus
     if (w.cash < 0) { if (++fails >= 3) { dead = true; rec.push(null); continue; } } else fails = 0;
     if (Ax) {
@@ -277,21 +297,36 @@ export function simRun(v, o = {}) {
       for (const it of [...(w.inbox || [])]) if (it.opts && w.qi - (it.q ?? w.qi) >= 2) { decideItem(Ax, w, it, it.def ?? 0, true); w.board = clamp(w.board - 8, 0, 100); }
     }
     w.qi++; w.fx = (w.fx || []).filter(e => e.until > w.qi); // befristete Effekte laufen ab
-    const ipoOk = !listed && w.qi >= IPO_MIN_QUARTERS && (w.arr >= (m.ipoArr || VENTURE_STAGES[3].min) || (m.trial && w.trial && w.trial.phase >= 3 && w.trial.prog >= 0.4 && valuation(w) >= 1e9));
-    w.stage = listed ? w.stage : ipoOk ? 3 : VENTURE_STAGES.reduce((k, s2, j) => (j < 3 && w.arr >= s2.min ? j : k), 0);
+    const ipoOk = !isL() && w.qi >= IPO_MIN_QUARTERS && (w.arr >= (m.ipoArr || VENTURE_STAGES[3].min) || (m.trial && w.trial && w.trial.phase >= 3 && w.trial.prog >= 0.4 && valuation(w) >= 1e9));
+    w.stage = isL() ? w.stage : ipoOk ? 3 : VENTURE_STAGES.reduce((k, s2, j) => (j < 3 && w.arr >= s2.min ? j : k), 0);
     if (ipoOk && ipoAt < 0) ipoAt = i;
+    // Wachstumspfad: Börsengang, sobald börsenreif (marktgerechte Spanne, 25 % Streubesitz wie vIpoQuote); danach Quartale à 91 Tage
+    if (pathRule && ipoOk && !o.stopAtIpo) { const q = vIpoQuote(w, 0.07, 0.25); w.cash += q.raise; own *= 0.75; w.status = 'public_listed'; mcap = q.P * q.shares; lastRev = c.rev; ipoSimAt = i; }
+    else if (isL() && qd >= 60) { // Quartalsbericht
+      const revE = (lastRev || c.rev) * (1 + gEst / 4), sur = clamp(c.rev / Math.max(1, revE) - 1, -0.5, 0.5), j0 = clamp((0.9 * sur + 0.5 * clamp(sur, -0.3, 0.3) + 0.012 * gauss()) * Math.sqrt(vol / 0.3), -0.3, 0.3);
+      const gap = valuation(w) / Math.max(1, mcap), lg = Math.log(Math.max(1e-9, gap)), exx = lg > 0.4 ? lg - 0.4 : lg < -0.7 ? lg + 0.7 : 0, j = clamp(j0 + clamp(0.35 * exx, -0.2, 0.6), -0.45, 0.9);
+      mcap *= Math.exp(j); gEst = clamp(0.8 * gEst + 0.2 * (lastRev > 0 ? (c.rev / lastRev - 1) * 4 : gEst), -0.4, 1.2); lastRev = c.rev; }
     if (o.stopAtIpo && ipoAt >= 0) break; // IPO-Schätzung: Lauf endet mit der Börsenreife
-    const val = listed ? mcap0 * valuation(w) / val0 : valuation(w);
-    rec.push({ val, arr: w.arr, rev: c.rev, ebit, cash: w.cash, cust: w.customers, own: val * own, pmf: w.pmf, share: vShare(w), moral: w.moral ?? 0.9, stage: w.stage, qd });
+    const val = isL() ? mcap : valuation(w); days += qd;
+    rec.push({ val, arr: w.arr, rev: c.rev, ebit, cash: w.cash, cust: w.customers, own: val * own, pmf: w.pmf, share: vShare(w), moral: w.moral ?? 0.9, stage: w.stage, qd, cat: w.cat || 0, regs: (w.reg2 || []).length, days, listed: isL() ? 1 : 0 });
+    if (o.goal && goalAt < 0 && val >= o.goal) { goalAt = days; if (o.stopAtGoal) break; }
+    if (o.maxDays && days >= o.maxDays) break;
   }
-  return { rec, dead, ipoAt, prem: prem / N, capHit: capHit > 0, tamHit: tamHit > 0, rounds, bridges, deals, caps, rels };
+  return { rec, dead, ipoAt, prem: prem / N, capHit: capHit > 0, tamHit: tamHit > 0, rounds, bridges, deals, caps, rels, catAt, regAt, ipoSimAt, ipoSimDay: ipoSimAt >= 0 && rec[ipoSimAt] ? rec[ipoSimAt].days : -1, goalAt, unmet, days, cat: w.cat || 0, listed: isL(), nodes };
+}
+// Bewertungsdecke einer Kategorie-Stufe: ARR-Grenze (Markt bzw. Kartell) × Multiple bei vollem PMF, ohne bzw. mit starkem Wachstum
+export function valCeiling(v, cat = v.cat || 0, regs = v.reg2 || []) {
+  const m = vm(v), w = Object.assign({}, v, { cat, reg2: regs }), lim = Math.min(0.95 * segTAM(w), ANTITRUST_REV * sectorRev(v.sector));
+  const mult = m.mult * (1 + 0.8 * m.moat) * rateFactor(m.sens.rate) * clamp(peerPS(v.sector) / 4, 0.6, 2) * (ex(v, 'cfo').val || 1) * sizeFactor(lim) * catPremium(cat);
+  return { arr: lim, lo: lim * mult, hi: lim * mult * 2.5, kartell: lim >= ANTITRUST_REV * sectorRev(v.sector) * 0.999 };
 }
 export function ventureDrivers(v) {
   const m = vm(v), u = unit(v), cap = m.cap ? capacity(v) : null, lim = Math.min(0.95 * segTAM(v), ANTITRUST_REV * sectorRev(v.sector));
   return { model: m.name, hyperOk: !!m.hyper, hyper: !!(v.hyper && v.hyper.on), ready: m.hyper ? hyperReady(v) : null, ratio: u.ratio, churn: u.churn, gm: u.gm, cac: u.cac, arpu: u.arpuNew, conv: u.conv,
     share: vShare(v), tam: segTAM(v), lim, capLvl: v.cap ? v.cap.level : null, cap, capUse: cap && isFinite(cap) ? v.customers / cap : null, capBuild: !!(v.cap && v.cap.building),
     trial: m.trial && v.trial ? { phase: v.trial.phase, prog: v.trial.prog, name: (TRIAL[Math.min(v.trial.phase, 3)] || {}).name } : null, ipoArr: m.ipoArr || VENTURE_STAGES[3].min,
-    budget: Math.max(Math.max(0, v.cash) * budgetRate(v), budgetFloor(v)), rates: ratesOf(v), pmf: v.pmf, quality: v.quality, debt: v.debt || 0, qd: qDays(v), qi: v.qi };
+    budget: Math.max(Math.max(0, v.cash) * budgetRate(v), budgetFloor(v)), rates: ratesOf(v), pmf: v.pmf, quality: v.quality, debt: v.debt || 0, qd: qDays(v), qi: v.qi,
+    cat: v.cat || 0, catName: CATS[v.cat || 0].name, catNext: CATS[(v.cat || 0) + 1] ? CATS[(v.cat || 0) + 1].name : null, catReq: catReq(v, vShare(v)), regs: (v.reg2 || []).slice(), ceilNow: valCeiling(v), ceilTop: valCeiling(v, CATS.length - 1, ['eu', 'us', 'asia']) };
 }
 export function planOf(v) { const f = forecast(v); return { lo: Math.round(f.lo), base: Math.round(f.arr), hi: Math.round(f.hi), b: f.band }; }
 // Echte Abweichungen je Quartal: Werbekosten, Großkunden, Kündigungen, Konsumklima – Streuung wie die Prognose-Bandbreite
