@@ -5,7 +5,7 @@ import { S, E, esc, act, actions, inputs, changes, $, toast } from '../store.js'
 import { info } from '../glossary.js';
 const { fmt, fmtE, fmtBig } = E;
 
-const last = { prof: '', prev: '', fame: '', ib: '' };
+const last = { prof: '', prev: '', fame: '', ib: '', calls: '' };
 const pc = () => S.UI.pc || (S.UI.pc = { id: '', s: 0, ver: false, it: false, tx: '', q: null });
 const U = () => S.UI.pu2 || (S.UI.pu2 = { f: 'all', sort: 'new', exp: {}, rep: null, rs: 0, ed: null, es: 0, menu: null, n: 40 });
 const me = () => 'u' + S.A.uid;
@@ -114,6 +114,15 @@ function inboxHTML() {
   return L.length ? `<ul class="pib">${L.map(i => `<li class="${i.t > r ? 'new' : ''}">${i.a ? `<button class="link" data-a="pprof" data-v="${esc(i.a)}">` : '<span>'}${esc(i.tx)}${i.a ? '</button>' : '</span>'}<span class="small fg2">${ago(i.t)}</span></li>`).join('')}</ul>` : '<p class="note">Noch keine Interaktionen. Likes, Antworten und neue Follower erscheinen hier.</p>';
 }
 
+// Trefferbilanz live: deine Calls mit Kurs beim Posten (p0) und Richtung (s), Wirkung seit dem Call als mittiger Balken
+function callsHTML() {
+  const L = E.mainPosts().filter(p => p.a === me() && p.id && p.s && p.p0 && !p.del && E.I(p.id)).slice(0, 6);
+  if (!L.length) return '<p class="note">Noch keine Calls. Poste eine These mit Richtung (Bullish oder Bearish) zu einem Wert, dann siehst du hier live, wie sie läuft.</p>';
+  let plus = 0;
+  const rows = L.map(p => { const x = E.I(p.id), r = (x.price / p.p0 - 1) * p.s, w = Math.min(1, Math.abs(r) / 0.1); if (r > 0) plus++;
+    return `<div class="pcall"><button class="link ptk" data-go="i-${esc(x.id)}">$${esc(x.id)}</button><span class="small fg2">${p.s > 0 ? 'Bullish' : 'Bearish'} · ${ago(p.t)}</span><span class="num ${r > 0.0005 ? 'up' : r < -0.0005 ? 'dn' : 'fg2'}">${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %</span><i class="pbar" aria-hidden="true"><b class="${r >= 0 ? 'up' : 'dn'}" style="--w:${w.toFixed(3)}"></b></i></div>`; }).join('');
+  return `<div class="pcalls">${rows}</div><p class="small fg2" style="margin:8px 0 0">${plus} von ${L.length} offenen Calls liegen gerade richtig.</p>`;
+}
 /* ---------- Profil-Drawer ---------- */
 let profId = null;
 function profHost() { let h = $('#pfsheet'); if (!h) { h = document.createElement('div'); h.id = 'pfsheet'; document.body.appendChild(h); } return h; }
@@ -214,7 +223,7 @@ function redraw() { renderFeed($('#p-feed'), U().f, null); const d = $('#d-pulse
 
 /* ---------- Ansicht „Pulse“ ---------- */
 export function render() {
-  const u = U(); last.prof = ''; last.prev = ''; last.fame = ''; last.ib = '';
+  const u = U(); last.prof = ''; last.prev = ''; last.fame = ''; last.ib = ''; last.calls = '';
   return `<div class="grid2"><div class="stack" style="gap:16px">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><h1 class="h1">Pulse ${info('pulse')}</h1>
       <div class="seg"><button data-go="news">Nachrichten</button><button class="on">Pulse</button></div></div>
@@ -225,11 +234,13 @@ export function render() {
     <div id="p-feed" class="pfeed"></div>
   </div><aside class="stack side-sticky"><section class="sec" style="border-top:0;padding-top:0"><h2>Interaktionen <span class="sp"></span><button class="link small" data-a="pibread">Alle gelesen</button></h2><div id="p-ib"></div></section>
     <section class="sec"><h2>Dein Profil</h2><div id="p-prof"></div></section>
+    <section class="sec"><h2>Deine Calls live</h2><div id="p-calls"></div></section>
     <section class="sec"><h2>So funktioniert Pulse</h2><p class="note">Follower wachsen mit treffsicheren Calls, Engagement und Startup-Erfolgen – Fehl-Calls, Ratios und Pump & Dump kosten sie. Mehr Follower verstärken deine Kurswirkung, senken Kundenkosten im Startup und bringen ab „Market Voice“ Creator-Einkommen.</p></section></aside></div>`;
 }
 export function update() {
   const fe = $('#p-fame'); if (fe) { const h = fameHTML(); if (h !== last.fame) { fe.innerHTML = h; last.fame = h; } }
   const pr = $('#p-prof'); if (pr) { const h = profileHTML(); if (h !== last.prof) { pr.innerHTML = h; last.prof = h; } }
+  const cl = $('#p-calls'); if (cl) { const h = callsHTML(); if (h !== last.calls) { cl.innerHTML = h; last.calls = h; } }
   const ib = $('#p-ib'); if (ib) { const h = inboxHTML(); if (h !== last.ib) { ib.innerHTML = h; last.ib = h; } }
   renderFeed($('#p-feed'), U().f, null); preview();
 }

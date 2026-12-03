@@ -1,7 +1,7 @@
 // Order-Sheet: Eingabe → Prüfen → Bestätigung. Für Wertpapiere, Fonds und als Prüfschritt für Hebelprodukte und Kontoaktionen.
 import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
-import { swipeHTML, bindSwipe } from '../fx.js';
+import { swipeHTML, bindSwipe, buzz } from '../fx.js';
 const { fmt, fmtE, fmtPx, fmtQty, dig, availCash, estimateExchange, maxBuyQty, roundQty, settleVal, reservedUnits, avgRatio, fDate } = E;
 
 let cur = null; // { kind: 'order'|'fund'|'review', ... }
@@ -45,7 +45,7 @@ function renderOrder() {
         <div class="stack" style="padding-bottom:12px"><label class="field"><span>Ordertyp ${info('limit')}</span><select class="inp" id="o-type">${[['market', 'Market – sofort zum besten Kurs'], ['limit', 'Limit – nur zu meinem Kurs oder besser'], ['stop', 'Stop – auslösen ab Kurs'], ['stoplimit', 'Stop-Limit']].map(t => `<option value="${t[0]}" ${o.type === t[0] ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label>
         ${o.type !== 'market' ? `<div class="row2">${o.type !== 'limit' ? `<label class="field"><span>Stoppkurs</span><input class="inp" id="o-stop" inputmode="decimal" value="${esc(o.stop)}"></label>` : ''}${o.type !== 'stop' ? `<label class="field"><span>Limit</span><input class="inp" id="o-lim" inputmode="decimal" value="${esc(o.limit)}"></label>` : ''}</div>
         <label class="setting" style="border:0;padding:0"><span class="t"><b>Bis auf Widerruf gültig</b><small>Sonst verfällt die Order um 22:00 Uhr.</small></span><button type="button" class="toggle ${o.gtc ? 'on' : ''}" data-a="ogtc" aria-pressed="${o.gtc}" aria-label="Bis auf Widerruf"></button></label>` : ''}</div></details>
-      <div class="lines" id="o-prev"></div>
+      <div class="lines" id="o-prev"></div><div id="o-book"></div>
       <button class="btn full" id="o-go" data-a="oreview">Order prüfen</button>`);
     updateOrder();
   } else if (o.step === 'review') {
@@ -87,13 +87,32 @@ export function updateOrder() {
   }
   if (!buy && p && s.qty > p.qty - reservedUnits(A, x.id) + 1e-9) { html += '<p class="warn">So viele hast du nicht im Depot.</p>'; ok = false; }
   box.innerHTML = html + closed;
+  const bk = $('#o-book'); if (bk) bk.innerHTML = bookHTML(x, buy, cur.type === 'limit' || cur.type === 'stoplimit' ? s.lim : 0, s.qty);
   const go = $('#o-go'); if (go) go.disabled = !ok || (!E.M.isOpen && cur.type === 'market');
 }
+// Orderbuch: Tiefe aus der Preisfunktion des Spiels (marginal = Grenzkurs für die n-te Einheit). Kein Server-Zugriff.
+function bookHTML(x, buy, lim, qty) {
+  if (!x || x.cls === 'fund' || x.matured || !(x.price > 0)) return '';
+  const raw = 4000 / x.price, p10 = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-6)))), q0 = Math.max(x.cls === 'bond' ? 1000 : 1, Math.round(raw / p10) * p10);
+  const Q = [0, 1, 4, 16, 64].map(k => k * q0), px = (d, q) => x.price * E.marginal(x, d, q), d = dig(x);
+  const ask = Q.map(q => [q, px(1, q)]), bid = Q.map(q => [q, px(-1, q)]), mx = Math.sqrt(Q[Q.length - 1] || 1);
+  const own = qty > 0 ? Q.findIndex(q => q >= qty) : -1, w = q => Math.max(0.06, Math.sqrt(q) / mx).toFixed(3);
+  const lvl = (side, [q, pr], i) => `<div class="lvl${side === (buy ? 'ask' : 'bid') && i === own ? ' yours' : ''}" style="--w:${w(q)}"><span>${i ? 'bis ' + fmt(q, 0) : 'erste'}</span><span>${fmt(pr, d)}</span></div>`;
+  const a0 = ask[0][1], b0 = bid[0][1], sp = a0 - b0;
+  let msg = '';
+  if (lim > 0) { const ref = buy ? a0 : b0, hit = buy ? lim >= ref : lim <= ref; msg = hit ? `Dein Limit ${fmt(lim, d)} liegt ${buy ? 'über dem Brief' : 'unter dem Geld'}: Die Order wird sofort ausgeführt.` : `Noch ${fmt(Math.abs(ref - lim), d)} bis zum ${buy ? 'Briefkurs' : 'Geldkurs'}. Die Order wartet, bis der Kurs dein Limit erreicht.`; }
+  else if (qty > 0 && own < 0) msg = 'Deine Menge ist größer als die gezeigte Tiefe: Der Kurs wird spürbar nachgeben.';
+  return `<details class="book"${S.UI.book ? ' open' : ''} data-a="bookt"><summary>Orderbuch <span class="fg2">Spread ${fmt(sp, d)} · ${fmt(sp / x.price * 100, 2)} %</span></summary>
+    <div class="ob"><div class="bid"><h4>Geld · Käufer</h4>${bid.map((b, i) => lvl('bid', b, i)).join('')}</div><div class="ask"><h4>Brief · Verkäufer</h4>${ask.map((b, i) => lvl('ask', b, i)).join('')}</div></div>
+    ${msg ? `<p class="note" style="margin:8px 0 0">${msg}</p>` : '<p class="note" style="margin:8px 0 0">Je größer die Order, desto weiter wandert der Kurs. „bis 400“ heißt: Kurs für die 400. Einheit.</p>'}</details>`;
+}
+actions.bookt = (el, ev) => { if (ev.target.closest('summary')) setTimeout(() => { S.UI.book = el.open; }, 0); };
 async function confirmOrder() {
   const s = orderSpec(), o = cur, btn = document.querySelector('[data-a="oconfirm"]'); if (btn) btn.disabled = true;
   const r = await act({ type: 'order', iid: o.id, side: o.side, otype: o.type, qty: s.qty, limit: s.lim, stop: s.stop, val: o.gtc ? 'gtc' : 'day' }, true);
   if (!cur) return;
   cur.step = 'done'; cur.ok = r.ok; cur.msg = r.ok ? esc((r.notes.find(n => /ausgeführt|liegt|angelegt|Stop/.test(n.msg)) || r.notes[0] || { msg: 'Order übermittelt.' }).msg) : esc(r.error || 'Fehler.');
+  if (r.ok) buzz([12, 40, 18]);
   renderOrder(); for (const n of r.notes) if (n.tone === 'tier' || n.tone === 'ath' || /^Erfolg/.test(n.msg)) S.toast(n.msg, n.tone);
 }
 

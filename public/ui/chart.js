@@ -13,7 +13,7 @@ function prep(cv) {
 function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * p; }
 
 // bars: [t, o, h, l, c, v]; o: { candle, cmp: [[t, v]], digits, daily, ref, pct, fmtV,
-//   lines: [{ v, label, tone: 'up'|'dn'|'fg' }] – waagerechte Linien (Einstand, Stop-Loss, Take-Profit), marks: [{ t, px, buy }] – Käufe/Verkäufe }
+//   pins: [{ t, eff, txt }] – Nachrichten mit Kurswirkung, lines: [{ v, label, tone: 'up'|'dn'|'fg' }] – waagerechte Linien (Einstand, Stop-Loss, Take-Profit), marks: [{ t, px, buy }] – Käufe/Verkäufe }
 export function drawChart(cv, bars, o = {}) {
   if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css();
   g.font = `12px ${C.f}`;
@@ -65,6 +65,18 @@ export function drawChart(cv, bars, o = {}) {
     g.beginPath(); g.moveTo(x, y + d * 4); g.lineTo(x - 5, y + d * 12); g.lineTo(x + 5, y + d * 12); g.closePath();
     g.fillStyle = mk.buy ? C.fg : C.bg; g.strokeStyle = C.fg; g.lineWidth = 1.5; g.fill(); g.stroke();
   }
+  // Nachrichten-Pins: Meldungen mit Kurswirkung oben an der Zeitachse (Farbe = Richtung, Größe = Stärke)
+  const pinAt = new Map();
+  if (o.pins && !cmp && n > 1) for (const pn of o.pins) {
+    if (pn.t < bars[0][0] || pn.t > bars[n - 1][0] + (bars[n - 1][0] - bars[n - 2][0])) continue;
+    let i = 0; while (i < n - 1 && bars[i + 1][0] <= pn.t) i++;
+    const prev = pinAt.get(i); if (prev && Math.abs(prev.eff) >= Math.abs(pn.eff)) continue; pinAt.set(i, pn);
+  }
+  for (const [i, pn] of pinAt) {
+    const x = X(i), y = Y(yv(bars[i])), r = Math.min(7, 3.5 + Math.abs(pn.eff) * 60), c = pn.eff >= 0 ? C.up : C.dn;
+    g.strokeStyle = C.line2; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(Math.round(x) + 0.5, padT + 8 + r); g.lineTo(Math.round(x) + 0.5, y); g.stroke(); g.setLineDash([]);
+    g.beginPath(); g.arc(x, padT + 6, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.strokeStyle = C.bg; g.lineWidth = 1.5; g.stroke();
+  }
   // Achse: Anfang und Ende
   g.fillStyle = C.mute; g.textBaseline = 'alphabetic';
   const tl = t => o.daily ? fDate(t).slice(0, 6) + fDate(t).slice(8) : o.hourly ? fDate(t).slice(0, 6) + ' ' + fTime(t) : fTime(t);
@@ -90,11 +102,12 @@ export function drawChart(cv, bars, o = {}) {
     const vtxt = cmp ? `Du ${(b[4] / base - 1 >= 0 ? '+' : '')}${fmt((b[4] / base - 1) * 100, 2)} %` + (cmp[Math.round(i / (n - 1 || 1) * (cmp.length - 1))] ? ` · WELTIX ${(() => { const v = cmp[Math.round(i / (n - 1 || 1) * (cmp.length - 1))][1] / cbase - 1; return (v >= 0 ? '+' : '') + fmt(v * 100, 2); })()} %` : '') : (o.fmtV ? o.fmtV(b[4]) : fmt(b[4], o.digits === undefined ? 2 : o.digits)) + `  ${(b[4] / base - 1 >= 0 ? '+' : '')}${fmt((b[4] / base - 1) * 100, 2)} %`;
     const ttxt = o.daily ? fDate(b[0], true) : fDate(b[0]).slice(0, 6) + ' ' + fTime(b[0]);
     const wr = !cmp && !o.pct && i < n - 1 && b[4] > 0 ? bars[n - 1][4] / b[4] - 1 : null; // „Was wäre, wenn“: 1.000 € zu diesem Zeitpunkt
-    const wtxt = wr === null ? '' : `1.000 € hier → heute ${fmt(1000 * (1 + wr), 0)} €`;
+    let pin = null, pd = 9; for (const [k, pn] of pinAt) { const d = Math.abs(X(k) - hover.x); if (d < pd) { pd = d; pin = pn; } } // Pin in Reichweite (8 px)
+    const wtxt = pin ? (pin.eff >= 0 ? '▲ ' : '▼ ') + (pin.txt.length > 52 ? pin.txt.slice(0, 50) + ' …' : pin.txt) : wr === null ? '' : `1.000 € hier → heute ${fmt(1000 * (1 + wr), 0)} €`;
     g.font = `600 13px ${C.f}`; const w1 = g.measureText(vtxt).width; g.font = `12px ${C.f}`; const w2 = Math.max(g.measureText(ttxt).width, wtxt ? g.measureText(wtxt).width : 0), bw = Math.max(w1, w2) + 20, bh = wtxt ? 54 : 38;
     const bx = clamp(x - bw / 2, 0, pw - bw); g.fillStyle = C.bg; g.strokeStyle = C.line2; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, bh, 8) : g.rect(bx, 0, bw, bh); g.fill(); g.stroke();
     g.fillStyle = C.fg; g.font = `600 13px ${C.f}`; g.fillText(vtxt, bx + 10, 16); g.fillStyle = C.mute; g.font = `12px ${C.f}`; g.fillText(ttxt, bx + 10, 31);
-    if (wtxt) { g.fillStyle = wr >= 0 ? C.up : C.dn; g.fillText(wtxt, bx + 10, 47); }
+    if (wtxt) { g.fillStyle = pin ? (pin.eff >= 0 ? C.up : C.dn) : wr >= 0 ? C.up : C.dn; g.fillText(wtxt, bx + 10, 47); }
   }
 }
 

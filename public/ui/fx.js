@@ -25,6 +25,8 @@ export function burst(cx, cy) {
   burstRaf = requestAnimationFrame(step);
 }
 
+// Haptik: kurzes Vibrieren, wo der Browser es kann (Android); sonst nichts
+export const buzz = p => { try { if (navigator.vibrate && !(RM && RM.matches)) navigator.vibrate(p); } catch { } };
 /* ---------- Wischen zum Bestätigen ---------- */
 const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 export const swipeHTML = (label, action, tone = 'up') =>
@@ -35,7 +37,7 @@ export function bindSwipe(sw, onDone) {
   const max = () => Math.max(1, sw.clientWidth - th.offsetWidth - 8);
   const set = v => { x = Math.max(0, Math.min(max(), v)); th.style.transform = `translateX(${x}px)`; fill.style.transform = `scaleX(${(x + th.offsetWidth + 4) / sw.clientWidth})`; th.setAttribute('aria-valuenow', String(Math.round(x / max() * 100))); };
   const back = () => { sw.classList.add('back'); set(0); setTimeout(() => sw.classList.remove('back'), 380); };
-  const fire = () => { if (done) return; done = true; set(max()); sw.classList.add('done'); th.disabled = true; onDone(); };
+  const fire = () => { if (done) return; done = true; set(max()); sw.classList.add('done'); th.disabled = true; buzz(12); onDone(); };
   const release = () => x >= max() * 0.9 ? fire() : back();
   th.addEventListener('pointerdown', e => { if (done) return; drag = true; sx = e.clientX - x; th.setPointerCapture(e.pointerId); sw.classList.remove('back'); });
   th.addEventListener('pointermove', e => { if (drag) set(e.clientX - sx); });

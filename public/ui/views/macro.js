@@ -13,10 +13,30 @@ const ago = (k, n = 20) => { const h = (E.M.mac && E.M.mac.h) || []; return h.le
 const dlt = (v, k, d = 1, unit = '') => { const o = ago(k); if (o === null || !isFinite(v)) return ''; const x = v - o; return `<span class="small fg2">${x > 0 ? '+' : x < 0 ? '−' : '±'}${fmt(Math.abs(x), d)}${unit} in 4 Wochen</span>`; };
 export const phaseTone = k => k === 'bull' || k === 'recov' ? 'ok' : k === 'rec' ? 'crit' : k === 'infl' || k === 'hike' ? 'warn' : 'n';
 
+// Makro-Cockpit: drei Zeiger (Leitzins, Inflation, Marktphase) und die Markterwartung zum Zinsentscheid.
+// Der Aufbau entsteht einmal; je Takt werden nur Zeigerwinkel und Texte gesetzt, und das nur bei Änderung.
+const PHASE = { rec: 0.08, hike: 0.3, infl: 0.36, side: 0.52, recov: 0.72, bull: 0.9 };
+const ARC = 'M12 60a48 48 0 0 1 96 0';
+function cockpit(M, p) {
+  const box = $('#mc-cock'); if (!box) return;
+  const G = [['Leitzins', fmt(M.lz * 100, 2) + ' %', M.lz / 0.08, '0 – 8 %'], ['Inflation', fmt(M.infl, 1) + ' %', M.infl / 8, 'Ziel 2 %', 2 / 8], ['Phase', REGIMES[M.reg.k].name, PHASE[M.reg.k] ?? 0.5, 'Bär – Bulle']];
+  if (!box.firstChild) box.innerHTML = G.map((g, k) => `<div class="gauge"><svg viewBox="0 0 120 68" aria-hidden="true"><path d="${ARC}" fill="none" stroke="var(--line2)" stroke-width="8" stroke-linecap="round"/><path d="${ARC}" class="ga" pathLength="100" fill="none" stroke="var(--sys-mac)" stroke-width="8" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100"/>${g[4] ? `<line x1="60" y1="12" x2="60" y2="20" stroke="var(--fg2)" stroke-width="2" transform="rotate(${(-90 + 180 * g[4]).toFixed(1)} 60 60)"/>` : ''}<g class="needle"><line x1="60" y1="60" x2="60" y2="22" stroke="var(--fg)" stroke-width="2.5" stroke-linecap="round"/><circle cx="60" cy="60" r="4" fill="var(--fg)"/></g></svg><b class="num"></b><small>${g[0]} · ${g[3]}</small></div>`).join('') +
+    `<div class="cbx"><div class="cbh"><span>Zinsentscheid ${fDate(M.cb.next).slice(0, 6)} · Markterwartung</span></div><div class="cbbar"><div class="u"></div><div class="h"></div><div class="d"></div></div></div>`;
+  const els = box.querySelectorAll('.gauge');
+  G.forEach((g, k) => { const f = Math.max(0, Math.min(1, g[2])), el = els[k], b = el.querySelector('b'), key = f.toFixed(3);
+    if (el.dataset.k === key && b.textContent === g[1]) return; el.dataset.k = key; b.textContent = g[1];
+    el.querySelector('.needle').style.transform = `rotate(${(-90 + 180 * f).toFixed(1)}deg)`; el.querySelector('.ga').style.strokeDashoffset = (100 * (1 - f)).toFixed(1);
+    el.setAttribute('aria-label', `${g[0]}: ${g[1]}`); });
+  const bar = box.querySelector('.cbbar'), parts = [['u', p.up, 'Erhöhung'], ['h', p.hold, 'Halten'], ['d', p.down, 'Senkung']];
+  box.querySelector('.cbh span').textContent = `Zinsentscheid ${fDate(M.cb.next).slice(0, 6)} · Markterwartung`;
+  for (const [c, v, n] of parts) { const el = bar.querySelector('.' + c), pc = Math.round((v || 0) * 100), t = pc >= 14 ? `${n} ${pc} %` : ''; el.style.flexGrow = String(Math.max(0.001, v || 0)); if (el.textContent !== t) el.textContent = t; el.title = `${n}: ${pc} %`; }
+  bar.setAttribute('aria-label', `Markterwartung: Erhöhung ${Math.round(p.up * 100)} %, Halten ${Math.round(p.hold * 100)} %, Senkung ${Math.round(p.down * 100)} %`); bar.setAttribute('role', 'img');
+}
 export function render() {
   return `<div class="grid2"><div class="stack" style="gap:20px">
     <div><h1 class="h1">Makro</h1><p class="lead" style="margin:6px 0 0">Wie es der Wirtschaft geht – und was das für dein Geld bedeutet.</p></div>
     <div id="mc-phase"></div>
+    <div class="cock" id="mc-cock" aria-label="Makro-Cockpit"></div>
     <div class="mgrid" id="mc-grid"></div>
     <section class="sec"><h2>Zentralbank ${info('leitzins')}</h2><div class="lines" id="mc-cb"></div></section>
     <section class="sec"><h2>Zölle & Handel ${info('tariff')}</h2><div id="mc-tar"></div></section>
@@ -44,6 +64,7 @@ export function update() {
     tile('Staatsschulden', 'debtgdp', fmt(m.debt, 1) + ' % des BIP', `<span class="small fg2">Geldmenge ${fmt(m.m2, 1)} % p. a. ${info('m2')}</span>`)
   ].join('');
   const p = M.cb.p || { up: 0, hold: 1, down: 0 };
+  cockpit(M, p);
   $('#mc-cb').innerHTML = `<div><span>Nächster Zinsentscheid</span><b>${fDate(M.cb.next, true)}, ${fTime(M.cb.next)}</b></div>
     <div><span>Markt erwartet</span><b>Erhöhung ${Math.round(p.up * 100)} % · gleich ${Math.round(p.hold * 100)} % · Senkung ${Math.round(p.down * 100)} %</b></div>
     <div><span>Nächste Inflationsdaten</span><b>${fDate(M.cpi.next, true)} · erwartet ${fmt(M.cpi.exp, 1)} %</b></div>

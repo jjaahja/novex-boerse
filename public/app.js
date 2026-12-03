@@ -176,6 +176,8 @@ async function applyTickInner(m) {
   M.news.sort((a, b) => b.n - a.n); if (M.news.length > 300) M.news.length = 300;
   if (m.pulse) { E.pulseMerge(m.pulse); S.pulseV = (S.pulseV || 0) + 1; }
   S.lastTick = Date.now();
+  // Sparmodus: nur jeden dritten Takt neu zeichnen (Status immer), außer ein Order-Sheet ist offen
+  if (S.save && !Order.isOpenSheet() && ((S.saveN = (S.saveN || 0) + 1) % 3)) { updateStatus(); return; }
   update();
 }
 // Lange Kursverläufe (Minuten des Tages, Stunden, ein Jahr Tageskerzen) erst laden, wenn ein Chart sie braucht
@@ -245,6 +247,14 @@ document.addEventListener('visibilitychange', () => { clearTimeout(hideTimer); i
 window.addEventListener('focus', () => { if (S.paused) resumeWS(); });
 setInterval(() => { if (S.booted) updateStatus(); }, 15000);
 
+// Sparmodus (Akku/Datenvolumen): weniger Rendern, keine Sparklines und Blinker. Automatisch bei „Datensparen“ des Browsers.
+export function setSave() {
+  let v = null; try { v = localStorage.getItem('novex-save'); } catch { }
+  const auto = !!(navigator.connection && navigator.connection.saveData);
+  S.save = v === '1' || (v === null && auto); S.saveMode = v === '1' ? 'on' : v === '0' ? 'off' : 'auto';
+  document.documentElement.classList.toggle('save', S.save);
+}
+S.setSave = setSave;
 /* ---------- Start ---------- */
 async function start() {
   await loadState(); if (!E.M || !S.A) return;
@@ -254,7 +264,7 @@ async function start() {
   Notify.catchUp();
 }
 (async function init() {
-  try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
+  setSave(); try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
   const r = await getJSON('/api/session');
   if (r.status !== 200) { $('#view').innerHTML = '<div class="auth"><h1 class="h1">NOVEX</h1><p class="err">Der Server ist gerade nicht erreichbar. Bitte später noch einmal versuchen.</p></div>'; return; }
   if (!r.data.user) { showAuth(); return; }
