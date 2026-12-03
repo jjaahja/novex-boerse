@@ -26,7 +26,7 @@ export function render() {
       <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
       <section class="sec"><h2>Betrieb & Wachstum ${info('ops')}</h2><div id="v-ops"></div></section>
       <section class="sec"><h2>Laufende Maßnahmen ${info('sprint')}</h2><div id="v-clk"></div></section>
-      <section class="sec"><h2>Produktbaum ${info('ptree')}</h2><div id="v-tree"></div></section>
+      <section class="sec"><h2>Fokusbaum ${info('ptree')}</h2><div id="v-tree"></div></section>
       <section class="sec"><h2>Strategy War Room ${info('fcconf')}</h2><div class="vwar" id="v-war"></div></section>
       <section class="sec"><h2>Board-Berichte · Plan vs. Ist ${info('planist')}</h2><canvas class="bars" id="v-bars" aria-label="ARR je Quartal"></canvas><div class="tbl vq" id="v-q" style="margin-top:8px"></div></section>
     </div><aside class="stack">
@@ -52,7 +52,7 @@ export function render() {
 actions.vtab = el => { S.UI.vTab = el.dataset.v; document.querySelectorAll('[data-vtab]').forEach(d => { d.hidden = d.dataset.vtab !== el.dataset.v; }); document.querySelectorAll('.vtabs button').forEach(b => { const on = b.dataset.v === el.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); update(); };
 
 /* ---------- Fokus-Leiste (mit Vorschau beim Hovern über eine Aktion) ---------- */
-const focusBar = v => `<div class="vfoc" id="v-focus"><span>Fokus ${info('focus')}</span><span class="segs">${Array.from({ length: E.FOCUS.max }, (_, i) => `<i class="${i < (v.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><b>${v.focus || 0} / ${E.FOCUS.max}</b><span class="small">+${(v.debt || 0) > 0.5 || (v.moral ?? 1) < 0.4 ? 1 : 2} je Handelstag</span></div>`;
+const focusBar = v => `<div class="vfoc" id="v-focus"><span>Fokus ${info('focus')}</span><span class="segs">${Array.from({ length: E.FOCUS.max }, (_, i) => `<i class="${i < (v.focus || 0) ? 'on' : ''}"></i>`).join('')}</span><b>${v.focus || 0} / ${E.FOCUS.max}</b><span class="small">+${fmt(E.focusRegen(v), E.focusRegen(v) % 1 ? 1 : 0)} je Handelstag</span></div>`;
 function focusPreview(cost) {
   const box = $("#v-focus"), v = S.A && S.A.venture; if (!box || !v) return; const segs = box.querySelectorAll('.segs i'), f = v.focus || 0;
   segs.forEach((el, i) => { el.classList.toggle('pv', cost > 0 && i < f && i >= f - cost); el.classList.toggle('miss', cost > f && i >= f && i < cost); });
@@ -61,12 +61,13 @@ document.addEventListener('mouseover', ev => { const t = ev.target.closest && ev
 /* ---------- Nächster sinnvoller Schritt (verschwindet, sobald man im Flow ist) ---------- */
 function nextStep(v) {
   if (S.UI.vNextOff || (v.flow || 0) >= 3) return '';
-  const u = E.unit(v), rw = E.runway(v), node = (v.clk || []).some(c => c.k === 'node'), ti = (v.tree || []).findIndex(x => !x), neg = v.inbox.find(i => i.k === 'vc' || i.k === 'deal');
+  const u = E.unit(v), rw = E.runway(v), node = (v.clk || []).some(c => c.k === 'node' && (c.ln || 'p') === 'p'), ti = (v.tree || []).findIndex(x => !x), lau = (v.bl || []).some(b => b.ln === 'p' && b.t < 3), neg = v.inbox.find(i => i.k === 'vc' || i.k === 'deal');
   let t = '';
   if (v.cash < 0) t = 'Die Kasse ist im Minus: Lege Kapital ein oder nimm eine Finanzierung an (Tab „Team, Cap Table & Finanzen“).';
   else if (neg) t = `Offene Verhandlung: ${neg.title} – im Tab „Team, Cap Table & Finanzen“ in drei Runden verhandeln.`;
   else if ((v.debt || 0) > 0.5) t = `Technische Schuld bei ${pctx(v.debt)}: Ein Refactoring (1 Fokus) senkt Ausfälle und Fixkosten.`;
-  else if (ti >= 0 && !node && v.pmf < E.pmfCap(v) + 0.01) t = `PMF liegt bei ${pctx(v.pmf)} und stößt an die Decke von ${pctx(E.pmfCap(v))}: Starte Stufe ${ti + 1} im Produktbaum, bevor du Marketing erhöhst.`;
+  else if (lau && v.ship === 'hold' && v.pmf < E.pmfCap(v) + 0.01) t = `PMF stößt an die Decke von ${pctx(E.pmfCap(v))}, und ein fertiges Produkt-Feature liegt im Launch-Backlog: Erst der Launch hebt die Decke.`;
+  else if (ti >= 0 && !node && v.pmf < E.pmfCap(v) + 0.01) t = `PMF liegt bei ${pctx(v.pmf)} und stößt an die Decke von ${pctx(E.pmfCap(v))}: Starte Stufe ${ti + 1} der Bahn „${E.laneList(v)[0].name}“ im Fokusbaum, bevor du Marketing erhöhst.`;
   else if (rw < 6) t = 'Runway unter 6 Monaten: Senke im War Room Vertrieb oder Effizienz-Kosten oder plane eine Finanzierung.';
   else if (node && (v.focus || 0) >= 4) t = 'Fokus angespart: Beschleunige die laufende Entwicklung mit „+1 Schritt“.';
   return t ? `<div class="vnext" role="note"><span><b>Nächster Schritt:</b> ${esc(t)}</span><button data-a="vnextx" aria-label="Hinweis ausblenden">×</button></div>` : '';
@@ -218,11 +219,11 @@ function relUpdate(v) {
   const box = $('#v-rel'); if (!box) return; const R = v.rel || { n: 0, next: 8 }, it = v.inbox.find(i => i.k === 'release'), ag = v.age || 0;
   if (it) { const left = Math.max(0, E.RELEASE.window - (ag - it.data.d0)), x = E.I(it.data.r);
     box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:600">${esc(it.title)}</b><small>Standard-Launch in ${left} Tag${left === 1 ? '' : 'en'}</small></div><div class="bar"><i class="warn" style="width:${((E.RELEASE.window - left) / E.RELEASE.window * 100).toFixed(0)}%"></i></div>
-      <span class="fx">${it.data.major ? 'Major-Launch: Wirkung ×1,5. ' : ''}Ziel: ${x ? esc(x.name) : 'der Markt'} – ein guter Launch kostet den Rivalen Marktanteile und Kurs. Wer vorher auf fallende Kurse setzt, riskiert Insider-Verdacht.</span>
+      <span class="fx">${(it.data.feat || []).length ? `Mit ${it.data.feat.map(f => { const N = E.nodeOf(v, f.t, f.k, f.ln); return esc(N ? N.name : f.k); }).join(', ')} – Wirkung ×${fmt(E.shipQuote(v, (v.bl || []).filter(b => it.data.feat.some(f => f.ln === b.ln && f.t === b.t))).w, 2)} plus Hype. ` : ''}${it.data.major ? 'Major-Launch: Wirkung ×1,5. ' : ''}Ziel: ${x ? esc(x.name) : 'der Markt'} – ein guter Launch kostet den Rivalen Marktanteile und Kurs. Wer vorher auf fallende Kurse setzt, riskiert Insider-Verdacht.</span>
       <div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vrelopen" data-id="${it.id}">Launch planen</button></div></div>`; return; }
   const d = Math.max(0, R.next - ag), span = 17;
   box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:500">Release ${R.n + 1}${R.major ? ' · Major-Launch' : ''}</b><small>Fenster öffnet in ${d} Tag${d === 1 ? '' : 'en'} · bisher ${R.n} Launch${R.n === 1 ? '' : 'es'}</small></div><div class="bar"><i style="width:${(Math.max(0, 1 - d / span) * 100).toFixed(0)}%"></i></div>
-    <span class="fx">Alle 2–3 Wochen ein Release. Ein fertiger Knoten im Produktbaum macht den nächsten zum Major-Launch und holt ihn vor.</span></div>`;
+    <span class="fx">Alle 2–3 Wochen ein Release. Fertige Features aus dem Launch-Backlog machen es zum Major-Launch${v.ship === 'hold' ? ' – du sammelst gerade und launchst selbst' : ' und holen es vor'}.</span></div>`;
 }
 actions.vrelopen = el => {
   const v = S.A.venture, it = v.inbox.find(i => i.id === +el.dataset.id); if (!it) return;
@@ -339,7 +340,7 @@ function ambient(v) {
 }
 /* ---------- Step Clocks: laufende Maßnahmen mit Restschritten, Effekt-Vorschau und „+1 Schritt“ ---------- */
 function clockName(v, c) {
-  if (c.k === 'node') { const N = E.nodeOf(v, c.t, c.n); return [`Entwicklung: ${N ? N.name : ''}`, `${c.m === 'mvp' ? 'MVP (Tech Debt +15 %)' : 'Saubere Architektur'} · danach PMF-Decke +17 Pkt.${N && N.tags.some(t => (v.radar || []).includes(t)) ? ' und Radar-Treffer (PMF +5)' : ''} · braucht Entwicklungsbudget`]; }
+  if (c.k === 'node') { const ln = c.ln || 'p', N = E.nodeOf(v, c.t, c.n, ln), L = E.laneList(v).find(l => l.k === ln); return [`${L ? L.name : 'Projekt'}: ${N ? N.name : ''}`, `${c.m === 'mvp' ? 'MVP (Tech Debt +15 %)' : 'Saubere Architektur'} · ${N && N.ship ? 'danach ins Launch-Backlog' : 'wirkt sofort nach Abschluss'}${ln === 'p' && c.t < 3 ? ' · PMF-Decke +17 Pkt.' : ''}${N && N.tags.some(t => (v.radar || []).includes(t)) ? ' · Radar-Treffer (PMF +5)' : ''} · F&E-Budget wird auf ${E.projRunning(v)} Projekt${E.projRunning(v) === 1 ? '' : 'e'} verteilt`]; }
   if (c.k === 'cap') return ['Kapazitätsausbau', `Danach Stufe ${v.cap.level + 1} – mehr Kunden möglich${v.model === 'cleantech' && E.synergy(v) ? `, Förder-Synergie Stufe ${E.synergy(v)}` : ''}`];
   if (c.k === 'atk') return [`${CAMPAIGNS[c.sub] ? CAMPAIGNS[c.sub].name : 'Attacke'} gegen ${E.I(c.r) ? E.I(c.r).name : 'Rivalen'}`, `Erfolgschance ~${fmt((c.p || 0) * 100, 0)} % – bei Misserfolg halbe Wirkung`];
   if (c.k === 'audit') return ['Kosten- & Effizienz-Audit', `Chance ~${fmt((c.p || 0) * 100, 0)} %: Fixkosten dauerhaft −3 %`];
@@ -354,7 +355,7 @@ function clocksUpdate(v) {
     return `<div class="vclk" id="clk-${c.i}"><div class="t"><b style="font-weight:500">${esc(n)}</b><small>${fmt(c.s, c.s % 1 ? 1 : 0)} / ${c.S} Schritte · noch ~${Math.ceil(c.S - c.s)} Tag${Math.ceil(c.S - c.s) === 1 ? '' : 'e'}</small></div>
       <div class="bar"><i class="pv" style="width:${pv.toFixed(0)}%"></i><i style="width:${w.toFixed(0)}%"></i></div>
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="fx">${esc(fx)}</span>${canPush ? `<button class="btn sm ghost" data-a="vpush" data-v="${c.i}" data-fc="${E.FOCUS.cost.push}" data-cp="${c.i}" ${(v.focus || 0) < E.FOCUS.cost.push ? 'disabled' : ''}>+1 Schritt · ${E.FOCUS.cost.push} Fokus</button>` : ''}</div></div>`; }).join('')
-    : '<p class="note" style="margin:0">Gerade läuft keine Maßnahme. Starte einen Knoten im Produktbaum oder eine Attacke im Tab „Markt & Rivalen“.</p>';
+    : '<p class="note" style="margin:0">Gerade läuft keine Maßnahme. Starte ein Projekt im Fokusbaum oder eine Attacke im Tab „Markt & Rivalen“.</p>';
 }
 actions.vpush = el => fact({ op: 'push', i: +el.dataset.v }, el);
 async function fact(b, el) { if (el) el.disabled = true; await act(Object.assign({ type: 'vfocus' }, b)); }
@@ -377,19 +378,49 @@ function cycUpdate(v, u) {
   if (v.model === 'deeptech' && v.cap) bar('Anlagen-Verschleiß', (v.cap.wear || 0) / 0.2, (v.cap.wear || 0) > 0.1 ? 'warn' : 'ok', `−${pctx(v.cap.wear || 0)} Kapazität`, E.complexity(v) ? `Komplexität ohne Plattform: Marge −${fmt(E.complexity(v) * 100, 0)} Pkt.` : 'Ein neuer Ausbau setzt den Verschleiß zurück.');
   box.innerHTML = rows.join('');
 }
-/* ---------- Produktbaum mit Kunden-Radar ---------- */
+/* ---------- Fokusbaum: drei Bahnen × fünf Stufen, parallele Projekte, Launch-Backlog ---------- */
+const FXT = (v, N) => Object.entries(N.fx).map(([k, x]) => ({ cac: `Kundenkosten ${sgn(x - 1)}`, arpu: `Umsatz/Kunde ${sgn(x - 1)}`, churn: `Abwanderung ${sgn(x - 1)}`, conv: `Abschlüsse ${sgn(x - 1)}`, gm: `Marge ${x > 0 ? '+' : '−'}${fmt(Math.abs(x) * 100, 0)} Pkt.`, net: 'Netzwerkeffekt +', capU: `Kapazität ${sgn(x - 1)}`, opex: `Fixkosten ${sgn(x - 1)}`, plat: 'keine Komplexitätsstrafe', pat: `Patent ${kE(x * (1 + v.stage))}`, trial: `Studientempo ${sgn(x - 1)}`, pmf: `PMF-Decke +${fmt(x * 100, 0)} Pkt.` }[k])).filter(Boolean).join(' · ');
 function treeUpdate(v) {
-  const box = $('#v-tree'); if (!box) return; const T = E.PRODUCT_TREE[v.model] || [], R = v.radar || [], run = (v.clk || []).find(c => c.k === 'node'), C = E.FOCUS.cost;
-  box.innerHTML = `<div class="vradar">${R.map(k => `<span title="${esc(E.RADAR[k].desc)}">${esc(E.RADAR[k].name)}</span>`).join('')}<small class="fg2" style="align-self:center">Kunden-Radar ${info('radar')}</small></div><div class="vtree">${T.map((tier, i) => {
-    const ch = (v.tree || [])[i], prevOk = i === 0 || ((v.tree || [])[i - 1] && v.tree[i - 1].d);
-    return `<div class="vtier"><span>Stufe ${i + 1}</span>${tier.map(N => { const done = ch && ch.k === N.k && ch.d, isRun = run && run.t === i && run.n === N.k, lock = (ch && ch.k !== N.k) || (run && run.t === i && run.n !== N.k), qC = E.focusQuote(v, { op: 'node', t: i, n: N.k, m: 'clean' }), qM = E.focusQuote(v, { op: 'node', t: i, n: N.k, m: 'mvp' }), can = !done && !isRun && !lock && prevOk && !run;
-      const fx = Object.entries(N.fx).map(([k, x]) => ({ cac: `Kundenkosten ${sgn(x - 1)}`, arpu: `Umsatz/Kunde ${sgn(x - 1)}`, churn: `Abwanderung ${sgn(x - 1)}`, conv: `Abschlüsse ${sgn(x - 1)}`, gm: `Marge ${x > 0 ? '+' : '−'}${fmt(Math.abs(x) * 100, 0)} Pkt.`, net: 'Netzwerkeffekt +', capU: `Kapazität ${sgn(x - 1)}`, opex: `Fixkosten ${sgn(x - 1)}`, plat: 'keine Komplexitätsstrafe', pat: `Patent ${kE(x * (1 + v.stage))}` }[k])).join(' · ');
-      return `<div class="vnode ${done ? 'done' : isRun ? 'run' : lock || !prevOk ? 'lock' : ''}">${tip(N.name, N.desc, fx)}<b>${esc(N.name)}</b><small>${esc(fx)}</small><span class="tags">${N.tags.map(t => `<em class="${R.includes(t) ? 'hit' : ''}">${esc(E.RADAR[t].name.split(' ')[0])}</em>`).join('')}</span>
-        ${done ? `<small class="up">fertig${ch.m === 'mvp' ? ' (MVP)' : ''}</small>${i < 2 || true ? `<button class="link" style="align-self:flex-start;font-size:12px" data-a="vrepath" data-v="${i}" data-fc="${C.repath}">Pfad umbauen · ${C.repath} Fokus</button>` : ''}` : isRun ? '<small>in Entwicklung …</small>' : lock ? '<small>anderer Pfad gewählt</small>' : !prevOk ? '<small>erst vorherige Stufe</small>'
-          : `<span class="btns2"><button class="btn sm" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="clean" data-fc="${qC.f}" ${can && (v.focus || 0) >= qC.f ? '' : 'disabled'} title="${qC.S} Schritte · ~${fmtE(qC.budget, 0)} Entwicklungsbudget · keine Tech Debt">Sauber · ${qC.f} Fokus</button><button class="btn sm ghost" data-a="vnode" data-t="${i}" data-v="${N.k}" data-m="mvp" data-fc="${qM.f}" ${can && (v.focus || 0) >= qM.f ? '' : 'disabled'} title="${qM.S} Schritte · ~${fmtE(qM.budget, 0)} Entwicklungsbudget · Tech Debt +15 %">MVP · ${qM.f}</button></span>`}</div>`; }).join('')}</div>`; }).join('')}</div>
-    <p class="small fg2" style="margin:8px 0 0">${(v.hits || 0) + (v.miss || 0) ? `<b>Radar-Trefferquote: ${v.hits || 0} von ${(v.hits || 0) + (v.miss || 0)} Knoten am Markt</b>. ` : ''}Jede Stufe hebt die PMF-Decke (jetzt ${pctx(E.pmfCap(v))}). Trifft ein Knoten ein Radar-Signal, gibt es PMF +5; Entwicklungen am Markt vorbei kosten laufend Fixkosten.</p>`;
+  const box = $('#v-tree'); if (!box) return; const R = v.radar || [], C = E.FOCUS.cost, LL = E.laneList(v), lane = LL.some(l => l.k === S.UI.vLane) ? S.UI.vLane : 'p';
+  const runs = (v.clk || []).filter(c => c.k === 'node'), slots = E.projSlots(v), free = runs.length < slots, regen = E.focusRegen(v);
+  const arrOf = k => k === 'p' ? (v.tree || []) : ((v.lanes || {})[k] || []);
+  // Projektleiste: Slots und Fokus-Bindung
+  const slotBar = `<div class="vslots"><span>Projekte ${info('focustree')}</span><span class="segs">${Array.from({ length: slots }, (_, i) => `<i class="${i < runs.length ? 'on' : ''}"></i>`).join('')}</span><b>${runs.length} / ${slots} Slots</b><small class="fg2">${runs.length ? `bindet ${runs.length} Fokus je Woche · Aufladung +${fmt(regen, 1)} je Tag` : 'Mehr Slots mit der nächsten Phase, CTO oder COO'}</small></div>`;
+  // Bahnen-Tabs mit Fortschritt
+  const tabs = `<div class="vlanes" role="tablist">${LL.map(L => { const n = arrOf(L.k).filter(x => x && x.d).length, r = runs.find(c => (c.ln || 'p') === L.k);
+    return `<button role="tab" data-a="vlane" data-v="${L.k}" class="${lane === L.k ? 'on' : ''}" aria-selected="${lane === L.k}"><b>${esc(L.name)}</b><small>${n} / 5${r ? ' · Projekt läuft' : ''}</small><span class="meter"><i style="width:${n * 20}%"></i></span></button>`; }).join('')}</div>`;
+  const arr = arrOf(lane), run = runs.find(c => (c.ln || 'p') === lane);
+  const tiers = E.laneTiers(v, lane).map((tier, i) => {
+    const ch = arr[i], prevOk = i === 0 || (arr[i - 1] && arr[i - 1].d), steps = E.nodeSteps(i, lane);
+    return `<div class="vtier"><span>Stufe ${i + 1}<small>${steps} Schr.</small></span>${tier.map(N => { const done = ch && ch.k === N.k && ch.d, isRun = run && run.t === i && run.n === N.k, lock = (ch && ch.k !== N.k) || (run && run.t === i && run.n !== N.k), qC = E.focusQuote(v, { op: 'node', ln: lane, t: i, n: N.k, m: 'clean' }), qM = E.focusQuote(v, { op: 'node', ln: lane, t: i, n: N.k, m: 'mvp' }), can = !done && !isRun && !lock && prevOk && !run && free, fx = FXT(v, N);
+      const kind = N.ship ? `<em class="ship">Launch nötig</em>` : `<em class="int">wirkt sofort</em>`;
+      return `<div class="vnode ${done ? 'done' : isRun ? 'run' : lock || !prevOk ? 'lock' : ''}">${tip(N.name, N.desc, fx + (N.ship ? ' · Kundensichtbar: wirkt erst nach dem Launch.' : ' · Internes Projekt: wirkt sofort nach Fertigstellung.'))}<b>${esc(N.name)}</b><small>${esc(fx)}</small><span class="tags">${kind}${N.tags.map(t => `<em class="${R.includes(t) ? 'hit' : ''}">${esc(E.RADAR[t].name.split(' ')[0])}</em>`).join('')}</span>
+        ${done ? `<small class="${ch.l === 0 ? 'amb' : 'up'}">${ch.l === 0 ? 'fertig · wartet auf Launch' : 'aktiv'}${ch.m === 'mvp' ? ' (MVP)' : ''}</small>${lane === 'p' ? `<button class="link" style="align-self:flex-start;font-size:12px" data-a="vrepath" data-v="${i}" data-fc="${C.repath}">Pfad umbauen · ${C.repath} Fokus</button>` : ''}` : isRun ? `<small>in Entwicklung · ${fmt(run.s, run.s % 1 ? 1 : 0)} / ${run.S}</small>` : lock ? '<small>anderer Pfad gewählt</small>' : !prevOk ? '<small>erst vorherige Stufe</small>' : run ? '<small>in dieser Bahn läuft ein Projekt</small>' : !free ? '<small>alle Slots belegt</small>'
+          : `<span class="btns2"><button class="btn sm" data-a="vnode" data-l="${lane}" data-t="${i}" data-v="${N.k}" data-m="clean" data-fc="${qC.f}" ${can && (v.focus || 0) >= qC.f ? '' : 'disabled'} title="${qC.S} Schritte · ~${fmtE(qC.budget, 0)} Entwicklungsbudget · keine Tech Debt">Sauber · ${qC.f} Fokus</button><button class="btn sm ghost" data-a="vnode" data-l="${lane}" data-t="${i}" data-v="${N.k}" data-m="mvp" data-fc="${qM.f}" ${can && (v.focus || 0) >= qM.f ? '' : 'disabled'} title="${qM.S} Schritte · ~${fmtE(qM.budget, 0)} Entwicklungsbudget · Tech Debt +15 %">MVP · ${qM.f}</button></span>`}</div>`; }).join('')}</div>`; }).join('');
+  box.innerHTML = `<div class="vradar">${R.map(k => `<span title="${esc(E.RADAR[k].desc)}">${esc(E.RADAR[k].name)}</span>`).join('')}<small class="fg2" style="align-self:center">Kunden-Radar ${info('radar')}</small></div>${slotBar}${tabs}<div class="vtree">${tiers}</div>
+    <p class="small fg2" style="margin:8px 0 0">${(v.hits || 0) + (v.miss || 0) ? `<b>Radar-Trefferquote: ${v.hits || 0} von ${(v.hits || 0) + (v.miss || 0)} Projekten am Markt</b>. ` : ''}Gelaunchte Stufen 1–3 der Bahn „${esc(LL[0].name)}“ heben die PMF-Decke um je 17 Pkt., alle weiteren Stufen um 2 Pkt. (jetzt ${pctx(E.pmfCap(v))}). Radar-Treffer geben PMF +5.</p>${backlogHTML(v)}`;
 }
-actions.vnode = el => fact({ op: 'node', t: +el.dataset.t, n: el.dataset.v, m: el.dataset.m }, el);
+// Launch-Backlog: sofort launchen oder sammeln und als großes Update bringen
+function backlogHTML(v) {
+  const bl = v.bl || [], hold = v.ship === 'hold', ag = v.age || 0, sel = (S.UI.vBl || []).filter(k => bl.some(b => `${b.ln}:${b.t}` === k)), open = v.inbox.find(i => i.k === 'release');
+  const pick = sel.length ? bl.filter(b => sel.includes(`${b.ln}:${b.t}`)) : bl, q = E.shipQuote(v, pick), boost = q.w * (1 + q.hype), first = Math.min(0.4, q.days * 0.008);
+  const mode = `<div class="seg" style="margin:0"><button data-a="vshipm" data-v="auto" class="${hold ? '' : 'on'}">Sofort launchen</button><button data-a="vshipm" data-v="hold" class="${hold ? 'on' : ''}">Sammeln & bündeln</button></div>`;
+  const rows = bl.map(b => { const N = E.nodeOf(v, b.t, b.k, b.ln), k = `${b.ln}:${b.t}`, d = Math.max(0, ag - b.d0), h = Math.min(E.SHIP.hypeMax, d * E.SHIP.hypeDay), L = E.laneList(v).find(l => l.k === b.ln), inRel = open && (open.data.feat || []).some(f => f.ln === b.ln && f.t === b.t);
+    return `<div class="vbl ${sel.includes(k) ? 'on' : ''}"><label><input type="checkbox" data-a="vblsel" data-v="${k}" ${sel.includes(k) ? 'checked' : ''} ${inRel ? 'disabled' : ''}><span><b>${esc(N ? N.name : b.k)}</b><small class="fg2">${esc(L ? L.name : '')} · Stufe ${b.t + 1} · seit ${d} Tag${d === 1 ? '' : 'en'}</small></span></label>
+      <span class="meter" title="Hype +${fmt(h * 100, 0)} %"><i class="${h >= E.SHIP.hypeMax ? 'ok' : 'warn'}" style="width:${(h / E.SHIP.hypeMax * 100).toFixed(0)}%"></i></span><small class="${d > E.SHIP.board ? 'dn' : 'fg2'}">${inRel ? 'im Release' : `Hype +${fmt(h * 100, 0)} %`}</small>${inRel ? '' : `<button class="btn sm ghost" data-a="vshipone" data-v="${k}">Jetzt launchen</button>`}</div>`; }).join('');
+  const prev = bl.length ? `<div class="lines" style="margin-top:8px"><div><span>${sel.length ? `Auswahl (${pick.length})` : `Alles (${pick.length})`} als ${pick.length > 1 ? 'großes Update' : 'Feature-Launch'}</span><b>Wirkung ×${fmt(boost, 2)}</b></div><div><span>Bündel · Hype</span><b>×${fmt(q.w, 2)} · +${fmt(q.hype * 100, 0)} %</b></div><div><span>Risiko: Rivale kommt zuvor</span><b class="${first > 0.2 ? 'dn' : ''}">${fmt(first * 100, 0)} % (Wirkung −25 %)</b></div>${hold ? `<div><span>Leak-Risiko je Tag</span><b>${fmt(q.leak * 100, 1)} %</b></div>` : ''}</div>
+    <div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vshipsel" ${pick.length ? '' : 'disabled'}>${pick.length > 1 ? `Als großes Update launchen (${pick.length})` : 'Launchen'}</button>${sel.length ? '<button class="btn sm ghost" data-a="vblclr">Auswahl aufheben</button>' : ''}</div>` : '';
+  return `<div class="vblbox"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Launch-Backlog ${info('backlog')}</b>${mode}</div>
+    <p class="small fg2" style="margin:6px 0 8px">${hold ? `Fertige Features warten, bis du sie launchst. Jeder Tag bringt +1 % Hype (höchstens +30 %), jedes weitere Feature im Bündel +35 % Wirkung ${info('bundle')}. Aber: ${fmt(E.SHIP.leak * 100, 1)} % Leak-Risiko je Feature und Tag, nach ${E.SHIP.board} Tagen drängt das Board.` : 'Jedes fertige Feature geht automatisch im nächsten Release-Fenster raus. Wechsle auf „Sammeln & bündeln“, um mehrere Features als großes Update zu bringen.'}</p>
+    ${rows || '<p class="note" style="margin:0">Keine fertigen Features im Backlog. Kundensichtbare Projekte landen hier, interne wirken sofort.</p>'}${prev}</div>`;
+}
+actions.vlane = el => { S.UI.vLane = el.dataset.v; treeUpdate(S.A.venture); };
+actions.vnode = el => fact({ op: 'node', ln: el.dataset.l || 'p', t: +el.dataset.t, n: el.dataset.v, m: el.dataset.m }, el);
+actions.vblsel = el => { const k = el.dataset.v, s = new Set(S.UI.vBl || []); if (s.has(k)) s.delete(k); else s.add(k); S.UI.vBl = [...s]; treeUpdate(S.A.venture); };
+actions.vblclr = () => { S.UI.vBl = []; treeUpdate(S.A.venture); };
+actions.vshipm = el => act({ type: 'vship', mode: el.dataset.v });
+actions.vshipone = el => { el.disabled = true; act({ type: 'vship', keys: [el.dataset.v] }); };
+actions.vshipsel = el => { const v = S.A.venture, sel = (S.UI.vBl || []).filter(k => (v.bl || []).some(b => `${b.ln}:${b.t}` === k)), keys = sel.length ? sel : (v.bl || []).map(b => `${b.ln}:${b.t}`); el.disabled = true; S.UI.vBl = []; act({ type: 'vship', keys }); };
 actions.vrepath = el => { const t = +el.dataset.v, q = E.focusQuote(S.A.venture, { op: 'repath', t }); openReview({ title: `Pfad ab Stufe ${t + 1} umbauen?`, lines: [['Fokus', String(q.f)], ['Kosten', fmtE(q.cost, 0)], ['Technische Schuld', '+10 %']], warn: 'Die gewählten Knoten ab dieser Stufe werden zurückgebaut – ihre Effekte entfallen. Danach ist der andere Pfad wieder offen.', confirm: 'Umbauen', run: () => act({ type: 'vfocus', op: 'repath', t }, true) }); };
 /* ---------- Taktische Züge (Markt-Tab): A/B-Test, Audit, Refactoring ---------- */
 function tacticsUpdate(v) {

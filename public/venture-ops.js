@@ -223,7 +223,7 @@ export function catReq(v, share) {
   r.push([`Produktqualität ≥ ${Math.round(C.q * 100)} %`, v.quality >= C.q]);
   r.push([`Marktanteil ≥ ${Math.round(C.share * 100)} % in der ${CATS[n - 1].name}`, share >= C.share]);
   if (C.stage) r.push(['Scale-Up-Phase erreicht', v.status === 'public_listed' || (v.stage || 0) >= C.stage]);
-  if (C.tree) r.push(['Produktbaum komplett', (v.tree || []).length > 0 && v.tree.every(Boolean)]);
+  if (C.tree) r.push(['Produkt-Bahn bis Stufe 3 gelauncht', (v.tree || []).length >= 3 && v.tree.slice(0, 3).every(n => n && n.d && n.l !== 0)]);
   if (C.listed) r.push(['Börsennotiert', v.status === 'public_listed']);
   if (C.reg) r.push([`${C.reg} ${C.reg > 1 ? 'Regionen' : 'Region'} erschlossen`, (v.reg2 || []).length >= C.reg]);
   return r;
