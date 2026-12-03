@@ -17,7 +17,9 @@ export function render() {
     <section class="sec"><h2>Zentralbank ${info('zentral')}</h2><div id="p-bank"></div></section>
     <section class="sec"><h2>Darstellung</h2><div class="seg"><button data-a="theme" data-v="auto">System</button><button data-a="theme" data-v="light">Hell</button><button data-a="theme" data-v="dark">Dunkel</button></div>
       <div class="setting" style="margin-top:14px"><div class="t"><b>Sparmodus</b><small>Für Akku und Datenvolumen: Kurse werden nur alle 15 statt 5 Sekunden neu gezeichnet, ohne Sparklines und Blink-Effekte. „Automatisch“ folgt der Datensparen-Einstellung des Browsers.</small></div>
-      <div class="seg" role="group" aria-label="Sparmodus">${[['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']].map(([k, l]) => `<button data-a="savemode" data-v="${k}" class="${(S.saveMode || 'auto') === k ? 'on' : ''}" aria-pressed="${(S.saveMode || 'auto') === k}">${l}</button>`).join('')}</div></div></section>
+      <div class="seg" role="group" aria-label="Sparmodus">${[['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']].map(([k, l]) => `<button data-a="savemode" data-v="${k}" class="${(S.saveMode || 'auto') === k ? 'on' : ''}" aria-pressed="${(S.saveMode || 'auto') === k}">${l}</button>`).join('')}</div></div>
+      <div class="setting"><div class="t"><b>Profi-Modus</b><small>Handelsraum-Look für Vielspieler: dichter, Zahlen und Beschriftungen in Mono, Bernstein als Signalfarbe. Tasten: 1–8 Ansichten, B/S Kaufen/Verkaufen in der Aktie, H Heatmap, / Suche.</small></div>
+      <div class="seg" role="group" aria-label="Profi-Modus">${[['0', 'Standard'], ['1', 'Profi']].map(([k, l]) => `<button data-a="promode" data-v="${k}" class="${(S.pro ? '1' : '0') === k ? 'on' : ''}" aria-pressed="${(S.pro ? '1' : '0') === k}">${l}</button>`).join('')}</div></div></section>
     ${S.ME.admin ? `<section class="sec"><h2>Verwaltung</h2><p class="note">Spieler, Startups, Banken, Markt und Einstellungen verwaltest du in der <button class="btn sm ghost" data-go="admin">Admin-Konsole</button>.</p></section>` : ''}
   </aside></div>`;
 }
@@ -41,6 +43,7 @@ actions.lic = el => { const L = LIC[+el.dataset.v]; openReview({ title: L.name, 
 actions.luxbuy = el => { const it = LUX.find(i => i.id === el.dataset.v); openReview({ title: it.name, lines: [['Preis', fmtE(it.price, 0)], ['Rückkaufwert', fmtE(it.price * LUX_BUYBACK, 0)]], warn: 'Luxusgüter zählen mit 80 % zu deinem Vermögen und stehen in der Rangliste neben deinem Namen.', confirm: 'Kaufen', run: () => act({ type: 'luxbuy', id: it.id }, true) }); };
 actions.luxsell = async el => { el.disabled = true; await act({ type: 'luxsell', id: el.dataset.v }); };
 actions.savemode = el => { const v = el.dataset.v; try { if (v === 'auto') localStorage.removeItem('novex-save'); else localStorage.setItem('novex-save', v === 'on' ? '1' : '0'); } catch { } S.setSave && S.setSave(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); };
+actions.promode = el => { S.setPro && S.setPro(el.dataset.v === '1'); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); };
 actions.theme = el => { const v = el.dataset.v; if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); try { localStorage.setItem('novex-theme', v); } catch { } S.redraw(); };
 
 /* ---------- Erfolge: Kategorien mit Stufen, Prestige-Punkte ---------- */

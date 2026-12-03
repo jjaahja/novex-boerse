@@ -14,7 +14,7 @@ function build(q) {
     let c = 0; for (const x of insts()) { if (c >= 6) break; if (nq && !norm(x.id).includes(nq) && !norm(x.name).includes(nq)) continue; if (!nq && !(S.A.pos[x.id])) continue; c++;
       out.push({ k: 'st', ic: esc(x.id.slice(0, 4)), t: esc(x.name), s: esc(x.id) + (S.A.pos[x.id] ? ' · im Depot' : ''), r: `<span class="${sc(chg(x))}">${pctS(chg(x))}</span>`, run: () => cfg.go('i-' + x.id) }); }
     for (const [r, n] of cfg.nav) if (!nq || norm(n).includes(nq)) out.push({ k: 'nav', ic: '→', t: n, s: 'Ansicht', r: '', run: () => cfg.go(r) });
-    const ACT = [['Tagesbonus abholen', 'Fortschritt', () => { cfg.go('fortschritt'); }], ['Hebelprodukte', 'Markt', () => cfg.go('hebel')], ['Hell / Dunkel umschalten', 'Darstellung', () => { const d = document.documentElement, dark = d.dataset.theme ? d.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; d.setAttribute('data-theme', dark ? 'light' : 'dark'); try { localStorage.setItem('novex-theme', dark ? 'light' : 'dark'); } catch { } }]];
+    const ACT = [['Tagesbonus abholen', 'Fortschritt', () => { cfg.go('fortschritt'); }], ['Hebelprodukte', 'Markt', () => cfg.go('hebel')], ['Hell / Dunkel umschalten', 'Darstellung', () => { const d = document.documentElement, dark = d.dataset.theme ? d.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; d.setAttribute('data-theme', dark ? 'light' : 'dark'); try { localStorage.setItem('novex-theme', dark ? 'light' : 'dark'); } catch { } }], ['Profi-Modus umschalten', 'Darstellung', () => S.setPro && S.setPro(!S.pro)]];
     for (const [n, s, run] of ACT) if (nq && norm(n).includes(nq)) out.push({ k: 'act', ic: '⚡', t: n, s, r: '', run });
   }
   return out.slice(0, 9);

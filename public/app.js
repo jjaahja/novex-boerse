@@ -64,8 +64,12 @@ function navHTML(bottom) {
   return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${!bottom && SYS[k] ? `data-sys="${SYS[k]}" ` : ''}${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
 }
 function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
+// Zone je Spielsystem (Broker Plus): tönt Kopfband, aktiven Reiter und Umschalter; Fortschritt bekommt den Spielbrett-Stil
+const ZONE = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse', firmen: 'ven', fortschritt: 'game' };
+const zoneOf = r => r.startsWith('i-') || r.startsWith('p-') ? 'mkt' : ZONE[r] || '';
 function buildView() {
-  buildNav(); const r = S.UI.route, v = $('#view');
+  buildNav(); const r = S.UI.route, v = $('#view'), z = zoneOf(r), de = document.documentElement;
+  if ((de.dataset.zone || '') !== z) { if (z) de.dataset.zone = z; else delete de.dataset.zone; }
   v.innerHTML = r.startsWith('i-') ? Detail.render(r.slice(2)) : r.startsWith('p-') ? DerivPos.render(r.slice(2)) : VIEWS[r].render();
   update();
 }
@@ -255,6 +259,23 @@ export function setSave() {
   document.documentElement.classList.toggle('save', S.save);
 }
 S.setSave = setSave;
+// Profi-Modus (Handelsraum): dichter, Mono-Beschriftung, Bernstein als Signalfarbe, Tastenkürzel. Umschaltbar wie Hell/Dunkel.
+export function setPro(on) {
+  if (on !== undefined) try { if (on) localStorage.setItem('novex-pro', '1'); else localStorage.removeItem('novex-pro'); } catch { }
+  let v = null; try { v = localStorage.getItem('novex-pro'); } catch { }
+  S.pro = v === '1'; document.documentElement.classList.toggle('pro', S.pro);
+}
+S.setPro = setPro;
+const PROKEY = { 1: 'home', 2: 'markt', 3: 'ventures', 4: 'makro', 5: 'news', 6: 'pulse', 7: 'konto', 8: 'fortschritt' };
+document.addEventListener('keydown', e => {
+  if (!S.pro || !S.booted || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = document.activeElement; if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
+  if (document.querySelector('.scrim,.pal-scrim') || Order.isOpenSheet()) return;
+  const r = S.UI.route, k = e.key.toLowerCase();
+  if (PROKEY[k]) { e.preventDefault(); go(PROKEY[k]); }
+  else if ((k === 'b' || k === 's') && r.startsWith('i-')) { e.preventDefault(); Order.openOrder(r.slice(2), k === 'b' ? 'buy' : 'sell'); }
+  else if (k === 'h') { e.preventDefault(); S.UI.mkt = 'stock'; S.UI.mview = S.UI.route === 'markt' && S.UI.mview === 'map' ? 'list' : 'map'; if (S.UI.route === 'markt') buildView(); else go('markt'); }
+});
 /* ---------- Start ---------- */
 async function start() {
   await loadState(); if (!E.M || !S.A) return;
@@ -264,7 +285,7 @@ async function start() {
   Notify.catchUp();
 }
 (async function init() {
-  setSave(); try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
+  setSave(); setPro(); try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
   const r = await getJSON('/api/session');
   if (r.status !== 200) { $('#view').innerHTML = '<div class="auth"><h1 class="h1">NOVEX</h1><p class="err">Der Server ist gerade nicht erreichbar. Bitte später noch einmal versuchen.</p></div>'; return; }
   if (!r.data.user) { showAuth(); return; }

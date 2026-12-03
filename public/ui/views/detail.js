@@ -6,6 +6,7 @@ import { av, subOf, whyText, newsItem, row, CLS, isEtc, sinceBars } from '../par
 import { openOrder, openReview, openAuto } from './order.js';
 import * as Pulse from './pulse.js';
 import * as Dx from './dx.js';
+import { flap } from '../fx.js';
 const { fmt, fmtE, fmtBig, fmtPx, fmtQty, dig, fDate, fTime, chg, dayStart, posValue, SECTORS, STORY, OWNER, ownerLevel, members, bookP, isBook, marginal, maxQ, qAtLimit, unitVal, q2e, bidAsk, rateOf } = E;
 const RANGES = [['1T', '1T'], ['1W', '1W'], ['1M', '1M'], ['1J', '1J'], ['Max', 'Max']];
 
@@ -67,9 +68,7 @@ function bars(x, range) {
 }
 export function update(id) {
   const x = E.I(id), A = S.A, U = S.UI; if (!x || x.delisted) return;
-  const c = chg(x), pxEl = $('#d-px'), old = pxEl.dataset.v ? +pxEl.dataset.v : null;
-  pxEl.textContent = fmtPx(x, x.price); pxEl.dataset.v = x.price;
-  if (old !== null && old !== x.price) { pxEl.classList.remove('flash-up', 'flash-dn'); void pxEl.offsetWidth; pxEl.classList.add(x.price > old ? 'flash-up' : 'flash-dn'); }
+  const c = chg(x); flap($('#d-px'), fmtPx(x, x.price)); // Fallblatt: nur geänderte Ziffern klappen um
   { const d = x.price - x.pc, abs = x.cls === 'bond' ? fmt(Math.abs(d), 2) + ' Pkt.' : fmtPx(x, Math.abs(d)); $('#d-ch').innerHTML = `<span class="${sc(c)}">${d > 0 ? '+' : d < 0 ? '−' : ''}${abs} (${pctS(c)})</span> <span class="fg2">heute ${info('today')}</span>`; }
   $('#d-why').innerHTML = `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
   if (S.ensureHist) S.ensureHist(x.id);

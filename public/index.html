@@ -735,10 +735,78 @@ input[type=range]{width:100%;accent-color:var(--fg)}
 /* Marktstimmung: Fläche, Kopflinie und Gesamtwert folgen deinem Börsentag */
 :root[data-mood="good"]{--mood:var(--up);--moodbg:color-mix(in srgb,var(--up) 7%,transparent)}
 :root[data-mood="bad"]{--mood:var(--dn);--moodbg:color-mix(in srgb,var(--dn) 7%,transparent)}
-body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repeat,var(--bg)}
+body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repeat,linear-gradient(180deg,color-mix(in srgb,var(--zone) 7%,transparent),transparent 300px) no-repeat,var(--bg)}
 :root[data-mood="good"] .hdr,:root[data-mood="bad"] .hdr{border-bottom-color:var(--mood);box-shadow:0 1px 0 var(--mood)}
 :root[data-mood="good"] #h-total,:root[data-mood="bad"] #h-total{color:var(--mood)}
 .hdr{transition:box-shadow .6s,border-color .6s} #h-total{transition:color .6s}
+
+/* ===== Gesamtdesign: Broker Plus + Fallblatt + Spielbrett (Fortschritt) + Profi-Modus ===== */
+:root{--zone:transparent;--tile:#1c1c1a;--tile2:#2b2a27;--tilefg:#f4f1e6;--tileup:#8be3b0;--tiledn:#ffa3a3;--gy:#ffd23f;--gfg:#1b1a2e;--gline:#141413;--pro:#b86e00;--profg:#141413}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--tile:#2b2a26;--tile2:#383631;--tilefg:#f4f1e6;--gy:#f5c84a;--gline:#d9d5cc;--pro:#f2a93b;--profg:#121311}}
+:root[data-theme="dark"]{--tile:#2b2a26;--tile2:#383631;--tilefg:#f4f1e6;--gy:#f5c84a;--gline:#d9d5cc;--pro:#f2a93b;--profg:#121311}
+/* Zonen: jedes Spielsystem tönt Kopfband, aktiven Reiter und Umschalter in seiner Kennfarbe */
+:root[data-zone="mkt"]{--zone:var(--sys-mkt)} :root[data-zone="ven"]{--zone:var(--sys-ven)} :root[data-zone="bank"]{--zone:var(--sys-bank)} :root[data-zone="mac"]{--zone:var(--sys-mac)} :root[data-zone="pulse"]{--zone:var(--sys-pulse)} :root[data-zone="game"]{--zone:var(--gy)}
+.tabs button.on[data-sys]{background:color-mix(in srgb,var(--sys) 13%,var(--bg2))}
+:root[data-zone] main .seg button.on{box-shadow:0 0 0 1px var(--line2),inset 0 -2px 0 var(--zone)}
+:root[data-zone] .bnav button.on svg{color:var(--zone)}
+:root[data-zone="game"] main .seg button.on{box-shadow:0 0 0 1px var(--line2)}
+/* Fallblatt: große Zahl als Klapptafeln, nur geänderte Ziffern klappen um */
+.flap{display:block;line-height:1;letter-spacing:0}
+.flap .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.flap .fl{display:inline-flex;flex-wrap:wrap;gap:.06em .05em;align-items:center;max-width:100%}
+.flap .fl i{position:relative;display:inline-grid;place-items:center;width:.7em;height:1.2em;font-style:normal;border-radius:.11em;color:var(--tilefg);background:linear-gradient(var(--tile2) 0 50%,var(--tile) 50% 100%);box-shadow:0 1px 0 rgba(0,0,0,.35);backface-visibility:hidden}
+.flap .fl i::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.5)}
+.flap .fl i.s{width:auto;min-width:.22em;background:none;box-shadow:none;color:inherit}
+.flap .fl i.s::after{display:none}
+.flap .fl i.f1{animation:flp1 .36s cubic-bezier(.3,.7,.4,1) 1} .flap .fl i.f2{animation:flp2 .36s cubic-bezier(.3,.7,.4,1) 1}
+@keyframes flp1{from{transform:perspective(180px) rotateX(-88deg)}} @keyframes flp2{from{transform:perspective(180px) rotateX(-88deg)}}
+.big.flap{font-size:34px;font-weight:500;margin:2px 0 4px}
+#d-px.flap{font-size:30px}
+:root[data-mood="good"] #h-total .fl i:not(.s){color:var(--tileup)} :root[data-mood="bad"] #h-total .fl i:not(.s){color:var(--tiledn)}
+@media (max-width:560px){.big.flap{font-size:min(28px,6.6vw)}#d-px.flap{font-size:26px}}
+/* Spielbrett nur für Fortschritt & Erfolge: Konturen, harte Schatten, Stufen-Gelb */
+:root[data-zone="game"] main .h1{font-weight:700;letter-spacing:-.03em;font-size:32px}
+:root[data-zone="game"] main .sec>h2{font-weight:700;letter-spacing:-.02em}
+:root[data-zone="game"] #p-tier .hero,:root[data-zone="game"] .ach-head{border:2px solid var(--gline);border-radius:16px;padding:16px 18px;box-shadow:4px 4px 0 var(--gline);background:var(--bg)}
+:root[data-zone="game"] .ach-head{margin-bottom:4px}
+:root[data-zone="game"] main .meter{height:14px;border:2px solid var(--gline);background:var(--bg)}
+:root[data-zone="game"] main .meter i{background:repeating-linear-gradient(-45deg,var(--up) 0 8px,color-mix(in srgb,var(--up) 75%,#fff) 8px 16px);border-radius:0}
+:root[data-zone="game"] .tierrow.got .n,:root[data-zone="game"] .ach.done .c{background:var(--gy);border:2px solid var(--gline);color:var(--gfg)}
+:root[data-zone="game"] .tierrow .n{border-width:2px;font-weight:700}
+:root[data-zone="game"] .achip{border-width:1.5px;font-weight:500}
+:root[data-zone="game"] .achip.on{border-width:2px;box-shadow:2px 2px 0 currentColor}
+:root[data-zone="game"] .item{border:2px solid var(--gline);border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:3px 3px 0 var(--gline);background:var(--bg)}
+:root[data-zone="game"] main .btn:not(.ghost){border:2px solid var(--gline);box-shadow:3px 3px 0 var(--gline);transition:transform .08s,box-shadow .08s}
+:root[data-zone="game"] main .btn:not(.ghost):active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 var(--gline)}
+:root[data-zone="game"] #p-bonus .alloc{height:16px;gap:4px;border-radius:0}
+:root[data-zone="game"] #p-bonus .alloc i{border:2px solid var(--gline);border-radius:6px}
+:root[data-zone="game"] #p-bonus .alloc i[style*="var(--fg)"]{background:var(--gy)!important}
+.toast.tier,.toast.ath{background:var(--gy);color:var(--gfg);border:2px solid var(--gfg);box-shadow:4px 4px 0 var(--gfg);font-weight:500}
+.toast.tier .m,.toast.ath .m{background:var(--gfg)}
+.celebrate{border:2px solid var(--gline);box-shadow:4px 4px 0 var(--gline)}
+/* Profi-Modus (Handelsraum): dichter, Mono-Beschriftung, Bernstein als Signalfarbe */
+.prokeys{display:none}
+.pro body{font-size:14px}
+.pro .wrap{max-width:1440px}
+.pro main{padding-block:16px 96px}
+.pro .sec{padding-block:14px}
+.pro .sec>h2,.pro .sh{font:500 11.5px var(--fn);letter-spacing:.1em;text-transform:uppercase;color:var(--fg2);margin-bottom:8px}
+.pro .label{font-family:var(--fn);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.pro .h1{font-size:22px}
+.pro .r{padding:6px 0;gap:10px;grid-template-columns:30px minmax(0,1fr) auto auto}
+.pro .r .av{width:30px;height:30px;font-size:10.5px;border-radius:6px}
+.pro .r .nm{font-size:13.5px}.pro .r .sub{font-size:11.5px}
+.pro .stack{gap:14px}
+.pro .tabs button.on,.pro .tabs button.on[data-sys]{background:var(--pro);color:var(--profg)}
+.pro .seg,.pro .seg button,.pro .seg button.on{border-radius:6px}
+.pro .seg button.on{box-shadow:inset 0 -2px 0 var(--pro)!important}
+.pro .btn{border-radius:8px}
+.pro .big:not(.flap){font-size:30px}
+.pro .big.flap{font-size:28px}
+.pro .flap .fl i{border-radius:3px}
+.pro .logo::after{content:"//";color:var(--pro);margin-left:1px}
+@media (min-width:761px){.pro .prokeys{display:flex;gap:14px;flex-wrap:wrap;position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px max(20px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--bg) 94%,transparent);border-top:1px solid var(--line);font:12px var(--fn);color:var(--fg2)}
+  .pro .prokeys kbd{margin-right:2px}.pro .toasts{bottom:calc(52px + env(safe-area-inset-bottom,0px))}}
 </style>
 </head>
 <body>
@@ -754,6 +822,7 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
 <nav class="bnav" id="bnav" aria-label="Navigation" hidden></nav>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <div id="sheet"></div>
+<div class="prokeys" aria-hidden="true"><span><kbd>1</kbd>–<kbd>8</kbd> Ansichten</span><span><kbd>B</kbd> Kaufen</span><span><kbd>S</kbd> Verkaufen</span><span><kbd>H</kbd> Heatmap</span><span><kbd>/</kbd> Suche</span></div>
 <script type="module" src="./app.js"></script>
 </body>
 </html>

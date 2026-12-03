@@ -32,6 +32,10 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Ventures: Runway-Uhr in der Prognose; mehrere offene Entscheidungen als wischbarer Stapel.
   - Handy: Kaufen/Verkaufen fest im Daumenbereich, in der Detailansicht seitlich zum nächsten Depotwert wischen, kurzes Vibrieren bei Ausführung (wo verfügbar).
   - Sparmodus (Fortschritt → Darstellung): zeichnet nur alle 15 statt 5 Sekunden, ohne Sparklines und Blinker; „Automatisch“ folgt der Datensparen-Einstellung des Browsers.
+  - Gesamtdesign „Broker Plus“: Jedes Spielsystem (Markt, Ventures, Bank, Makro, Pulse) tönt Kopfband, aktiven Reiter und Umschalter in seiner Kennfarbe.
+  - Fallblatt-Zahl: Nettovermögen und Kurs in der Detailansicht als Klapptafeln; je Takt klappen nur die Ziffern um, die sich ändern (eine kurze transform-Animation).
+  - Spielbrett-Stil nur für Fortschritt und Erfolge: Konturen, harte Schatten, gestreifte Fortschrittsbalken; Stufen- und Rekordmeldungen in Gelb.
+  - Profi-Modus (Fortschritt → Darstellung oder Befehlspalette): dichter, Mono-Beschriftung, Bernstein als Signalfarbe, Tastenkürzel 1–8 (Ansichten), B/S (Kaufen/Verkaufen), H (Heatmap).
   - Alles davon rechnet nur im Browser: keine zusätzlichen Anfragen, WebSocket-Felder oder Speicherzugriffe beim Worker.
   - Alles läuft im Browser mit den vorhandenen Daten, ohne zusätzliche Server-Anfragen. Animationen nutzen nur transform/opacity und sind bei „Bewegung reduzieren“ aus.
 - **Warum bewegt sich der Kurs?** Jede Aktie zeigt den Grund ihrer Bewegung, z. B. „+6,4 % nach starken Q3-Zahlen“.

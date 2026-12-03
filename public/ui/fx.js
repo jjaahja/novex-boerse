@@ -52,6 +52,17 @@ export function bindSwipe(sw, onDone) {
   set(0);
 }
 
+/* ---------- Fallblatt-Zahl: nur geänderte Ziffern klappen um ---------- */
+// Je Takt wird nur der Text geänderter Ziffern gesetzt; die Klappe ist eine einmalige transform-Animation (0,36 s).
+// Zwei gleiche Keyframes (f1/f2) im Wechsel starten die Animation neu, ohne Reflow. Ändert sich die Länge, wird neu aufgebaut.
+const tile = c => /\d/.test(c) ? `<i>${c}</i>` : `<i class="s">${c === ' ' || c === ' ' ? '&nbsp;' : c}</i>`;
+export function flap(el, txt) {
+  if (!el || el.dataset.t === txt) return; const old = el.dataset.t, run = old !== undefined && !calm() && !document.documentElement.classList.contains('save'); el.dataset.t = txt;
+  if (!el.classList.contains('flap') || !old || old.length !== txt.length) { el.classList.add('flap'); el.innerHTML = `<span class="vh">${txt}</span><span class="fl" aria-hidden="true">${[...txt].map(tile).join('')}</span>`; return; }
+  el.firstChild.textContent = txt; const t = el.lastChild.children;
+  for (let i = 0; i < txt.length; i++) if (old[i] !== txt[i]) { const s = t[i]; if (!s) continue; s.textContent = txt[i]; if (run && !s.classList.contains('s')) s.className = s.className === 'f1' ? 'f2' : 'f1'; }
+}
+
 /* ---------- Squarified Treemap (Bruls et al.): Rechtecke für Gewichte ---------- */
 export function squarify(items, x, y, w, h) {
   const out = [], tot = items.reduce((a, b) => a + b.w, 0); if (!tot || w <= 0 || h <= 0) return out;
