@@ -112,6 +112,7 @@ export function drawFan(cv, hist, fc, o = {}) {
   const ts = hist.map(h => h[0]).concat(fc ? fc.t : []), t0 = ts[0], t1 = ts[ts.length - 1] > t0 ? ts[ts.length - 1] : t0 + 1;
   let hi = -Infinity, lo = Infinity; for (const h of hist) { hi = Math.max(hi, h[1]); lo = Math.min(lo, h[1]); }
   if (fc) for (let i = 0; i < fc.t.length; i++) { hi = Math.max(hi, fc.p90[i]); lo = Math.min(lo, fc.p10[i]); }
+  for (const l of o.lines || []) if (isFinite(l.v)) hi = Math.max(hi, l.v);
   if (lo > 0) lo = 0; if (hi - lo < 1e-9) hi = lo + 1; hi += (hi - lo) * 0.06;
   const X = t => (t - t0) / (t1 - t0) * pw, Y = v => padT + (hi - v) / (hi - lo) * ph;
   const st = niceStep((hi - lo) / 4); g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.mute; g.textBaseline = 'middle';
@@ -125,6 +126,7 @@ export function drawFan(cv, hist, fc, o = {}) {
     g.beginPath(); pts('p50').forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); g.strokeStyle = C.up; g.lineWidth = 2; g.setLineDash([6, 4]); g.stroke(); g.setLineDash([]);
     if (last) { const x = Math.round(X(last[0])) + 0.5; g.strokeStyle = C.line2; g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke(); g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.fillText('heute', Math.min(x + 4, pw - 34), padT + 10); }
   }
+  for (const l of o.lines || []) { if (!isFinite(l.v)) continue; const y = Math.round(Y(l.v)) + 0.5; g.strokeStyle = C.dn; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.setLineDash([]); g.fillStyle = C.dn; g.textBaseline = 'bottom'; g.font = `600 12px ${C.f}`; g.fillText(l.label, 4, y - 3); g.font = `12px ${C.f}`; }
   if (hist.length) { g.beginPath(); hist.forEach(([t, v], i) => i ? g.lineTo(X(t), Y(v)) : g.moveTo(X(t), Y(v))); g.strokeStyle = C.fg; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke(); if (hist.length === 1) { g.fillStyle = C.fg; g.beginPath(); g.arc(X(hist[0][0]), Y(hist[0][1]), 3, 0, Math.PI * 2); g.fill(); } }
   g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(dd(t0), 0, H - 5); g.textAlign = 'right'; g.fillText(dd(t1), pw, H - 5); g.textAlign = 'left';
   // Fadenkreuz: nächster Punkt (Historie oder Prognose)

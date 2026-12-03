@@ -126,6 +126,11 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
     - Prüft jede heute mögliche Entscheidung: Inbox und Verhandlungen, Release-Verteilung, Fokus-Züge, Leads, Aufgaben und Extra-Schichten, Regler, Hyperscaling, Kapazität, Betrieb, Personal, Expansion, Privates.
     - Jede läuft auf einer Kopie im echten Spielmodell (inklusive laufender Uhren und verzögerter Folgen wie Krisen, Whistleblower und Covenants), verglichen mit „nichts tun“.
     - Ergebnis: der beste Plan im Rahmen des verfügbaren Fokus, mit Alternativen. Spiel und Markt bleiben unberührt.
+  - **Wachstumspfad und Weg zur Spitze:**
+    - Das Szenario „Wachstumspfad“ spielt Produktbaum, Kapazität, Expansion (USA → Asien → EU), Kategorie-Durchbrüche und Börsengang so, wie ein aktiver Spieler sie nutzt.
+    - Nach dem Börsengang folgt der Kurs wie im Spiel nur schrittweise mit jedem Quartalsbericht.
+    - „Weg zur Spitze“ zeigt, ob und wann ein Startup die Bewertung des wertvollsten Konzerns (oder eines anderen Ziels) erreicht, mit Meilensteinen und Engpässen.
+    - Der Treiber-Kasten zeigt Kategorie, Bedingungen für den nächsten Durchbruch und die Bewertungsdecke.
   - **Börsengang realistisch:** in wie vielen Quartalen (Median und Spanne, mit Datum) und mit welcher Chance innerhalb von 40 Quartalen.
   - Gerechnet wird im Browser, ohne Serverlast.
 - **Markt:**
