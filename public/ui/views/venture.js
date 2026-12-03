@@ -582,7 +582,8 @@ function ceoHTML(v) {
   </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
     <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section>
     <section class="sec"><h2>Marktgröße & Durchbruch ${info('breakout')}</h2><div id="v-cat"></div></section>
-    <section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section></aside></div>`;
+    <section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section>
+    ${v.cap ? `<section class="sec"><h2>Kapazität ${info('capex')}</h2><div id="c-capx"></div></section>` : ''}</aside></div>`;
 }
 // Quartalsprognose der gelisteten Firma: bisher verbucht + Vorschau bis zum Berichtstermin, Streuung wie im Startup
 function ceoFc(v, x) {
@@ -607,9 +608,20 @@ function ceoUpdate(v) {
       <p class="note" style="margin-top:10px">Rivalen übernehmen: Kaufe 5 % an der Börse und gib in der Detailansicht ein Übernahmeangebot ab.</p>`;
   }
   guidLines(v, x);
-  $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>`;
+  $('#c-biz').innerHTML = `<div><span>ARR</span><b class="num">${fmtE(v.arr, 0)}</b></div><div><span>Kunden</span><b class="num">${fmt(v.customers, 0)}</b></div><div><span>Marktanteil</span><b class="num">${pctx(u.share, 1)}</b></div><div><span>LTV / CAC</span><b class="num">${fmt(u.ratio, 1)}</b></div><div><span>Bruttomarge</span><b class="num">${pctx(u.gm)}</b></div>${v.cap ? `<div><span>Kunden / Kapazität</span><b class="num">${fmt(v.customers, 0)} / ${fmt(E.capacity(v), 0)}</b></div>` : ''}`;
+  capxUpdate(v);
   inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
 }
+// Kapazitätsausbau nach dem Börsengang (Fabriken, Anlagen, Labore): feste Bauzeit statt Board-Periode
+function capxUpdate(v) {
+  const box = $('#c-capx'); if (!box || !v.cap) return; const cap = E.capacity(v), cost = E.capCost(v), ck = (v.clk || []).find(c => c.k === 'cap');
+  const left = ck ? Math.max(0, Math.ceil(ck.S - ck.s)) : 0, use = cap > 0 ? Math.min(1, v.customers / cap) : 0;
+  box.innerHTML = `<div class="lines"><div><span>Stufe</span><b class="num">${v.cap.level}</b></div><div><span>Auslastung</span><b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></div>
+    <div><span>Ausbau</span><b class="num">${fmtE(cost, 0)} einmalig · +${fmtE(cost * 0.05, 0)} je Quartal</b></div><div><span>Bauzeit</span><b>${v.cap.building ? `läuft – noch ${left} Tag${left === 1 ? '' : 'e'}` : `${E.CAP_DAYS_LISTED} Tage`}</b></div></div>
+    <div class="vbtns"><button class="btn sm" data-a="cvcap" ${v.cap.building || v.cash < cost ? 'disabled' : ''}>${v.cap.building ? 'Ausbau läuft' : v.cash < cost ? 'Firmenkasse reicht nicht' : 'Kapazität ausbauen'}</button></div>`;
+}
+actions.cvcap = () => { const v = S.A.venture; if (!v || !v.cap) return; const cost = E.capCost(v);
+  openReview({ title: 'Kapazität ausbauen', lines: [['Kosten', fmtE(cost, 0)], ['Laufende Kosten', fmtE(cost * 0.05, 0) + ' je Quartal'], ['Bauzeit', E.CAP_DAYS_LISTED + ' Tage'], ['Danach', `Stufe ${v.cap.level + 1}`]], warn: 'Das Geld kommt aus der Firmenkasse. Mehr Kapazität lohnt sich, wenn die Auslastung hoch ist.', confirm: 'Ausbauen', run: () => act({ type: 'vcap' }, true) }); };
 function guidLines(v, x) {
   const box = $('#c-gl'); if (!box) return; const g = ceoFc(v, x), buf = (S.UI.cBuf ?? 5) / 100, rev = g.rev * (1 - buf), eps = g.eps - Math.abs(g.eps) * buf * 1.5 - (g.eps < 0 ? 0 : 0);
   const pBeat = phi((g.eps - eps) / g.sEps - 0.02 * Math.abs(g.eps) / g.sEps), pMiss = 1 - phi((g.eps - eps) / g.sEps + 0.02 * Math.abs(g.eps) / g.sEps);

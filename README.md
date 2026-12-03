@@ -80,6 +80,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Rivalen reagieren (Preiskampf, Kopie, Lobby, Übernahmeangebot), bei Marktdominanz greift die Regierung ein.
   - VC-Runden mit Term Sheets, Cap Table, Führungskräfte gegen Gehalt oder ESOP, Gründerkredit über das Depot.
   - Börsengang als echte Aktie im Depot (Lock-up, Beleihung 55 %), danach CEO mit Guidance, Rückkauf und Dividende.
+  - Kapazitätsmodelle (DeepTech, CleanTech, Biotech) bauen auch nach dem Börsengang weiter aus: in der CEO-Ansicht oder über den Kurs-Regler, Bauzeit 29 Tage je Stufe (statt 91 Tagen Quartalstakt). Die Prognose rechnet mit derselben Bauzeit.
   - Im Nettovermögen zählt das Startup bis zum Börsengang mit Illiquiditätsabschlag (60 / 75 / 85 %).
 - **Emittenten-Derivate:** Drei KI-Investmentbanken (Novadex Capital Markets, RheinMain Investment, Nordic Quant Bank) emittieren Turbos, Optionsscheine, Faktor-, Discount- und Bonus-Zertifikate. Jede Aktie hat in der Detailansicht den Abschnitt „Derivate auf $TICKER“.
   - Höchstens 40 aktive Produkte, aufgelegt auf liquide Werte und Pulse-Hype-Werte.
