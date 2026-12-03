@@ -2,6 +2,7 @@
 import { S, E, esc, sc, pctS, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { row, isEtc } from '../parts.js';
+import { squarify } from '../fx.js';
 import * as Derivs from './derivs.js';
 const { fmt, fmtBig, fmtPx, chg, REGIMES, SECTORS, rateOf, bidAsk } = E;
 
@@ -23,7 +24,8 @@ export function render() {
     ${seg === 'lever' ? Derivs.render() : `<p class="lead" style="margin:0">${INTRO[seg]}</p>
     <div class="row2" style="max-width:560px"><label class="field"><span>Suchen</span><input class="inp" id="m-q" value="${esc(U.q)}" placeholder="Name oder Kürzel" autocomplete="off"></label>
     <label class="field"><span>Sortieren</span><select class="inp" id="m-sort">${[['cap', 'Größte zuerst'], ['up', 'Gewinner heute'], ['dn', 'Verlierer heute'], ['name', 'Name']].map(o => `<option value="${o[0]}" ${U.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>
-    <div class="rows" id="m-list"></div>`}
+    ${seg === 'stock' ? `<div class="seg sm" role="group" aria-label="Darstellung" style="align-self:flex-start"><button class="${U.mview !== 'map' ? 'on' : ''}" aria-pressed="${U.mview !== 'map'}" data-a="mview" data-v="list">Liste</button><button class="${U.mview === 'map' ? 'on' : ''}" aria-pressed="${U.mview === 'map'}" data-a="mview" data-v="map">Heatmap</button></div>` : ''}
+    ${seg === 'stock' && U.mview === 'map' ? '<div class="hm" id="m-hm" role="list" aria-label="Aktien nach Börsenwert, Farbe nach Tagesveränderung"></div><div class="hm-leg" aria-hidden="true"><span>−3 %</span><i></i><span>+3 %</span><span class="fg2">Fläche = Börsenwert</span></div>' : '<div class="rows" id="m-list"></div>'}`}
   </div>`;
 }
 const size = x => x.cls === 'stock' ? x.shares * x.price : x.cls === 'bond' ? x.adv : x.adv || x.price;
@@ -36,6 +38,7 @@ export function update() {
   if (U.mkt === 'lever') { Derivs.update(); return; }
   const q = U.q.trim().toLowerCase();
   let list = E.byCls(U.mkt).filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+  if (U.mkt === 'stock' && U.mview === 'map' && $('#m-hm')) { heat(list); return; }
   list.sort(U.sort === 'up' ? (a, b) => chg(b) - chg(a) : U.sort === 'dn' ? (a, b) => chg(a) - chg(b) : U.sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : (a, b) => size(b) - size(a));
   $('#m-list').innerHTML = list.length ? list.map(x => {
     if (x.cls === 'bond') return row(x, { right: x.matured ? '<b>getilgt</b>' : `<b>${fmt(x.price, 2)} %</b><small class="fg2">Rendite ${fmt(x.ytm * 100, 2)} %</small>` });
@@ -46,6 +49,35 @@ export function update() {
     return row(x);
   }).join('') : '<p class="empty">Nichts gefunden.</p>';
 }
+// Heatmap: Fläche = Börsenwert, Farbe = Tagesveränderung, gruppiert nach Branche.
+// Layout nur neu bei anderer Breite oder anderer Auswahl; je Takt werden nur Farben und Prozentwerte der geänderten Kacheln gesetzt.
+const HM = { key: '', cells: new Map() };
+const hmCol = c => { const k = Math.min(1, Math.abs(c) / 0.03); return `color-mix(in srgb, var(--${c >= 0 ? 'up' : 'dn'}) ${Math.round(18 + 72 * k)}%, var(--hm0))`; };
+function heat(list) {
+  const box = $('#m-hm'), W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
+  const key = W + 'x' + H + ':' + list.map(x => x.id).join(',');
+  if (HM.key !== key || !box.firstChild) {
+    HM.key = key; HM.cells.clear(); const g = {};
+    for (const x of list) (g[x.sector] = g[x.sector] || []).push({ x, w: Math.max(1, x.shares * x.price) });
+    const secs = Object.keys(g).map(k => ({ k, w: g[k].reduce((a, b) => a + b.w, 0) })); let html = '';
+    for (const sR of squarify(secs, 0, 0, W, H)) {
+      if (sR.w > 70 && sR.h > 34) html += `<span class="hm-sec" style="transform:translate(${sR.x.toFixed(1)}px,${sR.y.toFixed(1)}px);max-width:${(sR.w - 8).toFixed(0)}px">${esc(SECTORS[sR.it.k])}</span>`;
+      for (const r of squarify(g[sR.it.k], sR.x, sR.y, sR.w, sR.h)) { const x = r.it.x, sm = r.w < 58 || r.h < 38 ? ' sm' : '', xs = r.w < 30 || r.h < 20 ? ' xs' : '';
+        html += `<button class="cell${sm}${xs}" role="listitem" data-go="i-${x.id}" data-id="${x.id}" style="left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px"><b>${esc(x.id)}</b><small></small></button>`; }
+    }
+    box.innerHTML = html;
+    for (const el of box.querySelectorAll('.cell')) HM.cells.set(el.dataset.id, { el, c: NaN, p: NaN });
+  }
+  const pinged = [];
+  for (const x of list) {
+    const h = HM.cells.get(x.id); if (!h) continue; const c = chg(x);
+    if (h.c !== c) { const moved = isFinite(h.p) && h.p > 0 && Math.abs(x.price / h.p - 1) >= 0.0015; // nur spürbare Sprünge leuchten kurz auf h.c = c; h.el.style.background = hmCol(c); h.el.lastChild.textContent = pctS(c); h.el.setAttribute('aria-label', `${x.name}: ${pctS(c)}, Börsenwert ${fmtBig(x.shares * x.price)} €`); h.el.title = `${x.name} · ${SECTORS[x.sector]}\n${pctS(c)} heute · ${fmtBig(x.shares * x.price)} €`;
+      if (moved) pinged.push(h.el); }
+    h.p = x.price;
+  }
+  if (pinged.length) { for (const el of pinged) el.classList.remove('ping'); void box.offsetWidth; for (const el of pinged) el.classList.add('ping'); } // ein Reflow je Takt
+}
+actions.mview = el => { S.UI.mview = el.dataset.v; HM.key = ''; S.rebuild(); };
 actions.mseg = el => { S.UI.mkt = el.dataset.v; S.rebuild(); };
 inputs['m-q'] = el => { S.UI.q = el.value; update(); };
 changes['m-sort'] = el => { S.UI.sort = el.value; update(); };

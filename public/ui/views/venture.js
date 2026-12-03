@@ -169,9 +169,16 @@ function warHTML(v) {
     ${SL.map(([k, n, lo, hi, step, f, d1, fx]) => `<label class="vsl"><span>${n} ${tip(n, d1, fx)}</span><input type="range" id="vw-${k}" min="${lo}" max="${hi}" step="${step}" value="${d[k]}" aria-label="${n}"><b id="vw-${k}-v">${f(d[k])}</b></label>`).join('')}
     <label class="vsl"><span>Gründergehalt ${tip('Gründergehalt', `Dein Gehalt je Quartal aus der Firmenkasse aufs Verrechnungskonto. Maximal ${fmtE(smax, 0)} in dieser Phase – mehr akzeptieren die Investoren nicht.`, 'Mehr Geld für dich, kürzere Runway für die Firma.')}</span><input type="range" id="vw-salary" min="0" max="${smax}" step="${Math.max(50, Math.round(smax / 40))}" value="${Math.min(d.salary, smax)}" aria-label="Gründergehalt"><b id="vw-salary-v">${fmtE(Math.min(d.salary, smax), 0)}</b></label>
     ${m.hyper ? `<div class="vtog"><span><b>Hyperscaling</b> ${info('hyper')}<small>${E.hyperReady(v) ? 'Voraussetzungen erfüllt (PMF ≥ 80 %, LTV/CAC ≥ 3)' : `Noch nicht bereit: PMF ${pctx(v.pmf)} · LTV/CAC ${fmt(E.unit(v).ratio, 1)} – Gefahr von Premature Scaling`}</small></span><button type="button" class="toggle ${d.hyper ? 'on' : ''}" data-a="vwhyper" aria-pressed="${d.hyper}" aria-label="Hyperscaling"></button></div>` : ''}
-    ${v.cap ? `<div class="vtog"><span><b>Kapazität ausbauen</b> ${info('capex')}<small>${v.cap.building ? `Ausbau läuft (${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'e' : ''})` : `${fmtE(E.capCost(v), 0)} einmalig, danach ${fmtE(E.capCost(v) * 0.05, 0)} laufende Kosten je Quartal · Auslastung ${pctx(Math.min(1, v.customers / E.capacity(v)))}`}</small></span><button type="button" class="toggle ${d.capex ? 'on' : ''}" data-a="vwcap" aria-pressed="${d.capex}" aria-label="Kapazität ausbauen" ${v.cap.building ? 'disabled' : ''}></button></div>` : ''}
+    ${v.cap ? `<div class="vtog"><span><b>Kapazität ausbauen</b> ${info('capex')}<small>${v.cap.building ? `Ausbau läuft (${v.cap.qLeft} Quartal${v.cap.qLeft > 1 ? 'e' : ''})` : `${fmtE(E.capCost(v), 0)} einmalig, danach ${fmtE(E.capCost(v) * 0.05, 0)} laufende Kosten je Quartal · Auslastung ${pctx(Math.min(1, v.customers / E.capacity(v)))}`}</small></span><button type="button" class="toggle ${d.capex ? 'on' : ''}" data-a="vwcap" aria-pressed="${d.capex}" aria-label="Kapazität ausbauen" ${v.cap.building ? 'disabled' : ''}></button></div>${lotsHTML(v, d.capex)}` : ''}
     <div class="vfc" id="v-fc"></div>
     <div class="vbtns"><button type="button" class="btn sm ghost" data-a="vwreset" id="vw-reset">Zurücksetzen</button><button type="button" class="btn sm" data-a="vwset" id="vw-set">Kurs setzen</button></div>`;
+}
+// Runway-Uhr: Monate bis die Kasse leer ist (Mitte des Prognose-Korridors), Bogen bis 24 Monate. Läuft beim Ziehen der Regler mit.
+function rwClock(qLo, qHi) {
+  const inf = !isFinite(qLo), lo = qLo * 3, hi = isFinite(qHi) ? qHi * 3 : lo, mo = inf ? 99 : (lo + hi) / 2, f = Math.min(1, mo / 24);
+  const tone = mo < 3 ? 'dn' : mo < 6 ? 'warn' : 'sys-ven', txt = inf ? '∞' : mo >= 36 ? '36+' : fmt(mo, mo < 10 ? 1 : 0);
+  const msg = inf ? 'Profitabel: Die Kasse wächst, keine Runde nötig.' : mo < 3 ? '<b class="dn">Kritisch.</b> Ohne Finanzierung oder Kostenbremse ist die Kasse bald leer.' : mo < 6 ? '<b class="amb">Knapp.</b> Jetzt eine Finanzierungsrunde vorbereiten, Verhandlungen brauchen Zeit.' : `Etwa ${fmt(lo, 0)} – ${isFinite(hi) ? fmt(hi, 0) : '∞'} Monate Luft. Genug Zeit für die nächsten Board-Perioden.`;
+  return `<div class="rwc"><svg viewBox="0 0 120 120" role="img" aria-label="Runway etwa ${txt} Monate"><circle cx="60" cy="60" r="48" fill="none" stroke="var(--bg2)" stroke-width="11"/><circle cx="60" cy="60" r="48" fill="none" stroke="var(--${tone})" stroke-width="11" stroke-linecap="round" transform="rotate(-90 60 60)" pathLength="100" stroke-dasharray="100" style="stroke-dashoffset:${(100 * (1 - f)).toFixed(1)}"/><text x="60" y="60" text-anchor="middle" class="rwn">${txt}</text><text x="60" y="78" text-anchor="middle" class="rwl">Monate Runway</text></svg><p class="small" style="margin:0">${msg}</p></div>`;
 }
 function fcUpdate(v) {
   const box = $('#v-fc'); if (!box) return;
@@ -183,6 +190,7 @@ function fcUpdate(v) {
   if (rqLo < 2) warn.push('Runway unter 2 Quartalen – Finanzierung oder Kostenbremse einplanen.');
   if (d.capex && v.cash < E.capCost(v)) warn.push(`Für den Ausbau fehlen ${fmtE(E.capCost(v) - v.cash, 0)} in der Firmenkasse.`);
   box.innerHTML = `<div class="head"><span>Prognose bis zum Board-Meeting (${f.days} Tag${f.days === 1 ? '' : 'e'})${isNew ? ' · Entwurf' : ''}</span><span class="pill ${b > 0.22 ? 'warn' : b > 0.13 ? 'n' : 'ok'}">Genauigkeit ${E.confLabel(b)} ±${fmt(b * 100, 0)} %</span></div>
+    ${rwClock(rqLo, rqHi)}
     <div class="lines">
       <div><span>ARR-Wachstum</span><b>${g === null ? `${kE(f.lo)} – ${kE(f.hi)} ARR` : `${sgn(f.gLo)} bis ${sgn(f.gHi)} <span class="fg2" style="font-weight:400">(Basis ${sgn(g)})</span>`}</b></div>
       <div><span>Burn Rate ${info('burn')}</span><b>${f.burn > 0 ? `~${kE(f.burnLo)} – ${kE(f.burnHi)} / Monat` : 'kein Burn'}</b></div>
@@ -580,13 +588,17 @@ function explain(v, it, o) {
 }
 function inboxUpdate(v) {
   const n = v.inbox.filter(i => i.opts).length; const h = $('#v-inbox-h'); if (h) h.innerHTML = `Entscheidungen${n ? ` <span class="pill warn">${n} offen</span>` : ''}`;
-  $('#v-inbox').innerHTML = v.inbox.length ? v.inbox.map(it => `<div class="vdec"><b>${esc(it.title)}</b><p class="note" style="margin:4px 0 10px">${esc(it.text)}</p>
+  const ib = $('#v-inbox'); if (!ib) return; const ik = v.inbox.map(i => i.id + ':' + (i.def ?? '')).join(',') + '|' + (v.focus || 0) + '|' + v.inbox.length; if (ib.dataset.k === ik) return; ib.dataset.k = ik; // nur bei Änderung neu bauen (Wischen bleibt flüssig)
+  const old = ib.querySelector('.vdeck'), keep = old ? old.scrollLeft : 0;
+  ib.innerHTML = v.inbox.length ? (v.inbox.length > 1 ? `<div class="vdeck-top"><span class="small fg2">${v.inbox.length} Entscheidungen · seitlich wischen</span><span class="vdeck-btns"><button class="btn xs ghost" data-a="vdeck" data-v="-1" aria-label="Vorherige Entscheidung">←</button><button class="btn xs ghost" data-a="vdeck" data-v="1" aria-label="Nächste Entscheidung">→</button></span></div>` : '') + `<div class="${v.inbox.length > 1 ? 'vdeck' : ''}" tabindex="${v.inbox.length > 1 ? 0 : -1}">` + v.inbox.map(it => `<div class="vdec"><b>${esc(it.title)}</b><p class="note" style="margin:4px 0 10px">${esc(it.text)}</p>
       ${it.opts ? `<div class="vopts">${it.opts.map(o => { const [t, d, fx] = explain(v, it, o);
         return `<div class="vopt" role="button" tabindex="0" data-a="vdec" data-id="${it.id}" data-v="${o.k}">${tip(t, d, fx)}<b>${esc(o.label)}</b>${o.desc ? `<small>${esc(o.desc)}</small>` : ''}${fx ? `<small>${esc(fx)}</small>` : ''}</div>`; }).join('')}</div>
       ${it.k === 'vc' || it.k === 'deal' ? `<div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vnegopen" data-id="${it.id}" data-fc="${E.FOCUS.cost.neg}" ${(v.focus || 0) < E.FOCUS.cost.neg ? 'disabled' : ''}>In 3 Runden verhandeln · ${E.FOCUS.cost.neg} Fokus</button></div>` : ''}
       <p class="small fg2" style="margin:8px 0 0">Ohne Antwort gilt nach zwei Quartalen: ${esc(it.opts[it.def].label)}</p>` : `<button class="btn sm ghost" data-a="vdec" data-id="${it.id}" data-v="">Gelesen</button>`}</div>`).join('')
-    : '<p class="note" style="margin:0">Keine offenen Entscheidungen. Das Tagesgeschäft läuft auf Autopilot.</p>';
++ '</div>' : '<p class="note" style="margin:0">Keine offenen Entscheidungen. Das Tagesgeschäft läuft auf Autopilot.</p>';
+  const dk = ib.querySelector('.vdeck'); if (dk && keep) dk.scrollLeft = keep;
 }
+actions.vdeck = el => { const dk = $('#v-inbox .vdeck'); if (dk) dk.scrollBy({ left: +el.dataset.v * dk.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
 actions.vdec = el => act({ type: 'vdecide', id: +el.dataset.id, opt: el.dataset.v });
 
 function fundUpdate(v) {
@@ -751,11 +763,26 @@ function ceoUpdate(v) {
   { const fb = $('#c-foc'); if (fb) fb.innerHTML = focusBar(v); } clocksUpdate(v); treeUpdate(v); // Fokusbaum läuft als AG weiter
   inboxUpdate(v); tickUpdate(v); todoUpdate(v); okrUpdate(v); relUpdate(v); leakUpdate(v); catUpdate(v); expUpdate(v);
 }
+// Fabrik-Bauplatz: jede Kapazitätsstufe ein Grundstück. Gebaut = gefüllt, im Bau = Füllstand nach Baufortschritt, geplant = gestrichelt.
+// Nur Markup aus vorhandenen Feldern (Stufe, Bau-Uhr); der Füllstand ändert sich höchstens einmal je Takt.
+const FAB = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 21V10l6 3V10l6 3V6h3V3h3v18z"/></svg>';
+export function lotsHTML(v, plan) {
+  if (!v.cap) return ''; const L = v.cap.level, ck = (v.clk || []).find(c => c.k === 'cap'), b = v.cap.building;
+  const prog = b ? (ck && ck.S > 0 ? Math.min(1, Math.max(0.04, ck.s / ck.S)) : 0.5) : 0, n = Math.max(6, L + (b ? 1 : 0) + 2);
+  const per = l => E.capacity(v) / (L * Math.pow(1.6, L - 1)) * l * Math.pow(1.6, l - 1);
+  const cells = Array.from({ length: n }, (_, i) => {
+    const l = i + 1, on = l <= L, bld = b && l === L + 1, pl = !b && plan && l === L + 1, cls = on ? 'on' : bld ? 'bld' : pl ? 'plan' : '';
+    const t = on ? `Stufe ${l} gebaut` : bld ? `Stufe ${l} im Bau (${Math.round(prog * 100)} %)` : pl ? `Stufe ${l} geplant` : `Stufe ${l} frei`;
+    return `<li class="lot ${cls}" title="${t} · ${fmt(per(l), 0)} Kunden"><span class="lf"${bld ? ` style="transform:scaleY(${prog.toFixed(3)})"` : ''}></span>${on || bld || pl ? FAB : ''}<span class="ln">${l}</span><span class="sr">${t}</span></li>`;
+  }).join('');
+  const cap = E.capacity(v), use = cap > 0 && isFinite(cap) ? Math.min(1, v.customers / cap) : 0;
+  return `<div class="fab"><ul class="lots" aria-label="Fabrik-Bauplatz">${cells}</ul><div class="fab-use"><span>Auslastung <b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></span><i style="--u:${use.toFixed(3)}"></i><span class="num fg2">${fmt(v.customers, 0)} / ${fmt(cap, 0)}</span></div></div>`;
+}
 // Kapazitätsausbau nach dem Börsengang (Fabriken, Anlagen, Labore): feste Bauzeit statt Board-Periode
 function capxUpdate(v) {
   const box = $('#c-capx'); if (!box || !v.cap) return; const cap = E.capacity(v), cost = E.capCost(v), ck = (v.clk || []).find(c => c.k === 'cap');
   const left = ck ? Math.max(0, Math.ceil(ck.S - ck.s)) : 0, use = cap > 0 ? Math.min(1, v.customers / cap) : 0;
-  box.innerHTML = `<div class="lines"><div><span>Stufe</span><b class="num">${v.cap.level}</b></div><div><span>Auslastung</span><b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></div>
+  box.innerHTML = `${lotsHTML(v, true)}<div class="lines"><div><span>Stufe</span><b class="num">${v.cap.level}</b></div><div><span>Auslastung</span><b class="num ${use >= 0.85 ? 'amb' : ''}">${pctx(use)}</b></div>
     <div><span>Ausbau</span><b class="num">${fmtE(cost, 0)} einmalig · +${fmtE(cost * 0.05, 0)} je Quartal</b></div><div><span>Bauzeit</span><b>${v.cap.building ? `läuft – noch ${left} Tag${left === 1 ? '' : 'e'}` : `${E.CAP_DAYS_LISTED} Tage`}</b></div></div>
     <div class="vbtns"><button class="btn sm" data-a="cvcap" ${v.cap.building || v.cash < cost ? 'disabled' : ''}>${v.cap.building ? 'Ausbau läuft' : v.cash < cost ? 'Firmenkasse reicht nicht' : 'Kapazität ausbauen'}</button></div>`;
 }

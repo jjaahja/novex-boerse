@@ -6,6 +6,7 @@ import { av, subOf, whyText, newsItem, row, CLS, isEtc, sinceBars } from '../par
 import { openOrder, openReview, openAuto } from './order.js';
 import * as Pulse from './pulse.js';
 import * as Dx from './dx.js';
+import { flap } from '../fx.js';
 const { fmt, fmtE, fmtBig, fmtPx, fmtQty, dig, fDate, fTime, chg, dayStart, posValue, SECTORS, STORY, OWNER, ownerLevel, members, bookP, isBook, marginal, maxQ, qAtLimit, unitVal, q2e, bidAsk, rateOf } = E;
 const RANGES = [['1T', '1T'], ['1W', '1W'], ['1M', '1M'], ['1J', '1J'], ['Max', 'Max']];
 
@@ -16,10 +17,11 @@ export function render(id) {
   return `<div class="grid2"><div class="stack" style="gap:0">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button>${av(x)}<div style="min-width:0"><h1 class="h1" style="font-size:22px">${esc(x.name)}</h1><span class="small fg2">${esc(subOf(x))}${x.isin ? ' · ' + x.isin : ''}</span></div></div>
     <div id="d-me"></div>
-    <section class="hero"><span class="big" id="d-px">–</span><span class="delta" id="d-ch"></span><div class="why" id="d-why"></div></section>
-    <div class="chart-wrap"><canvas id="d-chart" class="chart" aria-label="Kursverlauf"></canvas></div>
+    <section class="hero" id="d-hero">${swipeNav(x)}<span class="big" id="d-px">–</span><span class="delta" id="d-ch"></span><div class="why" id="d-why"></div></section>
+    <div class="chart-wrap"><canvas id="d-chart" class="chart" aria-label="Kursverlauf"></canvas></div><p class="note chart-tip">Gedrückt halten und ziehen: Veränderung zwischen zwei Zeitpunkten messen.</p>
     <div class="ranges">${S.A.pos[id] && S.A.pos[id].t0 ? `<button data-a="drange" data-v="Kauf" class="${U.range === 'Kauf' ? 'on' : ''}">Seit Kauf</button>` : ''}${RANGES.map(r => `<button data-a="drange" data-v="${r[0]}" class="${U.range === r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}<span class="sp"></span><button data-a="dmarks" id="d-mk" class="${U.marks !== false ? 'on' : ''}" aria-pressed="${U.marks !== false}" hidden>Meine Marker</button><button data-a="dcandle" class="${U.candle ? 'on' : ''}" aria-pressed="${U.candle}">Kerzen</button></div>
     <div class="btns" style="margin:22px 0 8px" id="d-act">${actionsHTML(x)}</div>
+    ${E.isTradable(x) || x.cls === 'fund' ? `<div class="thumbbar" aria-label="Schnell handeln"><button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${S.A.pos[x.id] ? `<button class="btn dnf" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}</div><div class="thumbpad" aria-hidden="true"></div>` : ''}
     <section class="sec" id="d-auto-sec" hidden><h2>Absicherung & Auto-Orders ${info('autosl')}</h2><div id="d-auto"></div></section>
     <div id="d-hint"></div>
     ${x.cls === 'stock' ? `<section class="sec" id="d-own-sec" style="margin-top:16px"><h2>Beteiligung & Übernahme ${info('owner')}</h2><div id="d-own"></div></section>` : ''}
@@ -34,6 +36,19 @@ export function render(id) {
     ${isBook(x) || x.cls === 'etf' ? `<details class="more"><summary>Für Profis: Orderbuch & Umsätze</summary><div class="stack" style="padding-bottom:16px"><p class="note">Jede Order läuft durch dieses Buch. Große Orders kaufen sich durch mehrere Preisstufen ${info('impact')}</p><div id="d-book"></div><h2 class="sh" style="margin-top:12px">Letzte Umsätze</h2><div id="d-ts"></div></div></details>` : ''}
   </aside></div>`;
 }
+// Handy: zwischen Werten wischen (Depotwerte, sonst Werte derselben Klasse). Nur Navigation, keine Anfrage.
+function swipeList(x) { const held = Object.keys(S.A.pos).filter(id => E.M.inst[id]); return held.includes(x.id) && held.length > 1 ? held : E.byCls(x.cls).filter(y => !y.matured && !y.delisted).map(y => y.id); }
+function swipeNav(x) { const L = swipeList(x), i = L.indexOf(x.id); if (L.length < 2 || i < 0) return ''; const pv = L[(i - 1 + L.length) % L.length], nx = L[(i + 1) % L.length];
+  return `<div class="swnav"><button class="x sm" data-go="i-${pv}" aria-label="Vorheriger Wert: ${esc(pv)}">‹</button><span class="small fg2">${i + 1} / ${L.length} · ${S.A.pos[x.id] && L.length <= Object.keys(S.A.pos).length ? 'Depot' : 'wischen'}</span><button class="x sm" data-go="i-${nx}" aria-label="Nächster Wert: ${esc(nx)}">›</button></div>`; }
+let sw0 = null;
+document.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch' || !ev.target.closest('#d-hero')) { sw0 = null; return; } sw0 = [ev.clientX, ev.clientY, Date.now()]; }, { passive: true });
+document.addEventListener('pointerup', ev => {
+  if (!sw0) return; const dx = ev.clientX - sw0[0], dy = ev.clientY - sw0[1], dt = Date.now() - sw0[2]; sw0 = null;
+  if (Math.abs(dx) < 70 || Math.abs(dy) > 45 || dt > 700) return;
+  const r = S.UI.route; if (!r.startsWith('i-')) return; const x = E.M.inst[r.slice(2)]; if (!x) return; const L = swipeList(x), i = L.indexOf(x.id); if (L.length < 2 || i < 0) return;
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch { }
+  S.go('i-' + L[(i + (dx < 0 ? 1 : -1) + L.length) % L.length]);
+}, { passive: true });
 function actionsHTML(x) {
   const p = S.A.pos[x.id], lever = (x.cls === 'stock' || x.cls === 'index' || x.cls === 'cmd' || x.cls === 'fx') ? `<button class="btn ghost" data-a="dlever" data-v="${x.id}">Mit Hebel handeln</button>` : '';
   if (E.isTradable(x) || x.cls === 'fund') return `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${p ? `<button class="btn ghost" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}${p && !E.autoBlocked(x) ? `<button class="btn ghost" data-a="dauto" data-v="${x.id}">Absichern</button>` : ''}${x.cls !== 'bond' ? `<button class="btn ghost" data-a="dplan" data-v="${x.id}">Sparplan</button>` : ''}${x.cls === 'stock' ? lever : ''}`;
@@ -53,9 +68,7 @@ function bars(x, range) {
 }
 export function update(id) {
   const x = E.I(id), A = S.A, U = S.UI; if (!x || x.delisted) return;
-  const c = chg(x), pxEl = $('#d-px'), old = pxEl.dataset.v ? +pxEl.dataset.v : null;
-  pxEl.textContent = fmtPx(x, x.price); pxEl.dataset.v = x.price;
-  if (old !== null && old !== x.price) { pxEl.classList.remove('flash-up', 'flash-dn'); void pxEl.offsetWidth; pxEl.classList.add(x.price > old ? 'flash-up' : 'flash-dn'); }
+  const c = chg(x); flap($('#d-px'), fmtPx(x, x.price)); // Fallblatt: nur geänderte Ziffern klappen um
   { const d = x.price - x.pc, abs = x.cls === 'bond' ? fmt(Math.abs(d), 2) + ' Pkt.' : fmtPx(x, Math.abs(d)); $('#d-ch').innerHTML = `<span class="${sc(c)}">${d > 0 ? '+' : d < 0 ? '−' : ''}${abs} (${pctS(c)})</span> <span class="fg2">heute ${info('today')}</span>`; }
   $('#d-why').innerHTML = `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
   if (S.ensureHist) S.ensureHist(x.id);
@@ -67,7 +80,7 @@ export function update(id) {
     for (const o of (A.auto || []).filter(o => o.tg === 'pos' && o.ref === x.id)) { const v = E.trigOf(o); lines.push({ v, label: `${o.k === 'tp' ? 'TP' : o.k === 'tr' ? 'Trailing' : 'SL'} ${fmt(v, dig(x))}`, tone: o.k === 'tp' ? 'up' : 'dn' }); }
     for (const h of A.hist) if (h.id === x.id && h.px > 0 && /Kauf|Verkauf|Sparplan|Wiederanlage|Stop|Take|Trailing|Zwangs/.test(h.side)) marks.push({ t: h.t, px: h.px, buy: /Kauf|Sparplan|Wiederanlage/.test(h.side) && !/Verkauf/.test(h.side) });
   }
-  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks });
+  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks, pins: U.pins === false ? null : pinsOf(x) });
   $('#d-me').innerHTML = meHTML(x);
   autoSec(x);
   const act = $('#d-act'), ah = actionsHTML(x); if (act.dataset.h !== ah) { act.innerHTML = ah; act.dataset.h = ah; }
@@ -211,6 +224,8 @@ actions.dbuy = el => openOrder(el.dataset.v, 'buy');
 actions.dauto = el => openAuto({ tg: 'pos', ref: el.dataset.v, k: el.dataset.k || 'sl' });
 actions.aedit = el => { let id = +el.dataset.id; if (!id) { const ex = (S.A.auto || []).find(o => o.tg === el.dataset.tg && String(o.ref) === String(el.dataset.ref)); if (ex) id = ex.id; } openAuto({ tg: el.dataset.tg, ref: el.dataset.ref, id }); };
 actions.adel = async el => { const id = +el.dataset.id; if (S.confirmAuto !== id) { S.confirmAuto = id; S.redraw(); return; } S.confirmAuto = null; await act({ type: 'autodel', id }); };
+// Nachrichten mit spürbarer Kurswirkung für diesen Wert (liegen schon im Browser)
+const pinsOf = x => E.M.news.filter(n => n.eff !== null && n.eff !== undefined && Math.abs(n.eff) >= 0.008 && (n.id === x.id || (n.ids && n.ids.includes(x.id)))).slice(0, 40).map(n => ({ t: n.t, eff: n.eff, txt: n.txt }));
 actions.dmarks = el => { S.UI.marks = S.UI.marks === false; el.classList.toggle('on', S.UI.marks !== false); el.setAttribute('aria-pressed', S.UI.marks !== false); S.redraw(); };
 actions.dsell = el => openOrder(el.dataset.v, 'sell');
 actions.dlever = el => { S.UI.dv.und = el.dataset.v; S.UI.mkt = 'lever'; S.go('markt'); };

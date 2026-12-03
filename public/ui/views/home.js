@@ -2,7 +2,8 @@
 import { S, E, esc, sc, pctS, signE, actions, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
-import { row, upcoming, av, countTo } from '../parts.js';
+import { row, upcoming, av } from '../parts.js';
+import { flap } from '../fx.js';
 import { phaseTone } from './macro.js';
 const { fmt, fmtE, fmtQty, fmtPx, fDate, fTime, dayStart, DAY, chg, totals, unitNav, posValue, derivValue, derivName, REGIMES, TIERS } = E;
 
@@ -48,8 +49,8 @@ export function render() {
 export function update() {
   const A = S.A, M = E.M, T = totals(A), U = S.UI;
   const cel = S.celebrate && Date.now() - S.celebrate.t < 60000 ? S.celebrate : null;
-  $('#h-cele').innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : '';
-  countTo($('#h-total'), T.total, fmtE);
+  const hc = $('#h-cele'), ck = cel ? String(cel.t) : ''; if (hc.dataset.k !== ck) { hc.dataset.k = ck; hc.innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : ''; }
+  flap($('#h-total'), fmtE(T.total));
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';

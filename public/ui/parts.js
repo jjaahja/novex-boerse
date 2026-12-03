@@ -26,16 +26,6 @@ export function row(x, o = {}) {
   const cls = o.tint && Math.abs(c) > 1e-9 ? (c > 0 ? ' tone-up' : ' tone-dn') : '';
   return `<button class="r${cls}" data-go="i-${x.id}">${av(x)}<span style="min-width:0"><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${esc(o.sub || subOf(x))}</span></span>${o.noSpark ? '<span></span>' : spark(x)}<span class="val${m > 0 ? ' flash-up' : m < 0 ? ' flash-dn' : ''}">${right}</span></button>`;
 }
-// Große Zahl zählt bei spürbarer Änderung (≥ 0,1 %, z. B. nach einem Kauf) kurz hoch: ein requestAnimationFrame-Lauf, ≤ 600 ms.
-// Normale Kursbewegungen je Takt, reduzierte Bewegung oder Hintergrund-Tab: sofort setzen (kein Layout pro Frame im Dauerbetrieb).
-const RM = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-export function countTo(el, to, f) {
-  if (!el) return; const had = el.dataset.v !== undefined, from = +el.dataset.v; el.dataset.v = to;
-  if (el._raf) { cancelAnimationFrame(el._raf); el._raf = 0; }
-  if (!had || !isFinite(from) || Math.abs(to - from) < 0.001 * Math.max(1, Math.abs(to)) || (RM && RM.matches) || document.hidden) { el.textContent = f(to); return; }
-  const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = f(from + (to - from) * e); el._raf = k < 1 ? requestAnimationFrame(step) : 0; };
-  el._raf = requestAnimationFrame(step);
-}
 // „Warum bewegt sich der Kurs?“ – Grund von heute oder Einordnung gegenüber Markt und Branche
 export function whyText(x) {
   const c = chg(x), today = dayStart(E.M.t);
