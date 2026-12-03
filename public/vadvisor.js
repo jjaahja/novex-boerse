@@ -4,7 +4,7 @@
 // Quartale fortgeschrieben. Verglichen wird mit „heute nichts tun“ – mit denselben Zufallszahlen (Common Random Numbers).
 // Alles läuft in einem Sandkasten: Markt, News und ENV werden nach jeder Bewertung exakt zurückgesetzt.
 import { M, ENV, setEnv } from './engine.js';
-import { simRun, vIpo, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf, vShip, treeOf, nodeLock, nodeDef, nodeValue, projSlots, projRunning } from './venture.js';
+import { simRun, vIpo, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf, vShip, treeOf, nodeStart, nodeScore, nodeRank, ROMAN, nodeDef, projSlots, projRunning } from './venture.js';
 import { CAMPAIGNS, EXECS } from './data.js';
 import { RELEASE, REACTIONS, launchResolve, releaseSeed } from './venture-play.js';
 import { LEAD_OPS, REGIONS, LEAKS, TASKS, taskPhase } from './venture-ops.js';
@@ -77,10 +77,10 @@ export function candidates(A, o = {}) {
   // Fokus-Züge
   // Fokusbaum: verfügbare Projekte (Voraussetzungen erfüllt, Gabel frei), nur bei freiem Slot – die 12 mit der größten Wachstumswirkung
   if (projRunning(v) < projSlots(v)) {
-    const av = []; for (const L of treeOf(v).lanes) for (const N of L.nodes) if (!nodeLock(v, N)) av.push(N);
-    av.sort((a, b) => nodeValue(v, b) - nodeValue(v, a));
+    const av = []; for (const L of treeOf(v).lanes) for (const N of L.nodes) if (!nodeStart(v, N)) av.push(N); // neue Projekte, Ausbaustufen und Meisterprojekte
+    const sc = new Map(av.map(N => [N, nodeScore(v, N)])); av.sort((a, b) => sc.get(b) - sc.get(a));
     const LN = Object.fromEntries(treeOf(v).lanes.map(L => [L.k, L.name]));
-    for (const N of av.slice(0, 12)) for (const md of ['clean', 'mvp']) add('node' + N.id, 'Fokusbaum', `${LN[N.ln]}: ${N.name} (${md === 'mvp' ? 'MVP' : 'saubere Architektur'}${N.ship ? '' : ', wirkt sofort'})`, X => vFocus(X, { op: 'node', ln: N.ln, n: N.k, m: md }));
+    for (const N of av.slice(0, 12)) for (const md of ['clean', 'mvp']) add('node' + N.id, 'Fokusbaum', `${LN[N.ln]}: ${N.name}${nodeRank(v, N) ? (N.rep ? ` – Meisterstufe ${nodeRank(v, N) + 1}` : ` – Ausbaustufe ${ROMAN[nodeRank(v, N) + 1]}`) : ''} (${md === 'mvp' ? 'MVP' : 'saubere Architektur'}${N.ship ? '' : ', wirkt sofort'})`, X => vFocus(X, { op: 'node', ln: N.ln, n: N.k, m: md }));
   }
   // Launch-Backlog: jetzt launchen (einzeln bzw. alles gebündelt) gegen weiter halten (= kein Kandidat)
   const bl = v.bl || [];

@@ -563,10 +563,10 @@ export const RADAR = {
   security: { name: 'Sicherheit & Resilienz', desc: 'Zölle und Konflikte: Kunden wollen verlässliche Lieferketten.' },
   scale: { name: 'Wachstumshunger', desc: 'Niedrige Zinsen und gute Stimmung: Kunden probieren Neues aus.' }
 };
-export const FOCUS = { max: 6, regen: 2, regenLow: 1, cost: { clean: 2, mvp: 1, push: 1, refactor: 1, ab: 1, audit: 1, attack: 2, repath: 3, neg: 1 } };
-export const NODE_STEPS = [4, 6, 8, 14, 21, 28];        // Produkt-Bereich: Tage je Tiefe bei vollem F&E-Budget (MVP: halb so viele)
-export const LANE_STEPS = [7, 10, 14, 21, 28, 35];      // weitere Bereiche: längere Projekte
-export const NODE_COST = [1500, 6000, 24000, 80000, 250000, 600000]; // Entwicklungsbudget je Tiefe (skaliert mit dem Umsatz)
+export const FOCUS = { max: 8, regen: 3, regenLow: 1, cost: { clean: 2, mvp: 1, push: 1, refactor: 1, ab: 1, audit: 1, attack: 2, repath: 3, neg: 1 } };
+export const NODE_STEPS = [3, 4, 6, 10, 15, 20, 24, 28, 32];        // Produkt-Bereich: Tage je Tiefe bei vollem F&E-Budget (MVP: halb so viele)
+export const LANE_STEPS = [5, 7, 10, 15, 20, 25, 28, 32, 36];      // weitere Bereiche: längere Projekte
+export const NODE_COST = [1500, 6000, 24000, 80000, 250000, 600000, 1200000, 2200000, 4000000]; // Entwicklungsbudget je Tiefe (skaliert mit dem Umsatz)
 // Fokusbaum: Produkt-Bahn (PRODUCT_TREE) + zwei weitere Bahnen je Geschäftsmodell, je 5 Stufen
 export const PROD_LANE = { saas: 'Produkt', b2c: 'Produkt', fintech: 'Produkt', deeptech: 'Produkt', cleantech: 'Technologie', biotech: 'Pipeline' };
 const P45 = {
@@ -711,23 +711,80 @@ const SPEC = {
     clin: 'sites2 cro biomarker<sites2+p:target rwe<cro ethics<sites2 biobank<biomarker fasttrack<ethics+biomarker adaptive<rwe+biobank decentral<sites2+rwe pediatric<fasttrack#k globalappr<fasttrack+adaptive aisim<adaptive+biobank#k',
     comm: 'access kol reps<kol hta<access medaffairs<kol patientapp<medaffairs reimb<hta+clin:rwe mfg<access pharmapart<reps+reimb#p dtc<patientapp+reimb#p worldmkt<pharmapart+clin:globalappr valuebased<reimb+hta' }
 };
+/* ---------- Fokusbaum 3.0: äußere Ringe je Phase (Tiefe 7–9) und Meisterprojekte ----------
+   Je Bereich vier Projekte: zwei ab Scale-Up ($scale), eines ab Börsengang ($ipo, mit Querverbindung), eines ab Kategorie „Plattform“ ($cat3). */
+const NEWN2 = {
+  saas: { p: [N('aiagents', 'Agenten-Marktplatz', 'Kunden kaufen fertige KI-Agenten zu.', { arpu: 1.15, conv: 1.06 }, ['ai']), N('workos', 'Arbeitsplatz-OS', 'Alle Werkzeuge in einer Oberfläche.', { churn: 0.85 }, ['scale']),
+      N('autopilot', 'Unternehmens-Autopilot', 'Ganze Prozesse laufen ohne Menschen.', { arpu: 1.25, conv: 1.08 }, ['ai']), N('worldcloud', 'Welt-Cloud', 'Die Plattform, auf der andere Software läuft.', { net: 0.15, arpu: 1.2, churn: 0.9 }, ['scale'])],
+    gtm: [NI('abm', 'Account-Based Marketing', 'Die 1.000 größten Firmen gezielt angehen.', { conv: 1.1, arpu: 1.06 }, ['scale']), NI('cs2', 'Customer-Success-Akademie', 'Kunden werden zu Profis.', { churn: 0.88 }, ['cost']),
+      NI('globalsi', 'Globale Systemhäuser', 'Die großen Berater verkaufen mit.', { cac: 0.85, conv: 1.08 }, ['scale']), NI('category', 'Kategorie-Führerschaft', 'Analysten nennen euch zuerst.', { cac: 0.82, arpu: 1.1 }, ['scale'])],
+    infra: [NI('zerotrust', 'Zero-Trust-Plattform', 'Sicher ohne Grenzen.', { churn: 0.9, conv: 1.04 }, ['security']), NI('autoscale', 'Autoskalierung', 'Server wachsen mit der Last.', { gm: 0.03, speed: 1.05 }, ['cost']),
+      NI('ownchip', 'Eigene KI-Chips', 'Rechenleistung zum Selbstkostenpreis.', { gm: 0.05 }, ['ai']), NI('planet', 'Planetare Infrastruktur', 'Rechenzentren auf allen Kontinenten.', { gm: 0.04, churn: 0.88 }, ['scale'])] },
+  b2c: { p: [N('aicomp2', 'KI-Begleiter 2.0', 'Ein Begleiter, der dich wirklich kennt.', { churn: 0.86, arpu: 1.08 }, ['ai']), N('xr', 'XR-Welten', 'Die App als begehbarer Raum.', { conv: 1.1 }, ['scale']),
+      N('lifeos', 'Life-OS', 'Ein Konto für alles im Alltag.', { arpu: 1.2, churn: 0.9 }, ['ai']), N('metaverse', 'Eigene Welt-Ökonomie', 'Nutzer verdienen in deiner App.', { net: 0.15, arpu: 1.15 }, ['scale'])],
+    growth: [NI('superfans', 'Superfan-Programm', 'Die treuesten Nutzer werben am stärksten.', { cac: 0.88, churn: 0.94 }, ['scale']), NI('sportsponsor', 'Sport-Sponsoring', 'Das Logo im Finale.', { cac: 0.88 }, ['scale']),
+      NI('celebrity', 'Promi-Partnerschaften', 'Stars nutzen die App öffentlich.', { conv: 1.12, cac: 0.92 }, ['scale']), NI('culture', 'Popkultur-Ikone', 'Die App ist ein Verb geworden.', { cac: 0.8, churn: 0.92 }, ['scale'])],
+    plat: [NI('edge2', 'Edge-Auslieferung', 'Inhalte laden überall sofort.', { churn: 0.92, gm: 0.02 }, ['cost']), NI('safety2', 'KI-Moderation', 'Sauberer Feed ohne Heer von Moderatoren.', { gm: 0.03, churn: 0.95 }, ['ai']),
+      NI('payrails', 'Eigene Zahlungsschiene', 'Keine App-Store-Gebühren mehr.', { gm: 0.05, arpu: 1.05 }, ['cost']), NI('devfund', 'Entwickler-Fonds', 'Milliarden für Apps in deiner App.', { net: 0.15, conv: 1.05 }, ['scale'])] },
+  fintech: { p: [N('instcredit', 'Sofortkredit', 'Kredit in Sekunden direkt in der App.', { arpu: 1.15 }, ['cost']), N('treasury', 'Firmen-Treasury', 'Liquiditätsmanagement für Unternehmen.', { arpu: 1.12, churn: 0.92 }, ['security']),
+      N('superfin', 'Finanz-Superapp', 'Konto, Depot, Versicherung, Kredit – alles.', { arpu: 1.25, churn: 0.88 }, ['scale']), N('globalrails', 'Globales Zahlungsnetz', 'Banken auf allen Kontinenten hängen an euch.', { net: 0.15, conv: 1.1 }, ['scale'])],
+    dist: [NI('banks2', 'Sparkassen-Allianz', 'Regionale Banken vertreiben euch.', { conv: 1.1 }, ['security']), NI('emb3', 'Checkout-Integrationen', 'In jedem Onlineshop dabei.', { cac: 0.88, net: 0.05 }, ['scale']),
+      NI('globallic', 'Weltbanklizenz', 'Zugelassen in 60 Ländern.', { conv: 1.12, arpu: 1.05 }, ['security']), NI('stdsetter', 'Standardsetzer', 'Eure Schnittstelle wird Branchenstandard.', { cac: 0.82, net: 0.1 }, ['scale'])],
+    risk: [NI('aiaml', 'KI-Geldwäscheabwehr', 'Verdächtiges fällt in Echtzeit auf.', { opex: 0.95, gm: 0.02 }, ['ai']), NI('capbuffer', 'Kapitalpuffer', 'Aufsicht und Kunden schlafen ruhig.', { churn: 0.9 }, ['security']),
+      NI('quantumsec', 'Quantensichere Kryptografie', 'Sicher auch gegen künftige Rechner.', { churn: 0.88, conv: 1.04 }, ['security']), NI('riskcloud', 'Risiko-Cloud', 'Andere Banken mieten euer Risikomodell.', { gm: 0.04, arpu: 1.08 }, ['ai'])] },
+  deeptech: { p: [N('chiplet', 'Chiplet-Architektur', 'Bausteine flexibel kombinieren.', { gm: 0.03, conv: 1.06 }, ['cost']), N('photonic', 'Photonische Chips', 'Rechnen mit Licht.', { arpu: 1.15 }, ['ai']),
+      N('quantum', 'Quantenbeschleuniger', 'Probleme, die sonst Jahre brauchen.', { arpu: 1.25 }, ['ai']), N('stdarch', 'Offene Standard-Architektur', 'Die Welt baut auf eurem Befehlssatz.', { net: 0.15, cac: 0.85 }, ['scale'])],
+    fab: [NI('euv', 'EUV-Lithografie', 'Kleinste Strukturen der Welt.', { gm: 0.04 }, ['ai']), NI('recycling', 'Wafer-Recycling', 'Weniger Ausschuss, weniger Kosten.', { opex: 0.95, gm: 0.02 }, ['green']),
+      NI('gigafab2', 'Mega-Campus', 'Fünf Werke an einem Standort.', { capU: 1.4 }, ['scale']), NI('lightsout', 'Menschenleere Fabrik', 'Die Linie läuft im Dunkeln.', { capU: 1.25, opex: 0.92 }, ['ai'])],
+    sales: [NI('hyperscaler', 'Hyperscaler-Verträge', 'Die großen Clouds kaufen in Serie.', { arpu: 1.15 }, ['scale']), NI('custsil', 'Kunden-Silizium', 'Chips nach Maß für Großkunden.', { churn: 0.88, arpu: 1.05 }, ['cost']),
+      NI('defense2', 'Verteidigungsallianz', 'Langfristige Staatsverträge.', { churn: 0.85, arpu: 1.08 }, ['security']), NI('allin', 'Weltweiter Standardlieferant', 'In jedem dritten Gerät steckt euer Chip.', { conv: 1.15, cac: 0.85 }, ['scale'])] },
+  cleantech: { p: [N('sodium', 'Natrium-Akku', 'Speicher ohne seltene Rohstoffe.', { gm: 0.04 }, ['green']), N('aigrid', 'KI-Netzsteuerung', 'Jede Anlage optimiert sich selbst.', { churn: 0.9, arpu: 1.05 }, ['ai']),
+      N('ldes', 'Langzeitspeicher', 'Strom für Wochen speichern.', { arpu: 1.2, capU: 1.1 }, ['green']), N('energyos', 'Energie-Betriebssystem', 'Ein Kontinent läuft auf eurer Software.', { net: 0.15, arpu: 1.15 }, ['scale'])],
+    proj: [NI('greenbond', 'Grüne Anleihen', 'Günstiges Kapital für jedes Projekt.', { conv: 1.1, opex: 0.97 }, ['green']), NI('modularbuild', 'Serienbau', 'Anlagen vom Fließband.', { gm: 0.03, capU: 1.08 }, ['cost']),
+      NI('sovfund', 'Staatsfonds-Partner', 'Milliarden für Großprojekte.', { conv: 1.15, arpu: 1.08 }, ['security']), NI('gwscale', 'Gigawatt-Pipeline', 'Jeden Monat ein Gigawatt ans Netz.', { capU: 1.3, conv: 1.08 }, ['scale'])],
+    grid: [NI('flex', 'Flexibilitätsmarkt', 'Verbraucher verschieben Last gegen Geld.', { arpu: 1.08, net: 0.05 }, ['green']), NI('predmaint', 'Vorausschauende Wartung', 'Defekte, bevor sie passieren.', { churn: 0.9, opex: 0.97 }, ['ai']),
+      NI('crossgrid', 'Grenzüberschreitendes Netz', 'Strom fließt über alle Grenzen.', { net: 0.1, arpu: 1.08 }, ['scale']), NI('gridbrain', 'Netz-Gehirn', 'Das Netz regelt sich selbst.', { churn: 0.85, gm: 0.03 }, ['ai'])] },
+  biotech: { p: [N('genedit', 'Gen-Editierung', 'Ursachen statt Symptome behandeln.', { pat: 3e7, conv: 1.05 }, ['ai']), N('celltx', 'Zelltherapie', 'Körpereigene Zellen als Medikament.', { arpu: 1.15 }, ['privacy']),
+      N('prevent', 'Präventions-Impfstoffe', 'Krankheiten gar nicht erst entstehen lassen.', { conv: 1.15, pat: 4e7 }, ['scale']), N('longevity', 'Langlebigkeits-Plattform', 'Gesund altern als Therapiefeld.', { arpu: 1.2, net: 0.1 }, ['ai'])],
+    clin: [NI('synthctrl', 'Synthetische Kontrollgruppen', 'Weniger Placebo-Patienten nötig.', { trial: 1.2 }, ['ai']), NI('globalsites', 'Weltweites Studiennetz', 'Studien in 40 Ländern parallel.', { trial: 1.15 }, ['scale']),
+      NI('rollsub', 'Rollierende Einreichung', 'Behörden prüfen schon während der Studie.', { trial: 1.25 }, ['security']), NI('digitaltwin', 'Digitale Zwillinge', 'Jeder Patient wird vorab simuliert.', { trial: 1.3, pmf: 0.01 }, ['ai'])],
+    comm: [NI('omni', 'Omnichannel-Vertrieb', 'Ärzte erreicht man überall.', { conv: 1.1 }, ['cost']), NI('bioplant2', 'Biologika-Werk', 'Eigene Großproduktion.', { gm: 0.04 }, ['security']),
+      NI('globalaccess', 'Globaler Zugang', 'Gestaffelte Preise öffnen neue Märkte.', { conv: 1.12, arpu: 1.05 }, ['scale']), NI('payer', 'Gesundheitsverträge', 'Kassen zahlen pro geheiltem Patienten.', { arpu: 1.15, churn: 0.9 }, ['cost'])] }
+};
+const ORG2 = [NI('shared', 'Shared-Service-Center', 'Verwaltung aus einer Hand: Fixkosten −4 %, Projekte schneller.', { opex: 0.96, speed: 1.04 }, ['cost']), NI('bizops', 'Business-Operations-Team', 'Analysten für jede Entscheidung: mehr Fokus.', { fmax: 2, freg: 0.25 }, ['scale']),
+  NI('mna', 'M&A-Team', 'Zukäufe bringen Talente und Technik: alle Projekte 8 % schneller.', { speed: 1.08 }, ['scale']), NI('hq', 'Globales Hauptquartier', 'Ein Konzern, viele Teams: +1 Projekt-Slot.', { slot: 1 }, ['scale'])];
+// Ring-Muster: a ab 6 fertigen Projekten im Bereich, b ab 8, c (nach a) mit Querverbindung, d (nach b + c) ganz außen
+const ringSpec = (ln, o, [a, b, c, d]) => ` ${a.k}<${ln}@6+$scale ${b.k}<${ln}@8+$scale ${c.k}<${a.k}+${o}@8+$ipo ${d.k}<${b.k}+${c.k}+$cat3`;
+export const RING = { $scale: { d: 7, name: 'Scale-Up' }, $ipo: { d: 8, name: 'Börsengang' }, $cat3: { d: 9, name: 'Kategorie „Plattform“' } };
+// Meisterprojekte: je Bereich endlos wiederholbar, kleine Wirkung je Stufe (ab Stufe 25 nur noch halb)
+const MASTER = { p: ['Produktvision', 'Jede Stufe: Abschlüsse +2 %.', { conv: 1.02 }], org: ['Organisationsexzellenz', 'Jede Stufe: alle Projekte 2 % schneller.', { speed: 1.02 }],
+  gtm: ['Vertriebsmaschine', 'Jede Stufe: Kundengewinnung 2 % günstiger.', { cac: 0.98 }], infra: ['Betriebsexzellenz', 'Jede Stufe: Bruttomarge +0,5 Pkt.', { gm: 0.005 }],
+  growth: ['Wachstumsmaschine', 'Jede Stufe: Kundengewinnung 2 % günstiger.', { cac: 0.98 }], plat: ['Plattform-Exzellenz', 'Jede Stufe: Bruttomarge +0,5 Pkt.', { gm: 0.005 }],
+  dist: ['Partnernetz', 'Jede Stufe: Kundengewinnung 2 % günstiger.', { cac: 0.98 }], risk: ['Risikoexzellenz', 'Jede Stufe: Kündigungen −2 %.', { churn: 0.98 }],
+  fab: ['Fertigungsexzellenz', 'Jede Stufe: Kapazität +3 %.', { capU: 1.03 }], sales: ['Key-Account-Exzellenz', 'Jede Stufe: Umsatz je Kunde +2 %.', { arpu: 1.02 }],
+  proj: ['Projektmaschine', 'Jede Stufe: Abschlüsse +2 %.', { conv: 1.02 }], grid: ['Netzexzellenz', 'Jede Stufe: Kündigungen −2 %.', { churn: 0.98 }],
+  clin: ['Studienexzellenz', 'Jede Stufe: Studien 3 % schneller.', { trial: 1.03 }], comm: ['Marktexzellenz', 'Jede Stufe: Umsatz je Kunde +2 %.', { arpu: 1.02 }] };
+export const MASTER_REQ = 10, MASTER_SOFT = 25;
 export const ORG_LANE = { k: 'org', name: 'Organisation & Kapital' };
 // Aufbau: TREES[modell] = { lanes: [{ k, name, nodes }], by: { 'bereich:k': Knoten } }; Knoten = Vorlage + { ln, id, req: [...], x, d (Tiefe 1–6), ic (Kürzel) }
 export const TREES = {};
 for (const m in SPEC) {
-  const lanes = [{ k: 'p', name: PROD_LANE[m], pool: PRODUCT_TREE[m].flat().concat(NEWN[m].p), spec: SPEC[m].p }]
-    .concat(LANES[m].map(l => ({ k: l.k, name: l.name, pool: l.tiers.flat().concat(NEWN[m][l.k]), spec: SPEC[m][l.k] })), [{ k: 'org', name: ORG_LANE.name, pool: ORG, spec: ORG_SPEC }]);
-  const by = {}, out = [];
+  const lanes = [{ k: 'p', name: PROD_LANE[m], pool: PRODUCT_TREE[m].flat().concat(NEWN[m].p, NEWN2[m].p), spec: SPEC[m].p, ring: NEWN2[m].p }]
+    .concat(LANES[m].map(l => ({ k: l.k, name: l.name, pool: l.tiers.flat().concat(NEWN[m][l.k], NEWN2[m][l.k]), spec: SPEC[m][l.k], ring: NEWN2[m][l.k] })), [{ k: 'org', name: ORG_LANE.name, pool: ORG.concat(ORG2), spec: ORG_SPEC, ring: ORG2 }]);
+  const by = {}, out = [], ks = lanes.map(L => L.k), other = k => k === 'org' ? 'p' : ks[(ks.indexOf(k) + 1) % 3];
   for (const L of lanes) { const nodes = [];
-    for (const tok of L.spec.split(/\s+/)) { const mt = tok.match(/^(\w+)(?:<([\w:@+]+))?(?:#(\w+))?$/); if (!mt) throw new Error('Baum-Spec: ' + tok);
+    for (const tok of (L.spec + ringSpec(L.k, other(L.k), L.ring)).split(/\s+/)) { const mt = tok.match(/^(\w+)(?:<([\w:@+$]+))?(?:#(\w+))?$/); if (!mt) throw new Error('Baum-Spec: ' + tok);
       const base = L.pool.find(n => n.k === mt[1]); if (!base) throw new Error(`Baum: ${m}/${L.k}/${mt[1]} fehlt`);
-      const req = (mt[2] ? mt[2].split('+') : []).map(r => r.includes(':') || r.includes('@') ? r : `${L.k}:${r}`);
+      const req = (mt[2] ? mt[2].split('+') : []).map(r => /[:@$]/.test(r) ? r : `${L.k}:${r}`);
       const ws = base.name.replace(/[^A-Za-zÄÖÜäöü0-9 &-]/g, '').split(/[\s&-]+/).filter(Boolean), used = new Set(nodes.map(x => x.ic));
       let ic = ws.slice(0, 2).map(w => w[0].toUpperCase()).join(''); if (used.has(ic)) ic = ws[0][0].toUpperCase() + (ws[0][1] || '').toLowerCase() + (ws[1] ? ws[1][0].toUpperCase() : ''); for (let i = 2; used.has(ic); i++) ic = ws[0][0].toUpperCase() + i;
-      const n = Object.assign({}, base, { ln: L.k, id: `${L.k}:${base.k}`, req, x: mt[3] ? `${L.k}:${mt[3]}` : null, d: 1, ic }); nodes.push(n); by[n.id] = n; }
+      const ring = Math.max(0, ...req.filter(r => r[0] === '$').map(r => RING[r].d));
+      const n = Object.assign({}, base, { ln: L.k, id: `${L.k}:${base.k}`, req, x: mt[3] ? `${L.k}:${mt[3]}` : null, d: 1, ic, ring, max: base.fx.slot || base.fx.plat || base.fx.ipo ? 1 : 5 }); nodes.push(n); by[n.id] = n; }
+    const [mn, md, mfx] = MASTER[L.k], M0 = { k: 'master', name: mn, desc: `Endlos-Forschung, sobald ${MASTER_REQ} Projekte im Bereich fertig sind. ${md}`, fx: mfx, tags: [], ship: false, ln: L.k, id: `${L.k}:master`, req: [`${L.k}@${MASTER_REQ}`], x: null, d: 10, ic: '∞', ring: 10, rep: 1, max: Infinity };
+    nodes.push(M0); by[M0.id] = M0;
     out.push({ k: L.k, name: L.name, nodes }); }
-  for (let it = 0; it < 10; it++) for (const L of out) for (const n of L.nodes) n.d = 1 + Math.max(0, ...n.req.filter(r => r.startsWith(L.k + ':')).map(r => by[r] ? by[r].d : 0));
-  for (const L of out) for (const n of L.nodes) n.d = Math.min(6, n.d);
+  for (let it = 0; it < 12; it++) for (const L of out) for (const n of L.nodes) if (!n.rep) n.d = Math.max(n.ring, 1 + Math.max(0, ...n.req.filter(r => r.startsWith(L.k + ':')).map(r => by[r] ? by[r].d : 0)));
+  for (const L of out) for (const n of L.nodes) if (!n.rep) n.d = Math.min(n.ring ? 9 : 6, n.d);
   TREES[m] = { lanes: out, by };
 }
 
