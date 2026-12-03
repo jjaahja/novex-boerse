@@ -260,6 +260,7 @@ function vsDetail() {
       <span class="adm-f"><span class="small fg2">Szenario</span><div class="seg">${scs.map(x => `<button data-a="advscen" data-v="${x}" class="${sc === x ? 'on' : ''}">${E.SIM_SCEN[x]}</button>`).join('')}</div></span>
       ${listed ? '' : `<label class="adm-f small"><input type="checkbox" id="ad-vvc" ${AD.vvc === false ? '' : 'checked'}> VC-Runden annehmen</label>`}
       <button class="btn sm" data-a="advfc" ${full && !job ? '' : 'disabled'}>${job ? `Rechne … ${fmt(job.p * 100, 0)} %` : fc ? 'Neu berechnen' : 'Prognose berechnen'}</button>${info('vforecast')}</div>
+    ${dayHTML(s, AD.vfull && AD.vfull.owner === s.owner ? AD.vfull : null)}
     ${AD.vfc && AD.vfc.owner === s.owner ? optHTML(AD.vfc.opt, fc, ip) : ''}${ipoHTML(ip, s)}${end}
     ${(s.hist || []).length ? `<details><summary class="small">Bisherige Quartale (${s.hist.length})</summary><div class="tbl"><table><thead><tr><th>Quartal</th><th class="num">ARR</th><th class="num">Umsatz</th><th class="num">EBIT</th><th class="num">Kasse</th><th class="num">Kunden</th><th class="num">${listed ? 'Marktkap.' : 'Bewertung'}</th></tr></thead><tbody>${s.hist.slice().reverse().map(q => `<tr><td>${esc(q.q || dShort(q.t))}</td><td class="num">${big(q.arr)}</td><td class="num">${big(q.rev)}</td><td class="num ${q.ebit < 0 ? 'dn' : ''}">${big(q.ebit)}</td><td class="num">${big(q.cash)}</td><td class="num">${fmt(q.cust || 0, 0)}</td><td class="num">${big(q.val)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}</section>`;
 }
@@ -268,7 +269,7 @@ function drawVs() {
   const k = AD.vk || 'val', fc = AD.vfc && AD.vfc.owner === s.owner ? AD.vfc.f : null, hist = (s.hist || []).filter(q => isFinite(q[k])).map(q => [q.t, q[k]]);
   drawFan(cv, hist, fc && fc.k[k] ? Object.assign({ t: fc.t }, fc.k[k]) : null, { fmt: fmtK(k) });
 }
-async function loadFull(owner) { const r = await api({ type: 'acct', name: owner }, true); const v = r.data.acct && r.data.acct.venture; if (v && AD.vsel === owner) { AD.vfull = { owner, v }; bump(); } }
+async function loadFull(owner) { const r = await api({ type: 'acct', name: owner }, true); const v = r.data.acct && r.data.acct.venture; if (v && AD.vsel === owner) { AD.vfull = { owner, v, A: r.data.acct }; bump(); } }
 actions.advsload = async () => { await loadVs(); AD.vfc = null; AD.vfull = null; if (AD.vsel) loadFull(AD.vsel); bump(); };
 actions.advsort = el => { AD.vsort = el.dataset.v; bump(); };
 actions.advsel = el => { AD.vsel = AD.vsel === el.dataset.v ? null : el.dataset.v; AD.vscen = 'cur'; if (AD.vsel && !(AD.vfull && AD.vfull.owner === AD.vsel)) loadFull(AD.vsel); bump(); };
@@ -295,6 +296,38 @@ actions.advfc = () => {
     job.p = (doneW + (cur ? cur.progress * phases[k][2] : 0)) / W;
     const b = document.querySelector('[data-a=advfc]'); if (b) b.textContent = `${sc === 'optimal' && k === 0 ? 'Suche Strategie' : 'Rechne'} … ${fmt(job.p * 100, 0)} %`;
     if (k >= phases.length) { AD.vjob = null; AD.vfc = { owner: s.owner, f: out.f, ip: out.ip, opt: out.opt ? Object.assign(out.opt, { fc: out.fc, ipc: out.ipc }) : null }; if (['pmf', 'share', 'moral'].includes(AD.vk) && !AD.vfc.f.k[AD.vk]) AD.vk = 'val'; bump(); } else setTimeout(tick, 0);
+  };
+  bump(); setTimeout(tick, 0);
+};
+
+/* ---------- Tagesberater: perfekte Entscheidungen für den heutigen Handelstag ---------- */
+function dayHTML(s, full) {
+  if (s.status !== 'private_startup' && s.status !== 'public_listed') return '';
+  const D = AD.vday && AD.vday.owner === s.owner ? AD.vday : null, r = D && D.r, job = AD.vdjob && AD.vdjob.owner === s.owner ? AD.vdjob : null;
+  const btn = `<button class="btn sm" data-a="advday" ${full && full.A && !job ? '' : 'disabled'}>${job ? `${job.lbl} … ${fmt(job.p * 100, 0)} %` : r ? 'Neu berechnen' : 'Perfekte Entscheidungen heute'}</button>`;
+  if (!r) return `<div class="adm-day"><div class="adm-acts" style="margin:0"><b>Tagesplan</b>${btn}${info('vday')}</div><p class="small fg2" style="margin:4px 0 0">Prüft jede heute mögliche Entscheidung im echten Spielmodell und stellt den besten Plan im Rahmen des verfügbaren Fokus zusammen.</p></div>`;
+  const P = r.plan, d = x => `${x >= 0 ? '+' : '−'}${big(Math.abs(x))}`, cls = x => x > 0 ? 'up' : x < 0 ? 'dn' : '';
+  const step = (b, i) => { const c = b.best; return `<li><div class="adm-step"><span class="tag">${esc(c.cat)}</span><span>${esc(c.label)}</span><b class="num ${cls(c.gain)}">${Math.abs(c.gain) < 1 ? '±0' : d(c.gain)}</b>${c.f ? `<span class="small fg2">${c.f} Fokus</span>` : ''}</div>
+    ${b.tie ? `<div class="small fg2">Kein messbarer Unterschied zu den Alternativen – Standard-Option.</div>` : ''}${b.alts.length ? `<details class="small"><summary>Alternativen</summary>${b.alts.map(a => `<div class="adm-alt"><span>${esc(a.label)}</span><span class="num ${cls(a.gain - c.gain)}">${d(a.gain - c.gain)} gegenüber Empfehlung</span></div>`).join('')}</details>` : ''}</li>`; };
+  return `<div class="adm-day"><div class="adm-acts" style="margin:0"><b>Tagesplan für heute</b>${btn}${info('vday')}</div>
+    <div class="lines"><div><span>Gründerwert in ${r.H} Quartalen – heute nichts tun</span><b>${big(r.base.total)}</b></div><div><span>mit diesem Plan</span><b class="up">${big(P.total.total)} (${d(P.gain)})</b></div><div><span>Insolvenzrisiko</span><b>${fmt(r.base.fail * 100, 0)} % → ${fmt(P.total.fail * 100, 0)} %</b></div><div><span>Fokus heute</span><b>${P.steps.reduce((a, b) => a + (b.best.f || 0), 0)} von ${fmt(r.focus, 0)} eingesetzt</b></div></div>
+    <ol class="adm-steps">${P.steps.map(step).join('')}</ol>
+    ${P.skipped.length ? `<details class="small"><summary>Geprüft, aber nicht empfohlen (${P.skipped.length})</summary>${P.skipped.map(b => `<div class="adm-alt"><span>${esc(b.best.label)}</span><span class="num ${cls(b.best.gain)}">${Math.abs(b.best.gain) < 1 ? '±0' : d(b.best.gain)}</span></div>`).join('')}</details>` : ''}
+    <p class="small fg2">${r.cands.length} Entscheidungen einzeln geprüft (je ${r.R} Verläufe über ${r.H} Quartale, mit denselben Zufallszahlen wie „nichts tun“), danach der Plan als Ganzes. Δ = Veränderung des erwarteten Gründerwerts plus Privatvermögen. Berücksichtigt: Inbox und Verhandlungen, Release, Fokus-Züge mit laufenden Uhren, Leads, Aufgaben und Extra-Schichten, Regler, Hyperscaling, Kapazität, Betrieb, Personal, Expansion, verzögerte Folgen (Krisen, Whistleblower, Covenants, automatische Entscheidungen). Nicht bewertbar: der Wert von Fokus für spätere Tage und Wochenziele.</p></div>`;
+}
+actions.advday = () => {
+  const s = AD.vs.find(z => z.owner === AD.vsel), full = AD.vfull && AD.vfull.owner === AD.vsel ? AD.vfull : null; if (!s || !full || !full.A || (AD.vdjob && AD.vdjob.owner === s.owner)) return;
+  const A = E.normalizeAccount(JSON.parse(JSON.stringify(full.A))), have = AD.vfc && AD.vfc.owner === s.owner && AD.vfc.opt ? AD.vfc.opt.pol : null;
+  const job = AD.vdjob = { owner: s.owner, p: 0, lbl: 'Prüfe' }; let opt = have ? null : E.optimizeJob(A.venture, { periods: 6 }), adv = null;
+  const tick = () => {
+    if (AD.vdjob !== job) return; const t0 = performance.now();
+    while (performance.now() - t0 < 40) {
+      if (opt && !opt.done) { opt.step(5); job.lbl = 'Suche Strategie'; job.p = opt.progress * 0.35; continue; }
+      if (!adv) adv = E.advisorJob(A, { periods: Math.min(AD.vn || 8, 6), pol: have || (opt && opt.result().pol), vc: AD.vvc !== false });
+      adv.step(1); job.lbl = 'Prüfe Entscheidungen'; job.p = (have ? 0 : 0.35) + adv.progress * (have ? 1 : 0.65); if (adv.done) break;
+    }
+    const b = document.querySelector('[data-a=advday]'); if (b) b.textContent = `${job.lbl} … ${fmt(job.p * 100, 0)} %`;
+    if (adv && adv.done) { AD.vdjob = null; AD.vday = { owner: s.owner, r: adv.result() }; bump(); } else setTimeout(tick, 0);
   };
   bump(); setTimeout(tick, 0);
 };

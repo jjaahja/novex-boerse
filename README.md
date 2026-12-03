@@ -122,6 +122,10 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
     - Rechnet mit dem echten Spielmodell, Tag für Tag mit Zufallsschwankungen, B2B-Verträgen, Produkt-Releases, Bauteilen und Studienausgängen.
     - Diagramm mit Median und Spanne P10–P90; Tabelle für alle Kennzahlen; Insolvenzrisiko.
   - **Optimal:** sucht die Strategie (Vertriebs- und F&E-Budget, Preis, Effizienz, Hyperscaling- und Ausbau-Regel) mit dem höchsten Wert des Gründeranteils bei höchstens 10 % Insolvenzrisiko. Angezeigt werden die Einstellungen und ein Vergleich mit dem aktuellen Kurs.
+  - **Perfekte Entscheidungen heute** (Tagesplan):
+    - Prüft jede heute mögliche Entscheidung: Inbox und Verhandlungen, Release-Verteilung, Fokus-Züge, Leads, Aufgaben und Extra-Schichten, Regler, Hyperscaling, Kapazität, Betrieb, Personal, Expansion, Privates.
+    - Jede läuft auf einer Kopie im echten Spielmodell (inklusive laufender Uhren und verzögerter Folgen wie Krisen, Whistleblower und Covenants), verglichen mit „nichts tun“.
+    - Ergebnis: der beste Plan im Rahmen des verfügbaren Fokus, mit Alternativen. Spiel und Markt bleiben unberührt.
   - **Börsengang realistisch:** in wie vielen Quartalen (Median und Spanne, mit Datum) und mit welcher Chance innerhalb von 40 Quartalen.
   - Gerechnet wird im Browser, ohne Serverlast.
 - **Markt:**
