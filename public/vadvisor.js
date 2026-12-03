@@ -4,8 +4,8 @@
 // Quartale fortgeschrieben. Verglichen wird mit „heute nichts tun“ – mit denselben Zufallszahlen (Common Random Numbers).
 // Alles läuft in einem Sandkasten: Markt, News und ENV werden nach jeder Bewertung exakt zurückgesetzt.
 import { M, ENV, setEnv } from './engine.js';
-import { simRun, vIpo, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf } from './venture.js';
-import { PRODUCT_TREE, CAMPAIGNS, EXECS } from './data.js';
+import { simRun, vIpo, decide, vFocus, vLaunch, vOkr, vLead, vTask, vSlider, setHyper, buildCapacity, hire, vExpand, vBreak, vOffice, vSecondary, vSite, vOrder, vSrv, vMix, vLeak, fund, buyback, dividend, valuation, founderPct, vm, hyperReady, capacity, ratesOf, plOf, vShip, laneList, laneTiers, projSlots, projRunning } from './venture.js';
+import { CAMPAIGNS, EXECS } from './data.js';
 import { RELEASE, REACTIONS, launchResolve, releaseSeed } from './venture-play.js';
 import { LEAD_OPS, REGIONS, LEAKS, TASKS, taskPhase } from './venture-ops.js';
 import { srvBonus } from './venture.js';
@@ -75,9 +75,20 @@ export function candidates(A, o = {}) {
     for (const T of TASKS[taskPhase(v)].filter(t => !t.fx.moral)) for (const n of [1, 2, 3]) add('tasks', 'Aufgaben', `Alle Tagesaufgaben + ${n} Extra-Schicht${n > 1 ? 'en' : ''} „${T.name}“`, X => { all(X); for (let i = 0; i < n; i++) { const e = vTask(X, { extra: true, k: T.k }); if (e) return e; } return null; });
   }
   // Fokus-Züge
-  const T3 = PRODUCT_TREE[v.model] || [], t = (v.tree || []).findIndex((n, i) => !n && (i === 0 || (v.tree[i - 1] && v.tree[i - 1].d)));
-  if (t >= 0 && !(v.clk || []).some(c => c.k === 'node')) for (const N of T3[t] || []) for (const md of ['clean', 'mvp']) add('node', 'Produkt', `Produktstufe ${t + 1}: ${N.name} (${md === 'mvp' ? 'MVP' : 'saubere Architektur'})`, X => vFocus(X, { op: 'node', t, n: N.k, m: md }));
-  for (const c of v.clk || []) if (c.k !== 'int') add('push' + c.i, 'Fokus', `Laufende Maßnahme beschleunigen (${c.k === 'node' ? 'Produktentwicklung' : c.k === 'cap' ? 'Kapazitätsausbau' : c.k === 'atk' ? 'Angriff' : c.k === 'reg' ? 'Expansion' : c.k})`, X => vFocus(X, { op: 'push', i: c.i }));
+  // Fokusbaum: je Bahn ohne laufendes Projekt die nächste Stufe (nur bei freiem Slot)
+  if (projRunning(v) < projSlots(v)) for (const L of laneList(v)) {
+    const arr = L.k === 'p' ? (v.tree || []) : ((v.lanes || {})[L.k] || []), t = [0, 1, 2, 3, 4].findIndex(i => !arr[i] && (i === 0 || (arr[i - 1] && arr[i - 1].d)));
+    if (t < 0 || (v.clk || []).some(c => c.k === 'node' && (c.ln || 'p') === L.k)) continue;
+    for (const N of laneTiers(v, L.k)[t] || []) for (const md of ['clean', 'mvp']) add('node' + L.k, 'Fokusbaum', `${L.name} Stufe ${t + 1}: ${N.name} (${md === 'mvp' ? 'MVP' : 'saubere Architektur'}${N.ship ? '' : ', wirkt sofort'})`, X => vFocus(X, { op: 'node', ln: L.k, t, n: N.k, m: md }));
+  }
+  // Launch-Backlog: jetzt launchen (einzeln bzw. alles gebündelt) gegen weiter halten (= kein Kandidat)
+  const bl = v.bl || [];
+  if (bl.length && !(v.inbox || []).some(i => i.k === 'release')) {
+    const shipNow = keys => X => { const e = vShip(X, { keys }); if (e) return e; const it = X.venture.inbox.find(i => i.k === 'release'); return it ? vLaunch(X, { id: it.id, a: { q: 2, s: 2, h: 2 }, r: [] }) : null; };
+    if (bl.length > 1) add('ship', 'Launch', `Großes Update jetzt launchen (${bl.length} Features gebündelt)`, shipNow(bl.map(b => `${b.ln}:${b.t}`)));
+    for (const b of bl) { const N = laneTiers(v, b.ln)[b.t] && laneTiers(v, b.ln)[b.t].find(x => x.k === b.k); add('ship', 'Launch', `Feature jetzt einzeln launchen: ${N ? N.name : b.k}`, shipNow([`${b.ln}:${b.t}`])); }
+  }
+  for (const c of v.clk || []) if (c.k !== 'int') add('push' + c.i, 'Fokus', `Laufende Maßnahme beschleunigen (${c.k === 'node' ? 'Fokusbaum-Projekt' : c.k === 'cap' ? 'Kapazitätsausbau' : c.k === 'atk' ? 'Angriff' : c.k === 'reg' ? 'Expansion' : c.k})`, X => vFocus(X, { op: 'push', i: c.i }));
   add('refactor', 'Fokus', 'Refactoring (technische Schuld senken)', X => vFocus(X, { op: 'refactor' }));
   add('ab', 'Fokus', 'A/B-Test (Kundengewinnung günstiger)', X => vFocus(X, { op: 'ab' }));
   add('audit', 'Fokus', 'Kosten-Audit', X => vFocus(X, { op: 'audit' }));

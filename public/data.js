@@ -520,7 +520,8 @@ export const BIZ_MODELS = {
 // Phasen: ARR-Schwelle, Liquiditätsfaktor fürs Nettovermögen, Beleihungsquote, Dauer eines Startup-Quartals in Handelstagen
 /* ---------- Produktbaum: 3 Stufen à 2 exklusive Pfade je Geschäftsmodell ----------
    fx: Effekte nach Fertigstellung (Multiplikatoren bzw. Punkte) · tags: passende Kunden-Radar-Signale */
-const N = (k, name, desc, fx, tags) => ({ k, name, desc, fx, tags });
+const N = (k, name, desc, fx, tags, o = {}) => Object.assign({ k, name, desc, fx, tags, ship: true }, o); // ship: kundensichtbar → braucht einen Launch; I(): internes Projekt, wirkt sofort
+const NI = (k, name, desc, fx, tags, o = {}) => N(k, name, desc, fx, tags, Object.assign({ ship: false }, o));
 export const PRODUCT_TREE = {
   saas: [
     [N('viral', 'Self-Serve & Viral-Loop', 'Kunden testen selbst und laden Kollegen ein. Günstige Kundengewinnung, kleinere Tickets.', { cac: 0.8, arpu: 0.92 }, ['scale', 'cost']), N('api', 'Enterprise-API & Schnittstellen', 'Tiefe Integration in die IT von Konzernen. Teurer Vertrieb, große und treue Kunden.', { arpu: 1.25, churn: 0.85, conv: 0.9 }, ['security'])],
@@ -563,8 +564,101 @@ export const RADAR = {
   scale: { name: 'Wachstumshunger', desc: 'Niedrige Zinsen und gute Stimmung: Kunden probieren Neues aus.' }
 };
 export const FOCUS = { max: 6, regen: 2, regenLow: 1, cost: { clean: 2, mvp: 1, push: 1, refactor: 1, ab: 1, audit: 1, attack: 2, repath: 3, neg: 1 } };
-export const NODE_STEPS = [4, 6, 8];               // Handelstage je Produktstufe (MVP: halb so viele)
-export const NODE_COST = [1500, 6000, 24000];      // Entwicklungsbudget je Stufe (skaliert mit dem Umsatz)
+export const NODE_STEPS = [4, 6, 8, 14, 21];        // Produkt-Bahn: Tage je Stufe bei vollem F&E-Budget (MVP: halb so viele)
+export const LANE_STEPS = [7, 10, 14, 21, 28];      // weitere Bahnen: längere Projekte
+export const NODE_COST = [1500, 6000, 24000, 80000, 250000]; // Entwicklungsbudget je Stufe (skaliert mit dem Umsatz)
+// Fokusbaum: Produkt-Bahn (PRODUCT_TREE) + zwei weitere Bahnen je Geschäftsmodell, je 5 Stufen
+export const PROD_LANE = { saas: 'Produkt', b2c: 'Produkt', fintech: 'Produkt', deeptech: 'Produkt', cleantech: 'Technologie', biotech: 'Pipeline' };
+const P45 = {
+  saas: [[N('copilot', 'KI-Copilot-Suite', 'Assistent in jedem Arbeitsschritt: höhere Preise, mehr Abschlüsse.', { arpu: 1.15, conv: 1.1 }, ['ai']), N('templates', 'Branchen-Vorlagen', 'Fertige Lösungen je Branche: schneller verkauft, treuere Kunden.', { conv: 1.15, churn: 0.9 }, ['cost'])],
+    [N('aos', 'Autonomes Business-OS', 'Die Software führt ganze Abteilungen: Premiumpreise.', { arpu: 1.3, churn: 0.9 }, ['ai', 'scale']), N('openplat', 'Offene Entwickler-Plattform', 'Tausende Erweiterungen von Dritten: Netzwerkeffekt.', { net: 0.25, cac: 0.85 }, ['scale'])]],
+  b2c: [[N('creator', 'Creator-Tools', 'Nutzer erstellen Inhalte für andere: Wachstum aus der Community.', { cac: 0.85, churn: 0.92 }, ['scale']), N('premium2', 'Premium+-Stufe', 'Teure Pro-Funktionen für Power-User.', { arpu: 1.2 }, ['cost'])],
+    [N('companion', 'KI-Begleiter', 'Persönlicher Assistent für alles: Nutzer bleiben dabei.', { churn: 0.85, arpu: 1.1 }, ['ai']), N('worldapp', 'Weltweite Super-App', 'Ein Konto für Bezahlen, Shoppen und Kommunikation.', { net: 0.25, arpu: 1.15 }, ['scale'])]],
+  fintech: [[N('robo', 'Robo-Advisor', 'Automatische Geldanlage: mehr Ertrag je Kunde.', { arpu: 1.15, churn: 0.92 }, ['ai']), N('bizacc', 'Geschäftskonto', 'Firmenkunden mit hohem Volumen.', { arpu: 1.2, conv: 0.95 }, ['cost'])],
+    [N('banking', 'Vollbank-App', 'Alles aus einer Hand – Kunden wechseln kaum noch.', { churn: 0.8, arpu: 1.1 }, ['security']), N('rails', 'Globale Zahlungsinfrastruktur', 'Andere Finanzfirmen laufen über deine Schienen.', { net: 0.25, gm: 0.03 }, ['scale'])]],
+  deeptech: [[N('nextgen', 'Nächste Chip-Generation', 'Doppelte Leistung pro Watt: Premiumpreise.', { arpu: 1.2, conv: 1.05 }, ['ai']), N('module', 'Komplettmodule', 'Fertige Module statt Einzelchips: einfacher verkauft.', { conv: 1.15, gm: 0.02 }, ['cost'])],
+    [N('neuro', 'Neuromorphe Architektur', 'Technologiesprung, den Rivalen kaum kopieren.', { arpu: 1.3, churn: 0.85 }, ['ai', 'security']), N('ecosys', 'Hardware-Ökosystem', 'Software und Tools rund um die Chips binden Kunden.', { net: 0.15, churn: 0.85 }, ['scale'])]],
+  cleantech: [[N('solidst', 'Feststoffspeicher', 'Höhere Dichte, längere Lebensdauer: höhere Preise.', { arpu: 1.2 }, ['green']), N('turnkey', 'Schlüsselfertige Anlagen', 'Kunden kaufen Komplettpakete: mehr Abschlüsse.', { conv: 1.15 }, ['cost'])],
+    [N('fusionready', 'Netz-Plattform der Zukunft', 'Steuert ganze Regionen – Infrastruktur, die bleibt.', { churn: 0.8, arpu: 1.15 }, ['green', 'security']), N('greenh2', 'Grüner Wasserstoff im Großmaßstab', 'Industriekunden mit Langfristverträgen.', { arpu: 1.25, conv: 0.95 }, ['green'])]],
+  biotech: [[N('combo', 'Kombinationstherapie', 'Zwei Wirkstoffe zusammen: stärkere Wirkung, neues Patent.', { pat: 6e7, conv: 1.05 }, ['ai']), N('lifecycle', 'Neue Indikationen', 'Der Wirkstoff hilft bei weiteren Krankheiten.', { pat: 4e7, conv: 1.15 }, ['cost'])],
+    [N('cure', 'Heilende Gentherapie', 'Einmalige Behandlung statt lebenslanger Medikamente: höchste Preise.', { pat: 1.2e8, arpu: 1.4 }, ['ai', 'scale']), N('platform2', 'Wirkstoff-Plattform 2.0', 'Neue Kandidaten im Monatstakt.', { pat: 9e7, net: 0.1 }, ['scale'])]]
+};
+for (const m in P45) PRODUCT_TREE[m].push(...P45[m]);
+// Weitere Bahnen: [Schlüssel, Name, 5 Stufen à 2 Optionen]; interne Projekte (NI) wirken sofort, Features (N) brauchen einen Launch
+export const LANES = {
+  saas: [{ k: 'gtm', name: 'Go-to-Market', tiers: [
+    [N('trial', 'Self-Serve-Trial', 'Kostenlos testen, selbst kaufen: günstigere Kundengewinnung.', { cac: 0.9 }, ['scale']), NI('sdr', 'Outbound-Team', 'Vertriebler sprechen Wunschkunden an.', { conv: 1.1 }, ['cost'])],
+    [NI('partner', 'Partner-Kanal', 'Systemhäuser verkaufen mit.', { cac: 0.9, conv: 1.05 }, ['scale']), NI('csm', 'Customer Success', 'Betreuung senkt Kündigungen.', { churn: 0.88 }, ['cost'])],
+    [NI('enterprise', 'Enterprise-Sales', 'Großkunden-Teams für Konzerne.', { arpu: 1.15, conv: 0.95 }, ['security']), N('plg', 'Product-led Growth', 'Das Produkt verkauft sich selbst.', { cac: 0.85 }, ['scale'])],
+    [N('market', 'Marktplatz-Listings', 'In allen großen Cloud-Marktplätzen gelistet.', { conv: 1.15, cac: 0.92 }, ['scale']), NI('vertical', 'Branchen-Vertrieb', 'Spezialisten je Branche.', { arpu: 1.1, churn: 0.92 }, ['cost'])],
+    [NI('global', 'Globale Rahmenverträge', 'Konzernweite Lizenzen auf allen Kontinenten.', { arpu: 1.2, churn: 0.85 }, ['security']), NI('channel2', 'Globales Partnernetz', 'Tausende Wiederverkäufer weltweit.', { net: 0.15, cac: 0.85 }, ['scale'])]] },
+  { k: 'infra', name: 'Infrastruktur', tiers: [
+    [NI('monitor', 'Monitoring & Alarme', 'Fehler werden gesehen, bevor Kunden sie merken.', { churn: 0.95 }, ['cost']), NI('ci', 'Automatisierte Releases', 'Schnellere Entwicklung, weniger Bugs.', { opex: 0.97 }, ['cost'])],
+    [NI('multireg', 'Multi-Region-Betrieb', 'Läuft in mehreren Rechenzentren: kaum Ausfälle.', { churn: 0.92 }, ['security']), NI('finops', 'Cloud-Kostenkontrolle', 'Server kosten deutlich weniger.', { gm: 0.03 }, ['cost'])],
+    [NI('soc2', 'SOC2 / ISO-Zertifikate', 'Konzerne dürfen kaufen.', { conv: 1.1, arpu: 1.05 }, ['security', 'privacy']), NI('perf', 'Performance-Offensive', 'Doppelt so schnell: zufriedenere Kunden.', { churn: 0.93 }, ['scale'])],
+    [NI('dataplat', 'Datenplattform', 'Alle Kundendaten nutzbar für neue Funktionen.', { arpu: 1.08, gm: 0.02 }, ['ai']), NI('sovereign', 'Souveräne Cloud', 'Daten bleiben im Land – Behörden kaufen.', { conv: 1.08, churn: 0.92 }, ['privacy'])],
+    [NI('ownmodel', 'Eigene KI-Modelle', 'Keine Abhängigkeit von Anbietern, bessere Marge.', { gm: 0.05, pmf: 0.02 }, ['ai']), NI('edgeinf', 'Weltweites Edge-Netz', 'Überall schnell, überall verfügbar.', { churn: 0.9, net: 0.05 }, ['scale'])]] }],
+  b2c: [{ k: 'growth', name: 'Wachstum', tiers: [
+    [N('referral', 'Referral-Programm', 'Belohnung für jede Einladung.', { cac: 0.88 }, ['scale']), NI('aso', 'App-Store-Optimierung', 'Besser gefunden werden.', { conv: 1.08 }, ['cost'])],
+    [NI('creators', 'Creator-Programm', 'Influencer werben gegen Umsatzbeteiligung.', { cac: 0.9 }, ['scale']), N('streaks', 'Streaks & Belohnungen', 'Tägliche Gewohnheiten halten Nutzer.', { churn: 0.9 }, ['cost'])],
+    [N('community', 'Community-Features', 'Nutzer helfen Nutzern.', { churn: 0.9, net: 0.05 }, ['scale']), NI('brand', 'Markenkampagne', 'Bekanntheit senkt die Werbekosten.', { cac: 0.9 }, ['cost'])],
+    [N('gamify', 'Gamification', 'Ranglisten und Abzeichen.', { churn: 0.88, conv: 1.05 }, ['scale']), NI('localize', 'Lokalisierung', '30 Sprachen, lokale Zahlungsmittel.', { conv: 1.1 }, ['scale'])],
+    [N('globallaunch', 'Weltweiter Launch', 'Gleichzeitiger Start in allen Märkten.', { conv: 1.15, net: 0.1 }, ['scale']), NI('loyal', 'Treueprogramm', 'Punkte und Vorteile für Stammkunden.', { churn: 0.85 }, ['cost'])]] },
+  { k: 'plat', name: 'Plattform', tiers: [
+    [NI('scale1', 'Skalierbare Architektur', 'Hält Millionen Nutzer aus.', { churn: 0.95 }, ['scale']), NI('trust', 'Trust & Safety', 'Moderation hält die Plattform sauber.', { churn: 0.95 }, ['privacy'])],
+    [NI('recsys', 'Personalisierungs-Engine', 'Jeder Feed passt besser.', { conv: 1.08 }, ['ai']), NI('cdn', 'Eigenes Auslieferungsnetz', 'Günstigere Server.', { gm: 0.03 }, ['cost'])],
+    [N('payments', 'In-App-Payments', 'Bezahlen ohne die App zu verlassen.', { arpu: 1.1 }, ['cost']), NI('dataprot', 'Datenschutz-Zentrale', 'Vertrauen als Verkaufsargument.', { churn: 0.93 }, ['privacy'])],
+    [N('ads', 'Eigenes Werbenetzwerk', 'Zusätzliche Erlöse je Nutzer.', { arpu: 1.15, churn: 1.03 }, ['scale']), NI('aiops', 'KI-Betrieb', 'Automatisierter Betrieb senkt Kosten.', { gm: 0.04 }, ['ai'])],
+    [N('ecosys2', 'Entwickler-Ökosystem', 'Dritte bauen Apps in deiner App.', { net: 0.2 }, ['scale']), NI('ownai', 'Eigene KI-Modelle', 'Unabhängig und günstiger.', { gm: 0.04, pmf: 0.02 }, ['ai'])]] }],
+  fintech: [{ k: 'dist', name: 'Vertrieb & Partner', tiers: [
+    [NI('partnerbank', 'Partnerbank', 'Eine Bank liefert Konto und Einlagensicherung.', { conv: 1.08 }, ['security']), N('waitlist', 'Wartelisten-Launch', 'Exklusiver Zugang macht neugierig.', { cac: 0.9 }, ['scale'])],
+    [NI('merchants', 'Händlernetz', 'Tausende Shops akzeptieren dich.', { net: 0.08, conv: 1.05 }, ['scale']), NI('affiliate', 'Vergleichsportale', 'Kunden kommen über Portale.', { cac: 0.9 }, ['cost'])],
+    [N('embedded2', 'Embedded-Partner', 'Apps bauen deine Produkte ein.', { net: 0.1, cac: 0.9 }, ['scale']), NI('smb', 'Mittelstands-Vertrieb', 'Firmenkunden mit höherem Volumen.', { arpu: 1.1 }, ['cost'])],
+    [NI('corporate', 'Konzernkunden', 'Zahlungsverkehr für Großunternehmen.', { arpu: 1.2, conv: 0.95 }, ['security']), N('crossborder', 'Auslandszahlungen', 'Günstig in alle Länder überweisen.', { arpu: 1.1, conv: 1.05 }, ['scale'])],
+    [NI('intlic', 'Internationale Lizenzen', 'Zulassung in den wichtigsten Märkten.', { conv: 1.1, net: 0.1 }, ['security']), NI('bankpart', 'Banken-Allianz', 'Banken nutzen deine Technik.', { arpu: 1.15, churn: 0.9 }, ['scale'])]] },
+  { k: 'risk', name: 'Regulierung & Risiko', tiers: [
+    [NI('kyc', 'Digitales KYC', 'Konto in fünf Minuten – sicher.', { conv: 1.08 }, ['security']), NI('aml', 'Geldwäsche-Prävention', 'Aufsicht zufrieden, weniger Ausfälle.', { gm: 0.02 }, ['security'])],
+    [NI('riskmodel', 'KI-Risikomodell', 'Bessere Kreditentscheidungen.', { gm: 0.03, churn: 0.95 }, ['ai']), NI('compl', 'Compliance-Team', 'Weniger Ärger mit der Aufsicht.', { opex: 0.97 }, ['security'])],
+    [NI('licup', 'Lizenz-Upgrade', 'Mehr Produkte erlaubt.', { arpu: 1.1 }, ['security']), N('insure', 'Einlagenschutz-Plus', 'Kunden vertrauen größere Beträge an.', { churn: 0.9, arpu: 1.05 }, ['security'])],
+    [NI('stress', 'Stresstest-fest', 'Krisen erschüttern das Geschäft weniger.', { churn: 0.92, gm: 0.02 }, ['security']), NI('privacy2', 'Datenschutz-Exzellenz', 'Strengste Standards weltweit.', { conv: 1.05 }, ['privacy'])],
+    [NI('sifi', 'Systemrelevanz', 'Zu wichtig zum Scheitern – Kunden bleiben.', { churn: 0.85, pmf: 0.02 }, ['security']), NI('cbdc', 'Digitales Zentralbankgeld', 'Erste Plattform für den digitalen Euro.', { net: 0.1, arpu: 1.05 }, ['scale'])]] }],
+  deeptech: [{ k: 'fab', name: 'Fertigung', tiers: [
+    [NI('pilot', 'Pilotlinie', 'Kleine Serie aus eigener Linie.', { capU: 1.1 }, ['scale']), NI('qa', 'Qualitätssicherung', 'Weniger Ausschuss, zufriedenere Kunden.', { gm: 0.02, churn: 0.95 }, ['cost'])],
+    [NI('supply', 'Zweitlieferanten', 'Lieferkette ohne Engpass.', { capU: 1.08, churn: 0.95 }, ['security']), NI('lean', 'Lean Production', 'Weniger Fixkosten.', { opex: 0.95 }, ['cost'])],
+    [NI('automation', 'Automatisierung', 'Roboter fertigen rund um die Uhr.', { capU: 1.2 }, ['scale']), NI('yield', 'Ausbeute-Optimierung', 'Mehr gute Chips je Wafer.', { gm: 0.04 }, ['cost'])],
+    [NI('plant2', 'Zweitwerk', 'Ein zweiter Standort verdoppelt die Basis.', { capU: 1.3 }, ['scale', 'security']), NI('adv', 'Fortschrittlicher Prozess', 'Neueste Fertigungstechnik.', { gm: 0.05, arpu: 1.05 }, ['ai'])],
+    [NI('foundry', 'Eigene Foundry', 'Völlig unabhängig: Kapazität und Marge.', { capU: 1.4, gm: 0.04 }, ['security']), NI('megafab', 'Gigafab-Verbund', 'Mehrere Werke als ein System.', { capU: 1.5, opex: 1.05 }, ['scale'])]] },
+  { k: 'sales', name: 'Vertrieb', tiers: [
+    [N('designwin', 'Design-Wins', 'Kunden bauen deinen Chip in ihre Produkte ein.', { conv: 1.1 }, ['ai']), NI('fae', 'Applikationsingenieure', 'Technische Beratung beim Kunden.', { conv: 1.05, churn: 0.95 }, ['cost'])],
+    [NI('oem', 'OEM-Verträge', 'Große Gerätehersteller als Kunden.', { arpu: 1.1 }, ['scale']), N('devkit', 'Entwicklerkits', 'Ingenieure probieren selbst aus.', { cac: 0.9 }, ['ai'])],
+    [NI('distri', 'Distributoren', 'Weltweite Händler verkaufen mit.', { cac: 0.88 }, ['scale']), NI('auto', 'Automotive-Zulassung', 'Autohersteller dürfen kaufen.', { arpu: 1.1, churn: 0.9 }, ['security'])],
+    [NI('gov', 'Behördenkunden', 'Verteidigung und Infrastruktur: lange Verträge.', { churn: 0.85 }, ['security']), N('refdesign', 'Referenzdesigns', 'Fertige Baupläne beschleunigen Abschlüsse.', { conv: 1.12 }, ['scale'])],
+    [NI('keyacc', 'Globale Key-Accounts', 'Die größten Tech-Konzerne als Stammkunden.', { arpu: 1.2, churn: 0.85 }, ['scale']), NI('sovchip', 'Souveräne Chips', 'Staaten sichern sich Lieferungen.', { arpu: 1.15, conv: 1.05 }, ['security'])]] }],
+  cleantech: [{ k: 'proj', name: 'Projektgeschäft & Finanzierung', tiers: [
+    [N('pilotproj', 'Leuchtturm-Projekt', 'Ein sichtbares Referenzprojekt.', { conv: 1.1 }, ['green']), NI('grants', 'Fördermittel-Team', 'Zuschüsse für jedes Projekt.', { opex: 0.97 }, ['green'])],
+    [NI('projfin', 'Projektfinanzierung', 'Banken finanzieren die Anlagen.', { conv: 1.1 }, ['cost']), NI('epc', 'Eigenes Bauteam', 'Schneller und günstiger bauen.', { gm: 0.03 }, ['cost'])],
+    [NI('gridteam', 'Netzanschluss-Team', 'Genehmigungen in Wochen statt Monaten.', { capU: 1.1, conv: 1.05 }, ['green']), N('ppa2', 'Strom-Abo für Firmen', 'Grünstrom im Abo.', { churn: 0.9, arpu: 1.05 }, ['green'])],
+    [NI('bigproj', 'Großprojekte', 'Gigawatt-Anlagen für Industrie.', { arpu: 1.2, capU: 1.1 }, ['scale']), NI('intl', 'Internationale Projekte', 'Anlagen in Wachstumsmärkten.', { conv: 1.1 }, ['green'])],
+    [NI('fund', 'Infrastrukturfonds', 'Eigener Fonds finanziert alle Projekte.', { conv: 1.15, gm: 0.03 }, ['cost']), NI('utility', 'Versorger-Partnerschaft', 'Stadtwerke als Dauerkunden.', { churn: 0.8 }, ['security'])]] },
+  { k: 'grid', name: 'Netz & Betrieb', tiers: [
+    [NI('remote', 'Fernwartung', 'Anlagen melden Probleme selbst.', { churn: 0.95, gm: 0.01 }, ['ai']), NI('spares', 'Ersatzteillager', 'Kaum Stillstand.', { churn: 0.95 }, ['security'])],
+    [NI('forecast', 'Lastprognose', 'KI sagt Erzeugung und Verbrauch voraus.', { gm: 0.03 }, ['ai']), N('app', 'Kunden-App', 'Kunden sehen ihre Anlagen live.', { churn: 0.92 }, ['green'])],
+    [N('gridserv', 'Netzdienstleistungen', 'Verdienen am Stabilisieren des Netzes.', { arpu: 1.12 }, ['green']), NI('o_m', 'Betriebsführung', 'Wartung als eigenes Geschäft.', { gm: 0.03, churn: 0.95 }, ['cost'])],
+    [NI('storagenet', 'Speicherverbund', 'Tausende Speicher als ein System.', { net: 0.1, capU: 1.1 }, ['scale']), N('trading', 'Energiehandel', 'Strom zum besten Preis verkaufen.', { arpu: 1.15 }, ['cost'])],
+    [NI('vpp2', 'Kontinentales Kraftwerk', 'Größtes virtuelles Kraftwerk Europas.', { net: 0.15, arpu: 1.1 }, ['green', 'scale']), NI('selfheal', 'Selbstheilendes Netz', 'Ausfälle werden automatisch umgangen.', { churn: 0.85 }, ['security'])]] }],
+  biotech: [{ k: 'clin', name: 'Klinik & Zulassung', tiers: [
+    [NI('sites2', 'Studienzentren-Netz', 'Mehr Kliniken rekrutieren Patienten.', { trial: 1.15 }, ['cost']), NI('cro', 'Studien-Dienstleister', 'Profis führen die Studien.', { trial: 1.1, opex: 1.02 }, ['cost'])],
+    [NI('biomarker', 'Biomarker', 'Die richtigen Patienten werden gefunden.', { trial: 1.15, pmf: 0.01 }, ['ai']), NI('rwe', 'Real-World-Daten', 'Daten aus dem Alltag stützen die Zulassung.', { trial: 1.1 }, ['privacy'])],
+    [NI('fasttrack', 'Fast-Track-Status', 'Beschleunigte Prüfung durch die Behörde.', { trial: 1.25 }, ['security']), NI('adaptive', 'Adaptive Studien', 'Studien passen sich unterwegs an.', { trial: 1.2 }, ['ai'])],
+    [NI('decentral', 'Dezentrale Studien', 'Patienten nehmen von zu Hause teil.', { trial: 1.2 }, ['scale']), NI('pediatric', 'Kinder-Indikation', 'Zusätzliche Patentlaufzeit.', { pat: 3e7 }, ['privacy'])],
+    [NI('globalappr', 'Globale Zulassung', 'Gleichzeitig in allen großen Märkten zugelassen.', { trial: 1.3, conv: 1.1 }, ['security']), NI('aisim', 'In-silico-Studien', 'Simulationen ersetzen Teile der Studien.', { trial: 1.35 }, ['ai'])]] },
+  { k: 'comm', name: 'Kommerzialisierung', tiers: [
+    [NI('access', 'Market Access', 'Preisverhandlungen mit Kassen vorbereiten.', { arpu: 1.05 }, ['cost']), N('kol', 'Meinungsführer', 'Top-Ärzte sprechen über den Wirkstoff.', { conv: 1.08 }, ['scale'])],
+    [NI('reps', 'Außendienst', 'Referenten besuchen Praxen.', { conv: 1.1 }, ['cost']), N('patientapp', 'Patienten-App', 'Begleitet die Therapie, senkt Abbrüche.', { churn: 0.9 }, ['ai'])],
+    [NI('reimb', 'Erstattung', 'Kassen zahlen die Therapie.', { conv: 1.15 }, ['cost']), NI('mfg', 'Eigene Produktion', 'Herstellungskosten sinken.', { gm: 0.04 }, ['security'])],
+    [NI('pharmapart', 'Pharma-Partnerschaft', 'Ein Konzern vertreibt weltweit mit.', { conv: 1.15, net: 0.05 }, ['scale']), N('dtc', 'Direkt-zu-Patient', 'Digitale Verschreibung und Lieferung.', { conv: 1.1, arpu: 1.05 }, ['privacy'])],
+    [NI('worldmkt', 'Weltmarkt', 'Verfügbar in 80 Ländern.', { conv: 1.2 }, ['scale']), NI('valuebased', 'Erfolgsabhängige Preise', 'Bezahlt wird nur, wenn es wirkt.', { arpu: 1.15, churn: 0.9 }, ['cost'])]] }]
+};
 
 export const VENTURE_STAGES = [
   { k: 'garage', name: 'Garage & Bootstrapping', min: 0, liq: 0.60, ltv: 0, qd: 7, base: 900 },
