@@ -287,7 +287,7 @@ function closeDeal(d) {
   }
   if (win.b[0] === 'u') { const A = [...ENV.accounts()].find(q => 'u' + q.uid === win.b); const k = A && A.bk; if (k && !k.dead) {
     const quota = Math.min(1, k.cet1 * 5 / d.raise), fee = win.fee * d.raise * fill * quota, unsold = d.raise * (1 - fill) * quota, loss = unsold * 0.08; k.cet1 += fee - loss; k.cbRes += fee - loss; k.wk.p += fee - loss; k.rep = clamp(k.rep + (fill >= 1 ? 5 : -8), 0, 100); k.ibInc = (k.ibInc || 0) + fee;
-    (k.mand = k.mand || []).push({ id: d.x, nm: d.nm, t: M.t, fee: r2(fee), ok: fill >= 1 ? 1 : 0 }); if (k.mand.length > 10) k.mand.shift();
+    (k.mand = k.mand || []).push({ id: d.x, nm: d.nm, t: M.t, fee: r2(fee), ok: fill >= 1 ? 1 : 0 }); k.mandN = (k.mandN || 0) + 1; if (k.mand.length > 10) k.mand.shift();
     ENV.note(A, `${k.nm} führt ${d.kind === 'ipo' ? 'den Börsengang' : 'die Kapitalerhöhung'} von ${d.nm} (Konsortialquote ${fmt(quota * 100, quota < 0.01 ? 2 : 1)} %): Gebühr ${fmtE(fee, 0)}${fill < 1 ? `, Restbestand verlustreich übernommen (−${fmtE(loss, 0)})` : ''}.`, fill >= 1 ? 'tier' : 'dn', 'info'); ENV.dirty(A); } }
   else for (const q of d.bids) { const A = [...ENV.accounts()].find(z => 'u' + z.uid === q.b); if (A) ENV.note(A, `Mandat ${d.nm} ging an ${win.nm}.`, '', 'info'); }
 }
@@ -295,7 +295,7 @@ function closeDeal(d) {
 ENV.ipoMandate = (A, id, nm, raise) => {
   const banks = [...ENV.accounts()].filter(q => q.bk && !q.bk.dead); if (!banks.length) return 0;
   const B = banks.filter(q => q !== A).sort((a, b) => b.bk.rep - a.bk.rep)[0] || A, k = B.bk, fee = r2(raise * 0.03 * Math.min(1, k.cet1 * 5 / raise));
-  k.cet1 += fee; k.cbRes += fee; k.wk.p += fee; k.ibInc = (k.ibInc || 0) + fee; (k.mand = k.mand || []).push({ id, nm, t: M.t, fee, ok: 1 }); if (k.mand.length > 10) k.mand.shift();
+  k.cet1 += fee; k.cbRes += fee; k.wk.p += fee; k.ibInc = (k.ibInc || 0) + fee; (k.mand = k.mand || []).push({ id, nm, t: M.t, fee, ok: 1 }); k.mandN = (k.mandN || 0) + 1; if (k.mand.length > 10) k.mand.shift();
   if (B === A) k.cpl = clamp((k.cpl || 0) + 15, 0, 150);
   ENV.note(B, `${k.nm} begleitet den Börsengang von ${nm}: Emissionsgebühr ${fmtE(fee, 0)}.`, 'tier', 'info'); ENV.dirty(B); return fee;
 };

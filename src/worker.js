@@ -271,12 +271,15 @@ export class Exchange extends DurableObject {
     return amt;
   }
   award(A, id) {
-    if (A.ach[id]) return; const def = E.ACH.find(a => a.id === id); if (!def) return;
+    if (A.ach[id]) return; const def = E.achDef(id); if (!def) return;
     A.ach[id] = E.M.t; this.dirty.add(A.uid);
-    if (!this.credit(A, def.reward, `Erfolg „${def.name}“`)) this.note(A, `Erfolg „${def.name}“ freigeschaltet – die Zentralbank ist leer, daher ohne Prämie.`, '');
+    const tag = `Erfolg „${def.name}“ (+${def.pts} Prestige)`;
+    if (!(def.reward > 0)) this.note(A, `${tag} freigeschaltet.`, 'tier');
+    else if (!this.credit(A, def.reward, tag)) this.note(A, `${tag} freigeschaltet – die Zentralbank ist leer, daher ohne Prämie.`, '');
   }
   onEvent(A, type, data) {
     if (type === 'trade' || type === 'deriv' || type === 'fund') { A.stats.trades++; A.week.trades++; }
+    if (type === 'ach' && data && data.key) this.award(A, data.key);
     if (type === 'trade') { this.award(A, 'first'); if (data && data.limit) { A.stats.limitFills++; if (A.stats.limitFills >= 10) this.award(A, 'limit'); } }
     if (type === 'trade' || type === 'fund') { const cls = new Set(Object.keys(A.pos).map(id => E.M.inst[id] && E.M.inst[id].cls)); if (['stock', 'etf', 'fund', 'bond'].every(c => cls.has(c))) this.award(A, 'divers'); }
     if (type === 'deriv' && data && data.cls === 'fx') this.award(A, 'fx');
@@ -298,14 +301,14 @@ export class Exchange extends DurableObject {
     const rows = [...this.accts.values()].map(A => { const T = E.totals(A).total; return { A, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, ok: A.week.trades >= 3 }; });
     const ranked = rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.perf - a.perf).slice(0, 3);
     const pool = E.r2(this.bank.reserve * this.cfg().leagueShare), share = [0.5, 0.3, 0.2];
-    const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) this.award(r.A, 'league'); return { name: r.A.name, perf: r.perf, prize }; });
+    const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) { r.A.stats.leagueWins = (r.A.stats.leagueWins || (r.A.ach.league ? 1 : 0)) + 1; this.award(r.A, 'league'); } return { name: r.A.name, perf: r.perf, prize }; });
     if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
     for (const A of this.accts.values()) { A.week = { k: E.M.week, start: E.r2(E.totals(A).total), flow: 0, trades: 0 }; this.dirty.add(A.uid); }
   }
   board() {
     return [...this.accts.values()].map(A => {
       const T = E.totals(A).total;
-      return { name: A.name, total: T, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length };
+      return { name: A.name, total: T, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A) };
     }).sort((a, b) => b.total - a.total);
   }
   economy(A, b) {
@@ -645,6 +648,7 @@ export class Exchange extends DurableObject {
       else err = this.economy(A, b);
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
+      E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
       const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
