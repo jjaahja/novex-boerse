@@ -558,8 +558,9 @@ export function pmfInfo(v) {
   if (m.trial) return { trial: true, pmf, phase: (v.trial && v.trial.phase) || 0 };
   const { pT, cap, qf, target } = pmfTarget(v), need = RD_NEED[v.model] * Math.pow(1 + Math.max(0, v.arr || 0) / 2e6, 0.35), rd = v.rdSum || 0; // gleiche Zielformel wie die Simulation
   const rate = 0.35 * (ex(v, 'cto').pmf || 1) / qDays(v), day = rate * (target - pmf);
-  const rdFor = c => c >= 0.999 ? Infinity : -need * Math.log(1 - (Math.max(0.25, c) - 0.25) / 0.75); // nötige F&E-Summe, damit die F&E-Reife die Decke erreicht
-  return { pmf, cap, pT, qf, target, day, lim: pT + 1e-6 < cap ? 'rd' : 'cap', rdMiss: Math.max(0, rdFor(cap) - rd), core: tf.core, extra: tf.extra, fx: tf.pmf, hits,
+  // nötige F&E-Summe, damit die F&E-Reife die Decke erreicht (100 % nur asymptotisch – dann 97 % als Ziel)
+  const rdGoal = Math.min(cap, 0.97), rdFor = c => -need * Math.log(1 - (Math.max(0.25, c) - 0.25) / 0.75), r = ratesOf(v);
+  return { pmf, cap, pT, qf, target, day, lim: pT + 1e-6 < cap ? 'rd' : 'cap', rdGoal, rdMiss: Math.max(0, rdFor(rdGoal) - rd), rdDay: rdDay(v), rdRate: r.r, rdMax: r.r >= 0.6 - 1e-6, core: tf.core, extra: tf.extra, fx: tf.pmf, hits,
     parts: [['Grundwert', PMF_BASE], [`Produkt-Launches (${tf.core} von 3)`, PMF_CORE * tf.core], [`Weitere aktive Projekte (${tf.extra})`, PMF_EXTRA * tf.extra], ['Projekte mit PMF-Effekt', tf.pmf], [`Radar-Treffer (${hits} von ${PMF_HITS})`, PMF_HIT * hits]] };
 }
 // Was ein noch nicht aktives Projekt für den PMF bringt: now = sofort (Punkte), cap = Decke (Punkte), why = Gründe
@@ -590,7 +591,7 @@ export function pmfWhy(v) {
   let why, tip;
   if (T.cap < T.pT && T.cap * T.qf < v.pmf + 0.02 && T.qf >= 0.95) { why = `Decke ${P(T.cap)}`; tip = `PMF ist durch den Fokusbaum auf ${P(T.cap)} gedeckelt. Abgeschlossene Projekte (vor allem im ersten Bereich) und Radar-Treffer heben die Decke.`; }
   else if (T.qf < 0.95) { why = `Qualität ${P(Math.min(1, v.quality))}`; tip = `Die Produktqualität drückt das Ziel um ${P(1 - T.qf)}${qWhy ? ` (${qWhy})` : ''}. Hilft: Refactoring (1 Fokus), mehr F&E, Hyperscaling pausieren.`; }
-  else if (T.pT <= T.cap) { why = 'F&E zu knapp'; tip = `Die bisherige Entwicklung trägt erst ${P(T.pT)} PMF – mit wachsendem Umsatz braucht es mehr F&E für denselben Stand. Hilft: F&E-Anteil im War Room erhöhen und Projekte im Fokusbaum abschließen.`; }
+  else if (T.pT <= T.cap) { why = 'F&E zu knapp'; tip = `Die bisherige Entwicklung trägt erst ${P(T.pT)} PMF – mit wachsendem Umsatz braucht es mehr F&E für denselben Stand. ${ratesOf(v).r >= 0.6 - 1e-6 ? 'Der F&E-Regler steht am Maximum – F&E ist ein Anteil der Kasse, es hilft also nur mehr Geld im Unternehmen (Einlage oder Finanzierungsrunde). Launch-Schübe und Radar-Treffer wirken bis dahin nur kurz.' : 'Hilft: F&E-Anteil im „Kurs setzen“ erhöhen oder Kapital einlegen.'}`; }
   else { why = `Decke ${P(T.cap)}`; tip = `PMF ist durch den Fokusbaum auf ${P(T.cap)} gedeckelt. Abgeschlossene Projekte (vor allem im ersten Bereich) heben die Decke.`; }
   if (dir === 'up') tip = `PMF steigt Richtung ${P(T.target)}. Begrenzt durch: ${why}. ` + tip;
   else if (dir === 'dn') tip = `PMF liegt über seinem Ziel von ${P(T.target)} und sinkt langsam dorthin – z. B. nach einem Launch-Schub. Begrenzt durch: ${why}. ` + tip;
