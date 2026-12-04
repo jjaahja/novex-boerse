@@ -86,9 +86,11 @@ function nextStep(v) {
 actions.vnextx = () => { S.UI.vNextOff = 1; update(); };
 
 // Kompakte Kennzahl mit Balken und Veränderung seit dem letzten Board-Meeting
-function kpi(name, term, val, prev, tone) {
+const pmfLine = v => { const w = E.pmfWhy(v); if (!w) return ''; const a = w.dir === 'up' ? '↗' : w.dir === 'dn' ? '↘' : '→';
+  return `<small class="${w.dir === 'dn' ? 'dn' : 'fg2'}" style="display:block">${a} Ziel ${pctx(w.target)} · ${esc(w.why)} ${tip('Warum ändert sich PMF?', w.tip, 'Einmalige Abzüge (Leak, Klon, Kopie, gescheiterte Keynote) stehen im Firmen-Ticker.')}</small>`; };
+function kpi(name, term, val, prev, tone, extra = '') {
   const d = prev === null || prev === undefined ? null : val - prev;
-  return `<div><span>${name} ${term ? info(term) : ''}</span><b class="num">${pctx(val)}</b><span class="meter" style="display:block;margin:4px 0 2px"><i class="${tone}" style="width:${(Math.max(0, Math.min(1, val)) * 100).toFixed(0)}%"></i></span><small class="${d === null || Math.abs(d) < 0.005 ? '' : d > 0 ? 'up' : 'dn'}">${d === null ? '&nbsp;' : Math.abs(d) < 0.005 ? '± 0 Pkt. seit Board' : `${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d) * 100, 0)} Pkt. seit Board`}</small></div>`;
+  return `<div><span>${name} ${term ? info(term) : ''}</span><b class="num">${pctx(val)}</b><span class="meter" style="display:block;margin:4px 0 2px"><i class="${tone}" style="width:${(Math.max(0, Math.min(1, val)) * 100).toFixed(0)}%"></i></span><small class="${d === null || Math.abs(d) < 0.005 ? '' : d > 0 ? 'up' : 'dn'}">${d === null ? '&nbsp;' : Math.abs(d) < 0.005 ? '± 0 Pkt. seit Board' : `${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d) * 100, 0)} Pkt. seit Board`}</small>${extra}</div>`;
 }
 /* ---------- Trend-Badges: Veränderung seit dem letzten Board-Meeting mit Haupttreiber ---------- */
 function trend(now, prev, driver) {
@@ -112,7 +114,7 @@ export function update() {
       <div><span class="label">Firmenkasse ${info('runway')}</span><b class="num ${v.cash < 0 ? 'dn' : ''}">${big(v.cash)}</b><span class="small ${rw < 6 ? 'dn' : 'fg2'}">${isFinite(rw) ? `Runway ${fmt(rw, 0)} Monate` : 'profitabel'}</span>${trend(v.cash, last && last.cash, cashDrv)}</div>
       <div><span class="label">Bewertung</span><b class="num">${big(V)}</b>${trend(V, last && last.val, v.pmf > (last ? last.pmf : 0) ? 'PMF & Wachstum' : 'Multiple')}<span class="small fg2">dein Anteil ${pctx(E.founderPct(v), 1)}</span></div>
       <div><span class="label">Im Nettovermögen ${info('liqdisc')}</span><b class="num">${big(mine * st.liq)}</b><span class="small fg2">${pctx(st.liq)} angerechnet</span></div></div>
-    <div class="vkpi">${kpi('Product-Market Fit', 'pmf', v.pmf, last && last.pmf, v.pmf >= 0.8 ? 'ok' : v.pmf >= 0.5 ? 'warn' : 'crit')}${kpi('Produktqualität', '', Math.min(1, v.quality), null, v.quality >= 0.9 ? 'ok' : v.quality >= 0.75 ? 'warn' : 'crit')}
+    <div class="vkpi">${kpi('Product-Market Fit', 'pmf', v.pmf, last && last.pmf, v.pmf >= 0.8 ? 'ok' : v.pmf >= 0.5 ? 'warn' : 'crit', pmfLine(v))}${kpi('Produktqualität', '', Math.min(1, v.quality), null, v.quality >= 0.9 ? 'ok' : v.quality >= 0.75 ? 'warn' : 'crit')}
       <div><span>LTV / CAC ${info('ltvcac')}</span><b class="num ${u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn'}">${fmt(u.ratio, 1)}</b><small>${u.ratio >= 3 ? 'gesund' : u.ratio >= 1 ? 'knapp' : 'verbrennt Geld'}</small></div>
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
