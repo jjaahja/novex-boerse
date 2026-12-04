@@ -110,9 +110,11 @@ function nextStep(v) {
 actions.vnextx = () => { S.UI.vNextOff = 1; update(); };
 
 // Kompakte Kennzahl mit Balken und Veränderung seit dem letzten Board-Meeting
-function kpi(name, term, val, prev, tone) {
+const pmfLine = v => { const w = E.pmfWhy(v); if (!w) return ''; const a = w.dir === 'up' ? '↗' : w.dir === 'dn' ? '↘' : '→';
+  return `<small class="${w.dir === 'dn' ? 'dn' : 'fg2'}" style="display:block">${a} Ziel ${pctx(w.target)} · ${esc(w.why)} ${tip('Warum ändert sich PMF?', w.tip, 'Einmalige Abzüge (Leak, Klon, Kopie, gescheiterte Keynote) stehen im Firmen-Ticker.')}</small>`; };
+function kpi(name, term, val, prev, tone, extra = '') {
   const d = prev === null || prev === undefined ? null : val - prev;
-  return `<div><span>${name} ${term ? info(term) : ''}</span><b class="num">${pctx(val)}</b><span class="meter" style="display:block;margin:4px 0 2px"><i class="${tone}" style="width:${(Math.max(0, Math.min(1, val)) * 100).toFixed(0)}%"></i></span><small class="${d === null || Math.abs(d) < 0.005 ? '' : d > 0 ? 'up' : 'dn'}">${d === null ? '&nbsp;' : Math.abs(d) < 0.005 ? '± 0 Pkt. seit Board' : `${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d) * 100, 0)} Pkt. seit Board`}</small></div>`;
+  return `<div><span>${name} ${term ? info(term) : ''}</span><b class="num">${pctx(val)}</b><span class="meter" style="display:block;margin:4px 0 2px"><i class="${tone}" style="width:${(Math.max(0, Math.min(1, val)) * 100).toFixed(0)}%"></i></span><small class="${d === null || Math.abs(d) < 0.005 ? '' : d > 0 ? 'up' : 'dn'}">${d === null ? '&nbsp;' : Math.abs(d) < 0.005 ? '± 0 Pkt. seit Board' : `${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d) * 100, 0)} Pkt. seit Board`}</small>${extra}</div>`;
 }
 /* ---------- Trend-Badges: Veränderung seit dem letzten Board-Meeting mit Haupttreiber ---------- */
 function trend(now, prev, driver) {
@@ -136,7 +138,7 @@ export function update() {
       <div><span class="label">Firmenkasse ${info('runway')}</span><b class="num ${v.cash < 0 ? 'dn' : ''}">${big(v.cash)}</b><span class="small ${rw < 6 ? 'dn' : 'fg2'}">${isFinite(rw) ? `Runway ${fmt(rw, 0)} Monate` : 'profitabel'}</span>${trend(v.cash, last && last.cash, cashDrv)}</div>
       <div><span class="label">Bewertung</span><b class="num">${big(V)}</b>${trend(V, last && last.val, v.pmf > (last ? last.pmf : 0) ? 'PMF & Wachstum' : 'Multiple')}<span class="small fg2">dein Anteil ${pctx(E.founderPct(v), 1)}</span></div>
       <div><span class="label">Im Nettovermögen ${info('liqdisc')}</span><b class="num">${big(mine * st.liq)}</b><span class="small fg2">${pctx(st.liq)} angerechnet</span></div></div>
-    <div class="vkpi">${kpi('Product-Market Fit', 'pmf', v.pmf, last && last.pmf, v.pmf >= 0.8 ? 'ok' : v.pmf >= 0.5 ? 'warn' : 'crit')}${kpi('Produktqualität', '', Math.min(1, v.quality), null, v.quality >= 0.9 ? 'ok' : v.quality >= 0.75 ? 'warn' : 'crit')}
+    <div class="vkpi">${kpi('Product-Market Fit', 'pmf', v.pmf, last && last.pmf, v.pmf >= 0.8 ? 'ok' : v.pmf >= 0.5 ? 'warn' : 'crit', pmfLine(v))}${kpi('Produktqualität', '', Math.min(1, v.quality), null, v.quality >= 0.9 ? 'ok' : v.quality >= 0.75 ? 'warn' : 'crit')}
       <div><span>LTV / CAC ${info('ltvcac')}</span><b class="num ${u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn'}">${fmt(u.ratio, 1)}</b><small>${u.ratio >= 3 ? 'gesund' : u.ratio >= 1 ? 'knapp' : 'verbrennt Geld'}</small></div>
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
@@ -432,7 +434,7 @@ const VTF = [['pmf', 'PMF'], ['cac', 'Kundenkosten', ['cac']], ['arpu', 'Umsatz 
 const pmfKey = (v, N, st = nodeState(v, N)) => { if (st === 'fk' || st === 'act') return false; /* aktive Projekte wirken schon, abgewählte Gabeln gar nicht */ const p = E.nodePmf(v, N); return p.now > 0 || !!N.fx.pmf || (p.cap >= E.PMF_CORE - 1e-9 && (st === 'av' || st === 'run' || st === 'wait')); };
 const vtMatch = (v, N, f) => { if (!f) return true; if (f === 'pmf') return pmfKey(v, N) || !!(N.fx.pmf && nodeState(v, N) === 'act'); const g = VTF.find(x => x[0] === f); return !!g && g[2].some(k => N.fx[k] !== undefined && E.fxGood(k, N.fx[k])); };
 const vtFilters = v => { const all = E.treeOf(v).lanes.flatMap(L => L.nodes); return VTF.filter(([k]) => k === 'pmf' || all.some(N => vtMatch(v, N, k))); };
-const pmfWhy = (v, N) => { if (!pmfKey(v, N)) return ''; return E.nodePmf(v, N).why.join(' · '); };
+const nodeWhy = (v, N) => { if (!pmfKey(v, N)) return ''; return E.nodePmf(v, N).why.join(' · '); };
 const TL = {}, TR0 = 72, TW = 620, RING_AT = [0.2, 0.8, 0.38, 0.64, 0.5]; // Ring 7 (a, b), Ring 8, Ring 9, Meister: Anteil am Bogen des Bereichs // Layout je Modell: Radius der Nabe, Abstand je Tiefe, halbe Canvas-Breite
 function treeLayout(v) {
   if (TL[v.model]) return TL[v.model];
@@ -466,7 +468,7 @@ function treeSVG(v) {
         : `<path class="te x${ok ? ' on' : ''}" style="--c:var(--t${q.li})" data-e="${N.id}" data-f="${r}" d="M${r1(q.x)},${r1(q.y)}Q${r1(mx * 0.55)},${r1(my * 0.55)} ${r1(p.x)},${r1(p.y)}"/>`);
     }
     const run = (v.clk || []).find(c => c.k === 'node' && c.ln === N.ln && c.n === N.k), s = 17, hit = N.tags.some(t => (v.radar || []).includes(t)) && st !== 'act' && st !== 'wait';
-    const rk = E.nodeRank(v, N), sv = (v.nodes || {})[N.id] || {}, upOk = rk && !run && !E.nodeUp(v, N), wt = st === 'wait' || sv.rp, pw = st === 'fk' ? '' : pmfWhy(v, N), fo = flt && !vtMatch(v, N, flt);
+    const rk = E.nodeRank(v, N), sv = (v.nodes || {})[N.id] || {}, upOk = rk && !run && !E.nodeUp(v, N), wt = st === 'wait' || sv.rp, pw = st === 'fk' ? '' : nodeWhy(v, N), fo = flt && !vtMatch(v, N, flt);
     const badge = N.rep ? `<text class="tr" x="${r1(p.x)}" y="${r1(p.y + s + 12)}">∞ ${rk}</text>` : rk > 1 || sv.rp ? `<text class="tr" x="${r1(p.x)}" y="${r1(p.y + s + 12)}">${E.ROMAN[rk]}${sv.rp ? '→' + E.ROMAN[sv.rp] : ''}</text>` : '';
     const shape = N.rep ? `<circle class="ts" cx="${r1(p.x)}" cy="${r1(p.y)}" r="${s + 1}"/>` : N.ship ? `<path class="ts" d="M${r1(p.x)},${r1(p.y - s - 1)}l${r1(s * 0.92)},${s / 2}v${s}l${-r1(s * 0.92)},${s / 2}l${-r1(s * 0.92)},${-s / 2}v${-s}z"/>` : `<rect class="ts" x="${r1(p.x - s + 2)}" y="${r1(p.y - s + 2)}" width="${2 * s - 4}" height="${2 * s - 4}" rx="5"/>`;
     const prog = run ? `<circle class="tp" cx="${r1(p.x)}" cy="${r1(p.y)}" r="${s + 5}" pathLength="100" stroke-dasharray="${r1(run.s / run.S * 100)} 100" transform="rotate(-90 ${r1(p.x)} ${r1(p.y)})"/>` : '';
@@ -484,7 +486,7 @@ function treeSVG(v) {
 function treeList(v) {
   const T = E.treeOf(v), flt = S.UI.vtF || '';
   return `<div class="vtlist">${T.lanes.map((L, li) => { const ns = L.nodes.filter(N => vtMatch(v, N, flt)); if (flt && !ns.length) return ''; return `<details ${flt || [].concat(S.UI.vtOpen || []).includes(L.k) ? 'open' : ''} data-ln="${L.k}"><summary style="--c:var(--t${li})"><i></i><b>${esc(L.name)}</b><small>${flt ? `${ns.length} passend · ` : ''}${E.laneDone(v, L.k)} / ${L.nodes.length}</small></summary>
-    ${[...ns].sort((a, b) => a.d - b.d).map(N => { const st = nodeState(v, N), pw = st === 'fk' ? '' : pmfWhy(v, N); return `<button class="vtrow ${st}" data-a="vtnode" data-v="${N.id}" style="--c:var(--t${li})"><span class="ic">${esc(N.ic)}</span><span><b>${esc(N.name)}${E.nodeRank(v, N) ? ` <small class="fg2">${N.rep ? `∞ Stufe ${E.nodeRank(v, N)}` : E.ROMAN[E.nodeRank(v, N)]}</small>` : ''}</b><small>${ST_NAME[st]}${E.nodeRank(v, N) && !E.nodeUp(v, N) ? ' · ausbaubar ↑' : ''} · ${N.rep ? 'Meisterprojekt' : `Tiefe ${N.d}`}${N.ring && !N.rep ? ` · Ring ${E.RING_NAME[N.ring]}` : ''}${N.ship && !N.rep ? ' · Feature' : ' · intern'}</small>${flt ? `<small class="vtfx">${esc(flt === 'pmf' ? pw || FXT(v, N, { pmf: N.fx.pmf || 0 }) : FXT(v, N))}</small>` : pw ? `<small class="vtfx pf">PMF: ${esc(pw)}</small>` : ''}</span></button>`; }).join('')}</details>`; }).join('') || '<p class="note">Kein Projekt verbessert diesen Wert.</p>'}</div>`;
+    ${[...ns].sort((a, b) => a.d - b.d).map(N => { const st = nodeState(v, N), pw = st === 'fk' ? '' : nodeWhy(v, N); return `<button class="vtrow ${st}" data-a="vtnode" data-v="${N.id}" style="--c:var(--t${li})"><span class="ic">${esc(N.ic)}</span><span><b>${esc(N.name)}${E.nodeRank(v, N) ? ` <small class="fg2">${N.rep ? `∞ Stufe ${E.nodeRank(v, N)}` : E.ROMAN[E.nodeRank(v, N)]}</small>` : ''}</b><small>${ST_NAME[st]}${E.nodeRank(v, N) && !E.nodeUp(v, N) ? ' · ausbaubar ↑' : ''} · ${N.rep ? 'Meisterprojekt' : `Tiefe ${N.d}`}${N.ring && !N.rep ? ` · Ring ${E.RING_NAME[N.ring]}` : ''}${N.ship && !N.rep ? ' · Feature' : ' · intern'}</small>${flt ? `<small class="vtfx">${esc(flt === 'pmf' ? pw || FXT(v, N, { pmf: N.fx.pmf || 0 }) : FXT(v, N))}</small>` : pw ? `<small class="vtfx pf">PMF: ${esc(pw)}</small>` : ''}</span></button>`; }).join('')}</details>`; }).join('') || '<p class="note">Kein Projekt verbessert diesen Wert.</p>'}</div>`;
 }
 function treeUpdate(v) {
   const box = $('#v-tree'); if (!box) return; const R = v.radar || [], T = E.treeOf(v);
@@ -538,7 +540,7 @@ actions.vtnode = el => {
   const rk = E.nodeRank(v, N), why = rk ? E.nodeUp(v, N) : null, up = rk && !why, go = st === 'av' || up, stg = r => N.rep ? `Meisterstufe ${r}` : `Ausbaustufe ${E.ROMAN[r]}`;
   const fxNow = rk ? FXT(v, N, E.nodeFxAt(N, rk)) : FXT(v, N), fxNext = rk && (N.rep || rk < (N.max || 5)) ? FXT(v, N, E.nodeFxAt(N, rk + 1)) : '';
   const body = `<p class="small" style="margin:0 0 6px">${esc(N.desc)}</p><p class="small" style="margin:0 0 6px">${rk ? `${stg(rk)}: ` : ''}<b>${esc(fxNow || '–')}</b>${fxNext ? `<br><span class="fg2">${stg(rk + 1)}:</span> <b class="up">${esc(fxNext)}</b>${why && why !== 'run' ? ` <small class="fg2">(${esc(E.upText(v, N, why))})</small>` : ''}` : rk && !N.rep ? ' <small class="fg2">· höchste Stufe</small>' : ''}</p>
-    ${pmfWhy(v, N) ? `<p class="small" style="margin:0 0 6px"><span class="pftag">PMF</span> ${esc(pmfWhy(v, N))}${N.ship && !N.rep && !E.vm(v).trial ? ' <span class="fg2">(Decke erst nach dem Launch)</span>' : ''}</p>` : ''}
+    ${nodeWhy(v, N) ? `<p class="small" style="margin:0 0 6px"><span class="pftag">PMF</span> ${esc(nodeWhy(v, N))}${N.ship && !N.rep && !E.vm(v).trial ? ' <span class="fg2">(Decke erst nach dem Launch)</span>' : ''}</p>` : ''}
     <p class="small fg2" style="margin:0 0 6px">${esc(L.name)} · ${N.rep ? 'Meisterprojekt (endlos)' : `Tiefe ${N.d}${N.max === 1 ? ' · nicht ausbaubar' : ''}`} · ${N.ship && !N.rep ? 'Feature: wirkt erst nach dem Launch (auch jede neue Stufe)' : 'intern: wirkt sofort nach Fertigstellung'} · ${N.tags.map(t => `<span class="${(v.radar || []).includes(t) ? 'up' : ''}">${esc(E.RADAR[t].name)}</span>`).join(', ')}</p>
     ${reqs ? `<ul class="vtreq">${reqs}</ul>` : ''}${sib.length ? `<p class="small fg2" style="margin:0 0 6px">Gabelung: schließt ${sib.map(O => `„${esc(O.name)}“`).join(', ')} aus – Umbauen öffnet sie wieder.</p>` : ''}
     ${up && N.x ? `<p class="small" style="margin:0 0 6px"><button class="btn sm ghost" data-a="vtrepath" data-v="${N.id}">Stattdessen umbauen …</button></p>` : ''}
