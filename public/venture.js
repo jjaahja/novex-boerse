@@ -95,7 +95,9 @@ export function valuation(v) {
 }
 export const founderPct = v => v.capt ? v.capt.founder : 1;
 // Anrechnung im Nettovermögen (illiquide, mit Abschlag je Phase) und als Kreditsicherheit
-export function ventureValue(A) { const v = A && A.venture; if (!v || v.status !== 'private_startup') return 0; return founderPct(v) * valuation(v) * vstage(v).liq; }
+// Beteiligungen an Startups von Mitspielern (Startup-Börse, public/vx.js): Abbild beim Käufer, vom Server aktuell gehalten
+export const vxHoldValue = A => (A && A.vh || []).reduce((s, e) => s + e.pct * e.val * e.liq, 0);
+export function ventureValue(A) { const v = A && A.venture, h = vxHoldValue(A); if (!v || v.status !== 'private_startup') return h; return founderPct(v) * valuation(v) * vstage(v).liq + h; }
 export function ventureLTV(v) { if (!v || v.status !== 'private_startup') return 0; return v.stage >= 2 || (v.rounds || []).some(r => r === 'a' || r === 'b' || r === 'c') ? 0.2 : 0; }
 ENV.ventVal = ventureValue;
 ENV.ventLV = A => { const v = A.venture; return v && v.status === 'private_startup' ? founderPct(v) * valuation(v) * ventureLTV(v) : 0; };
@@ -1214,6 +1216,7 @@ function trialReadout(A, v) {
 }
 function bankrupt(A, v) {
   v.status = 'failed'; v.failedT = M.t;
+  if (ENV.vxFail) ENV.vxFail(A, v);
   addNews(`${v.name} meldet Insolvenz an`, -1, [], { cat: 'company', sub: 'Das Geld ist ausgegangen. Die Gründer verlieren ihren Einsatz – persönlich haften sie nicht.' });
   book(A, 'venture', 0, `${v.name} insolvent – Beteiligung verloren`);
   note(A, `${v.name} ist insolvent. Deine Beteiligung ist verloren, weitere Schulden entstehen dir nicht. Du kannst jederzeit neu gründen.`, 'dn'); ENV.dirty(A);
@@ -1342,7 +1345,7 @@ function decideItem(A, v, it, k, auto) {
   if (it.k === 'lobby') { if (o === 'counter') v.cash -= r2(Math.max(0, v.cash) * 0.05); else if (Math.random() < 0.5) { v.reg = { until: v.qi + 4 }; addNews(`Neue Auflagen für ${vm(v).sub}`, -1, x ? [x.id] : [], { cat: 'politics', sub: `Die Lobbyarbeit hat gewirkt – ${v.name} muss strengere Regeln erfüllen. Das kostet Marge.` }); } }
   if (it.k === 'antitrust') { if (o === 'concede') { v.growthPen = v.qi + 4; v.fx.push({ k: 'arpu', m: 0.95, until: v.qi + 4 }); v.reg = { until: v.qi + 4 }; } else { v.cash -= r2(Math.max(0, v.cash) * 0.05); if (Math.random() < 0.45) { const fine = r2(v.arr * 0.1); v.cash -= fine; v.fx.push({ k: 'arpu', m: 0.9, until: v.qi + 4 }); addNews(`Strafe gegen ${v.name}: ${fmtE(fine, 0)}`, -1, [], { cat: 'politics', sub: 'Das Gericht sieht Marktmissbrauch. Dazu kommen Auflagen für die Preisgestaltung.' }); } else addNews(`${v.name} gewinnt vor Gericht`, 1, [], { cat: 'politics', sub: 'Die Vorwürfe wurden fallen gelassen.' }); } }
   if (it.k === 'grant') { v.grantQ = v.qi; if (o === 'yes') { v.cash += d.g; v.grants = (v.grants || 0) + 1; v.grantBase = v.rdSum + (v.capexSum || 0); addNews(`Förderung: ${v.name} erhält ${fmtE(d.g, 0)}`, 1, [], { cat: 'politics', sub: 'Die Förderbank unterstützt Investitionen in Schlüsseltechnologien.' }); note(A, `Zuschuss über ${fmtE(d.g, 0)} erhalten.`, 'up'); } }
-  if (it.k === 'bridge') { v.bridgeQ = v.qi; if (o === 'yes') { for (const key of ['founder', 'esop']) v.capt[key] *= 1 - d.dil; for (const i of v.capt.inv) i.pct *= 1 - d.dil; const lead = v.capt.inv[v.capt.inv.length - 1]; lead.pct += d.dil; lead.pref = 'eff'; v.cash += d.amt; v.down = (v.down || 1) * 0.85; v.board = clamp(v.board - 5, 0, 100); addNews(`${v.name} erhält Brückenfinanzierung`, -1, [], { cat: 'ma', sub: `Die Investoren schießen ${fmtE(d.amt, 0)} nach. Die Bewertung leidet.` }); note(A, `Brückenfinanzierung: +${fmtE(d.amt, 0)}, Verwässerung ${fmt(d.dil * 100, 1)} %.`, 'dn'); } }
+  if (it.k === 'bridge') { v.bridgeQ = v.qi; if (o === 'yes') { for (const key of ['founder', 'esop']) v.capt[key] *= 1 - d.dil; for (const i of v.capt.inv) i.pct *= 1 - d.dil; for (const i of v.capt.pl || []) i.pct *= 1 - d.dil; if (ENV.vxSync) ENV.vxSync(A, v); const lead = v.capt.inv[v.capt.inv.length - 1]; lead.pct += d.dil; lead.pref = 'eff'; v.cash += d.amt; v.down = (v.down || 1) * 0.85; v.board = clamp(v.board - 5, 0, 100); addNews(`${v.name} erhält Brückenfinanzierung`, -1, [], { cat: 'ma', sub: `Die Investoren schießen ${fmtE(d.amt, 0)} nach. Die Bewertung leidet.` }); note(A, `Brückenfinanzierung: +${fmtE(d.amt, 0)}, Verwässerung ${fmt(d.dil * 100, 1)} %.`, 'dn'); } }
   if (it.k === 'release') return launch(A, v, it, { q: 2, s: 2, h: 2 }, [], true);
   if (it.k === 'activist' || it.k === 'analyst' || it.k === 'lockup') { const x = I(d.id); let j = 0;
     if (it.k === 'activist') { if (o === 'div') { const c = r2(Math.max(0, v.cash) * 0.03); if (x && c > 0) { v.cash -= c; payDividend(x, c / x.shares, 'Sonderdividende'); } j = 0.04; } else if (o === 'cut') { v.eff = Math.max(v.eff ?? 0.5, 0.85); setBudget(v); j = 0.03; } else { const r = boardVote(v, 'secondary', age(v)); j = r.ok && (v.auth ?? 50) >= 50 ? 0.01 : -0.05; chron(v, j > 0 ? 'Der Aktivist zieht sich zurück – das Board steht hinter dir.' : 'Der Aktivist mobilisiert Aktionäre – der Kurs leidet.', j > 0 ? 'up' : 'dn'); } }
@@ -1367,8 +1370,9 @@ function decideItem(A, v, it, k, auto) {
 }
 function applyRound(A, v, d, pre, dil) {
   const raise = r2(pre * dil / (1 - dil));
-  for (const key of ['founder', 'esop']) v.capt[key] *= 1 - dil; for (const i of v.capt.inv) i.pct *= 1 - dil;
+  for (const key of ['founder', 'esop']) v.capt[key] *= 1 - dil; for (const i of v.capt.inv) i.pct *= 1 - dil; for (const i of v.capt.pl || []) i.pct *= 1 - dil;
   v.capt.inv.push({ name: d.inv, round: d.name, pct: dil, pref: d.pref || 'growth' }); v.cash += raise; v.rounds.push(d.round); v.down = 1;
+  if (ENV.vxSync) ENV.vxSync(A, v);
   v.secWin = { until: age(v) + SECONDARY.days, pre: r2(pre) }; // Fenster für einen Secondary-Verkauf an den neuen Investor
   addNews(`${v.name} sammelt ${fmtE(raise, 0)} ein (${d.name})`, 1, [], { cat: 'ma', sub: `${d.inv} führt die Runde an, Bewertung nach der Runde: ${fmtE(pre + raise, 0)}.` });
   note(A, `${d.name} abgeschlossen: +${fmtE(raise, 0)} in die Firmenkasse, Verwässerung ${fmt(dil * 100, 0)} %.`, 'tier');
@@ -1379,6 +1383,7 @@ export const negCtx = v => { const l = v.q[v.q.length - 1], p = v.q[v.q.length -
 function exit(A, v, price, x) {
   const mine = r2(price * founderPct(v)), pnl = r2(mine - v.invested);
   A.cash += mine; A.realized += pnl; book(A, 'venture', mine, `Exit: ${v.name} an ${x ? x.name : 'Käufer'}`);
+  if (ENV.vxExit) ENV.vxExit(A, v, price);
   v.status = 'exited'; v.exitT = M.t; v.exitPrice = price; v.exitMine = mine;
   if (x) { x.padj = (x.padj || 0) + clamp(v.arr / (x.fin.rev * 4) * 0.5, 0, 0.2); addNews(`${x.name} übernimmt ${v.name} für ${fmtE(price, 0)}`, 1, [x.id], { cat: 'ma', sub: `${A.name} verkauft das Startup und erhält für den eigenen Anteil ${fmtE(mine, 0)}.` }); }
   note(A, `Exit! Du erhältst ${fmtE(mine, 0)} für deinen Anteil an ${v.name}.`, 'tier'); ENV.event(A, 'exit'); ENV.dirty(A); return null;
@@ -1411,6 +1416,7 @@ export function vIpo(A, b) {
   scheduleReport(x); M.idsV = (M.idsV || 0) + 1; recomputeDerived();
   v.cash += q.raise; if (ENV.ipoMandate) v.cash -= ENV.ipoMandate(A, id, v.name, q.raise); v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.ipoIx = M.inst.WELTIX ? M.inst.WELTIX.price : 0; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
   A.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
+  if (ENV.vxIpo) ENV.vxIpo(A, v, id, VENTURE_SHARES); // Mitspieler-Anteile werden zu Aktien
   book(A, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`);
   setWhy(x, `Börsengang zu ${fmt(q.P, 2)} €`, 0);
   addNews(`Börsengang: ${v.name} läutet die Glocke`, 1, [id], { cat: 'ma', sub: `${fmt(float * 100, 0)} % der Aktien gehen zu ${fmt(q.P, 2)} € an die Börse. Bewertung: ${fmtE(q.P * q.shares, 0)}. Gründer ${A.name} hält ${fmt(founderPct(v) * 100 * (1 - float), 1)} % und darf bis ${new Date(v.lockUntil).toISOString().slice(8, 10)}.${new Date(v.lockUntil).toISOString().slice(5, 7)}. nicht verkaufen (Lock-up).` });

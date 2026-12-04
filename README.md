@@ -118,6 +118,12 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Börsengang als echte Aktie im Depot (Lock-up, Beleihung 55 %), danach CEO mit Guidance, Rückkauf und Dividende.
   - Kapazitätsmodelle (DeepTech, CleanTech, Biotech) bauen auch nach dem Börsengang weiter aus: in der CEO-Ansicht oder über den Kurs-Regler, Bauzeit 29 Tage je Stufe (statt 91 Tagen Quartalstakt). Die Prognose rechnet mit derselben Bauzeit.
   - Im Nettovermögen zählt das Startup bis zum Börsengang mit Illiquiditätsabschlag (60 / 75 / 85 %).
+- **Startup-Börse – Anteile an Startups von Mitspielern:**
+  - Gründer bieten im Tab „Team, Cap Table & Finanzen“ Anteile an: neue Anteile (Geld in die Firmenkasse, alle werden verwässert) oder eigene Anteile (Geld aufs Privatkonto). Die Bewertung setzt der Anbieter selbst, erlaubt sind 50–150 % des Spielwerts.
+  - Grenzen: 0,5–20 % je Angebot, höchstens 3 offene Angebote je Startup, Mitspieler zusammen höchstens 49 %, der Gründer behält mindestens 25 %. Angebote laufen 7 Handelstage; Teilkäufe ab 0,5 % sind möglich.
+  - Alle sehen die Angebote im Abschnitt „Startup-Börse“ auf der Ventures-Seite (mit ARR, Wachstum, PMF, Phase und Runway), auch ohne eigenes Startup.
+  - Beteiligungen zählen mit dem Liquiditätsabschlag der Phase im Nettovermögen und lassen sich weiterverkaufen. Spätere Finanzierungsrunden verwässern sie. Beim Börsengang werden sie zu Aktien (gleicher Lock-up wie der Gründer), beim Exit wird anteilig ausgezahlt, bei Insolvenz sind sie wertlos.
+  - Free-Plan: Angebote liegen im gemeinsamen Marktzustand und gehen nur bei Änderung mit dem Live-Takt mit; Käufer-Abbilder werden zur Eröffnung und zum Schluss nachgezogen (eine Kontoschreibung je Beteiligung und Tag).
 - **Emittenten-Derivate:** Drei KI-Investmentbanken (Novadex Capital Markets, RheinMain Investment, Nordic Quant Bank) emittieren Turbos, Optionsscheine, Faktor-, Discount- und Bonus-Zertifikate. Jede Aktie hat in der Detailansicht den Abschnitt „Derivate auf $TICKER“.
   - Höchstens 40 aktive Produkte, aufgelegt auf liquide Werte und Pulse-Hype-Werte.
   - Das Emittenten-Rating (AAA–CCC) folgt der Kernkapitalquote. Schlechte Bonität bedeutet einen Kursabschlag, eine Pleite einen Haircut.

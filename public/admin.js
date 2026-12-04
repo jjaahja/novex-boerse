@@ -6,6 +6,7 @@ import { CRISES } from './venture-ops.js';
 import { adminCrisis } from './venture.js';
 import { BANK, SLIDERS, assets, liabs, cet1Ratio, stress } from './bank.js';
 import { issuer } from './issuers.js';
+import { vxDrop } from './vx.js';
 
 const BAD = new Set(['__proto__', 'constructor', 'prototype']);
 const LOCK = new Set(['uid', 'name']);
@@ -14,6 +15,7 @@ const LOCK = new Set(['uid', 'name']);
 export function dropPlayer(uid) {
   const id = 'b' + uid, X = M.dx;
   if (X) { const n = X.prod.length; X.prod = X.prod.filter(p => p.iss !== id); if (X.iss) delete X.iss[id]; if (X.prod.length !== n) M.dxDirty = 1; }
+  vxDrop(uid); // Startup-Börse: Angebote weg, Beteiligungen wertlos bzw. zurück an den Gründer
   if (M.ipo && M.ipo.list) for (const d of M.ipo.list) d.bids = (d.bids || []).filter(q => q.b !== 'u' + uid);
 }
 

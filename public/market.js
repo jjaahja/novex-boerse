@@ -18,3 +18,4 @@ export * from './admin.js';
 export * from './vforecast.js';
 export * from './vadvisor.js';
 export * from './achievements.js';
+export * from './vx.js';
