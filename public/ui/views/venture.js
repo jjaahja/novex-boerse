@@ -12,11 +12,12 @@ const sgn = (x, d = 0) => (x > 0 ? '+' : x < 0 ? '−' : '±') + fmt(Math.abs(x)
 const pp = x => (x > 0 ? '+' : x < 0 ? '−' : '±') + fmt(Math.abs(x) * 100, Math.abs(x) < 0.01 ? 1 : 0) + ' Pkt.';
 const phi = z => 1 / (1 + Math.exp(-1.702 * z)); // Normalverteilung (Näherung) für Beat-Chancen
 
+const VXSEC = `<section class="sec vx-sec"><h2>Startup-Börse ${info('vx')}</h2><div id="vx"></div></section>`;
 const modeOf = v => !v || v.status === 'failed' || v.status === 'exited' ? 'found' : v.status === 'public_listed' ? 'ceo' : 'run';
 export function render() {
   const v = S.A.venture; S.vMode = modeOf(v); S.UI.vd = null;
-  if (!v || v.status === 'failed' || v.status === 'exited') return foundHTML(v);
-  if (v.status === 'public_listed') return ceoHTML(v);
+  if (!v || v.status === 'failed' || v.status === 'exited') return foundHTML(v) + VXSEC;
+  if (v.status === 'public_listed') return ceoHTML(v) + VXSEC;
   const tab = S.UI.vTab || 'cockpit', T = (k, html) => `<div data-vtab="${k}" ${tab === k ? '' : 'hidden'}>${html}</div>`;
   return `<div id="v-head"></div>
     <div class="vtabs" role="tablist">${[['cockpit', 'Cockpit & Produkt'], ['market', 'Markt & Rivalen'], ['team', 'Team, Cap Table & Finanzen']].map(([k, l]) => `<button role="tab" data-a="vtab" data-v="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
@@ -48,7 +49,7 @@ export function render() {
       <section class="sec" style="border-top:0;padding-top:0"><h2>Board & Finanzierung ${info('mandate')}</h2><div id="v-fund"></div></section>
       <section class="sec"><h2>Cap Table ${info('captable')}</h2><div id="v-cap"></div></section>
       <section class="sec" id="v-ipo-sec" hidden><h2>Börsengang ${info('ipo')}</h2><div id="v-ipo"></div></section>
-    </aside></div>`)}`;
+    </aside></div>`)}${VXSEC}`;
 }
 actions.vtab = el => { S.UI.vTab = el.dataset.v; document.querySelectorAll('[data-vtab]').forEach(d => { d.hidden = d.dataset.vtab !== el.dataset.v; }); document.querySelectorAll('.vtabs button').forEach(b => { const on = b.dataset.v === el.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); update(); };
 
@@ -99,6 +100,7 @@ function trend(now, prev, driver) {
 export function update() {
   const v = S.A.venture;
   if (modeOf(v) !== S.vMode) { S.rebuild(); return; } // Gründung, Börsengang, Exit oder Insolvenz: andere Ansicht
+  vxUpdate();
   if (!v || v.status !== 'private_startup') { if (v && v.status === 'public_listed') ceoUpdate(v); else foundUpdate(); return; }
   const m = E.vm(v), u = E.unit(v), st = E.vstage(v), V = E.valuation(v), rw = E.runway(v), mine = E.founderPct(v) * V;
   const left = Math.max(0, E.qDays(v) - v.day), last = v.q[v.q.length - 1], c = v.cur;
@@ -631,12 +633,12 @@ function fundUpdate(v) {
     <div class="row2" style="margin-top:10px"><label class="field"><span>Kapital einlegen ${info('credit')}</span><input class="inp" id="v-amt" inputmode="decimal" placeholder="z. B. 2.000"></label><span style="display:flex;align-items:flex-end"><button class="btn sm" data-a="vfund">Einlegen</button></span></div>`;
 }
 function capUpdate(v) {
-  const rows = [['Du (Gründer)', v.capt.founder], ['Mitarbeiter (ESOP) ' + info('esop'), v.capt.esop], ...v.capt.inv.map(i => [`${esc(i.name)} · ${esc(i.round)} <small class="fg2">${i.pref === 'eff' ? '· will Effizienz' : '· will Wachstum'}</small>`, i.pct])].filter(r => r[1] > 0);
+  const rows = [['Du (Gründer)', v.capt.founder], ['Mitarbeiter (ESOP) ' + info('esop'), v.capt.esop], ...v.capt.inv.map(i => [`${esc(i.name)} · ${esc(i.round)} <small class="fg2">${i.pref === 'eff' ? '· will Effizienz' : '· will Wachstum'}</small>`, i.pct]), ...(v.capt.pl || []).map(h => [`${esc(h.name)} <small class="fg2">· Mitspieler</small>`, h.pct])].filter(r => r[1] > 0);
   const votes = Object.keys(E.MOVES).map(k => { const r = E.boardVote(v, k, v.age || 0), tot = r.yes + r.no || 1; return `<div class="vclk" style="padding:6px 0"><div class="t"><span style="font-size:13px">${esc(E.MOVES[k].name)}</span><small class="${r.ok ? 'up' : 'dn'}">${r.ok ? 'Mehrheit' : 'keine Mehrheit'}</small></div><div class="bar"><i class="${r.ok ? 'ok' : 'crit'}" style="width:${(r.yes / tot * 100).toFixed(0)}%"></i></div>${r.ok ? '' : `<button class="link" style="font-size:12px" data-a="vmemo" data-v="${k}" data-fc="1">Board-Memo schicken · 1 Fokus</button>`}</div>`; }).join('');
   $('#v-cap').innerHTML = `<div class="lines">${rows.map(([n, p]) => `<div><span>${n}</span><b class="num">${pctx(p, 1)}</b></div>`).join('')}</div><div class="meter" style="margin-top:8px;display:flex;overflow:hidden">${rows.map(([, p], i) => `<i style="width:${(p * 100).toFixed(1)}%;border-radius:0;background:${i === 0 ? 'var(--fg)' : i === 1 ? 'var(--fg2)' : 'var(--line2)'}"></i>`).join('')}</div>
     ${v.capt.inv.length ? `<p class="small fg2" style="margin:10px 0 4px">Board-Abstimmungen ${tip('Board-Abstimmungen', 'Große Züge brauchen eine Mehrheit. Du stimmst mit deinem Anteil plus Autorität, Investoren nach ihrer Präferenz.', 'Ein Board-Memo (1 Fokus) erhöht eine Woche lang die Zustimmung.')}</p>${votes}` : ''}
     ${v.ceoOff > (v.age || 0) ? `<div class="alert" style="margin-top:10px"><div class="t"><b>Als CEO abberufen</b>Noch ${v.ceoOff - (v.age || 0)} Tage führt ein Interims-CEO. Danach bekommst du eine zweite Chance.</div></div>` : ''}
-    ${v.secWin && v.secWin.until >= (v.age || 0) ? secHTML(v) : ''}<p class="note" style="margin-top:8px">Verwässerung ${info('dilution')}: Jede Runde gibt Anteile ab – dafür wächst die Bewertung.</p>`;
+    ${v.secWin && v.secWin.until >= (v.age || 0) ? secHTML(v) : ''}<p class="note" style="margin-top:8px">Verwässerung ${info('dilution')}: Jede Runde gibt Anteile ab – dafür wächst die Bewertung.</p>${vxCapHTML(v)}`;
 }
 const secHTML = v => { const p = S.UI.vSec ?? 0.05, q = E.secondaryQuote(v, p); return `<div class="vclk" style="border:1px solid var(--line2);border-radius:12px;padding:10px 12px;margin-top:10px"><div class="t"><b>Secondary-Verkauf ${tip('Secondary', 'Kurz nach einer Finanzierungsrunde kannst du bis zu 10 % deiner Anteile mit 20 % Abschlag an den neuen Investor verkaufen. Das Geld landet sofort auf deinem Konto.', 'Weniger Anteil, Autorität −5 – und das Board muss zustimmen.')}</b><small>noch ${v.secWin.until - (v.age || 0)} Tage</small></div>
   <label class="vsl"><span>Anteil deiner Aktien</span><input type="range" id="vsec-p" min="0.01" max="0.1" step="0.01" value="${p}"><b id="vsec-v">${pctx(p)}</b></label><div class="lines"><div><span>Du verkaufst</span><b>${pctx(q.share, 2)} der Firma</b></div><div><span>Geld aufs Konto</span><b class="up">${fmtE(q.cash, 0)}</b></div></div><div class="vbtns"><button class="btn sm" data-a="vsec">Verkaufen</button></div></div>`; };
@@ -822,3 +824,67 @@ inputs['c-buf'] = el => { S.UI.cBuf = +el.value; $('#c-buf-v').textContent = el.
 actions.cguid = () => { const g = S.UI.cG; if (!g) return; act({ type: 'vguid', rev: g.rev, eps: g.eps }); };
 actions.cbb = () => { const amt = parseNum($('#c-bb').value); openReview({ title: 'Aktienrückkauf', lines: [['Betrag', fmtE(amt, 0)]], warn: 'Weniger Aktien, mehr Gewinn je Aktie. Der Kauf bewegt den Kurs.', confirm: 'Zurückkaufen', run: () => act({ type: 'vbuyback', amt }, true) }); };
 actions.cdv = () => { const amt = parseNum($('#c-dv').value); openReview({ title: 'Sonderdividende', lines: [['Betrag', fmtE(amt, 0)]], warn: 'Alle Aktionäre – auch du – erhalten ihren Anteil. Die Firmenkasse sinkt.', confirm: 'Ausschütten', run: () => act({ type: 'vdiv', amt }, true) }); };
+
+/* ---------- Startup-Börse: Anteile an Startups von Mitspielern (public/vx.js) ---------- */
+const vxList = () => (E.M.vx && E.M.vx.list) || [];
+const vxKpi = k => k ? `ARR ${kE(k.arr)}${k.g !== null && k.g !== undefined ? ` · ${sgn(k.g, 0)} QoQ` : ''} · PMF ${pctx(k.pmf)} · ${esc(k.st)} · ${k.rw >= 99 ? 'profitabel' : `Runway ${fmt(k.rw, 0)} Mon.`}` : '';
+const same = (a, b) => String(a) === String(b);
+function vxUpdate() {
+  const box = $('#vx'); if (!box) return; const A = S.A, L = vxList(), H = A.vh || [];
+  const hold = H.length ? `<span class="label">Meine Beteiligungen</span><div class="vx-list">${H.map(e => { const w = e.pct * e.val, g = w - e.cost;
+    return `<div class="vx-card"><div class="vx-t"><b>${esc(e.co)}</b><span class="pill n">${pctx(e.pct, 2)}</span></div><small class="fg2">${esc(E.vxModelName(e.model))} · Gründer ${esc(e.on || '')}</small>
+      <div class="lines"><div><span>Anteil</span><b class="num">${pctx(e.pct, 2)}</b></div><div><span>Einstand</span><b class="num">${fmtE(e.cost, 0)}</b></div><div><span>Wert zur Bewertung</span><b class="num">${fmtE(w, 0)} <small class="${sc(g)}">${g >= 0 ? '+' : '−'}${fmtE(Math.abs(g), 0)}</small></b></div><div><span>Im Nettovermögen ${info('liqdisc')}</span><b class="num">${fmtE(w * e.liq, 0)}</b></div></div>
+      <div class="vbtns"><button class="btn sm ghost" data-a="vxres" data-v="${esc(String(e.o))}">Weiterverkaufen</button></div></div>`; }).join('')}</div>` : '';
+  const offers = L.length ? `<div class="vx-list">${L.map(o => { const me = same(o.s, A.uid), founder = same(o.o, A.uid), p1 = E.vxPrice(o.kind, 0.01, o.val);
+    return `<div class="vx-card${me ? ' mine' : ''}"><div class="vx-t"><b>${esc(o.co)}</b><span class="pill ${o.kind === 'new' ? 'ok' : 'n'}">${esc(E.VX_KIND[o.kind])}</span></div>
+      <small class="fg2">${esc(E.vxModelName(o.model))} · Gründer ${esc(o.on)}${o.kind === 'res' ? ` · Verkäufer ${esc(o.sn)}` : ''}</small>
+      <div class="lines"><div><span>Angeboten</span><b class="num">${pctx(o.pct, 2)}</b></div><div><span>Bewertung</span><b class="num">${big(o.val)} <small class="fg2">${o.kpi && o.kpi.V ? `${sgn(o.val / o.kpi.V - 1, 0)} ggü. Spielwert` : ''}</small></b></div><div><span>Preis je 1 %</span><b class="num">${fmtE(p1, 0)}</b></div><div><span>Gültig bis</span><b>${E.fDate(o.exp)}</b></div></div>
+      <small class="fg2 vx-kpi">${vxKpi(o.kpi)}</small>
+      <div class="vbtns">${me ? `<button class="btn sm ghost" data-a="vxcancel" data-v="${esc(o.id)}">Zurückziehen</button>` : founder ? '<small class="fg2">Dein Startup</small>' : `<button class="btn sm" data-a="vxbuy" data-v="${esc(o.id)}">Kaufen</button>`}</div></div>`; }).join('')}</div>`
+    : `<p class="note">Gerade bietet niemand Anteile an. Gründer bieten im Tab „Team, Cap Table &amp; Finanzen“ Anteile ihres Startups an – neue Anteile (Geld in die Firmenkasse) oder eigene (Geld aufs Privatkonto).</p>`;
+  const h = `${hold}${hold ? '<span class="label" style="margin-top:14px;display:block">Angebote</span>' : ''}${offers}`;
+  if (box._h !== h) { box._h = h; box.innerHTML = h; }
+}
+function vxCapHTML(v) {
+  const mine = vxList().filter(o => same(o.o, S.A.uid));
+  return `<div class="vx-own"><span class="label">An Mitspieler anbieten ${info('vx')}</span>
+    ${mine.length ? `<div class="lines">${mine.map(o => `<div><span>${esc(E.VX_KIND[o.kind])}${o.kind === 'res' ? ` (${esc(o.sn)})` : ''} · ${pctx(o.pct, 2)} zu ${big(o.val)}</span><b>${same(o.s, S.A.uid) ? `<button class="link" data-a="vxcancel" data-v="${esc(o.id)}">Zurückziehen</button>` : '<small class="fg2">offen</small>'}</b></div>`).join('')}</div>` : ''}
+    <div class="vbtns" style="justify-content:flex-start"><button class="btn sm ghost" data-a="vxoffer">Anteile anbieten</button></div></div>`;
+}
+// Angebotsblatt: Art, Anteil und Bewertung mit Live-Vorschau
+function vxOfferSheet(kind, o) {
+  const A = S.A, res = kind === 'res', e = res ? (A.vh || []).find(x => same(x.o, o)) : null, v = res ? null : A.venture;
+  const V = res ? e.val : E.valuation(v), D = S.UI.vxD = { kind, o, p: 0.05, f: 1 };
+  const room = () => E.vxRoom(A, D.kind, D.o), clampP = () => { D.p = Math.min(Math.max(E.VX.min, D.p), Math.max(E.VX.min, room())); };
+  clampP();
+  const lines = () => { const val = V * D.f, P = E.vxPrice(D.kind, D.p, val), r = room();
+    const L = [['Art', E.VX_KIND[D.kind]], ['Anteil', pctx(D.p, 1)], ['Bewertung', `${fmtE(val, 0)} (${fmt(D.f * 100, 0)} % vom Spielwert)`]];
+    if (D.kind === 'new') L.push(['Gründeranteil danach', pctx(v.capt.founder * (1 - D.p), 1)], ['Verwässerung aller', pctx(D.p, 1)], ['In die Firmenkasse', fmtE(P, 0)]);
+    else if (D.kind === 'own') L.push(['Gründeranteil danach', pctx(v.capt.founder - D.p, 1)], ['Aufs Privatkonto', fmtE(P, 0)]);
+    else L.push(['Einstand dieses Anteils', fmtE(e.cost * D.p / e.pct, 0)], ['Erlös', fmtE(P, 0)]);
+    if (r < D.p - 1e-9) L.push(['Spielraum', `<span class="dn">höchstens ${pctx(Math.max(0, r), 1)}</span>`]);
+    return L; };
+  const kinds = res ? '' : `<div class="seg" role="group" style="margin-bottom:10px">${['new', 'own'].map(k => `<button class="${D.kind === k ? 'on' : ''}" data-a="vxkind" data-v="${k}">${E.VX_KIND[k]}</button>`).join('')}</div>`;
+  openReview({ title: res ? `${e.co}: Anteile weiterverkaufen` : `${v.name}: Anteile an Mitspieler`, sub: 'Startup-Börse',
+    body: `${kinds}<label class="vsl"><span>Anteil</span><input type="range" id="vx-p" min="${E.VX.min}" max="${E.VX.max}" step="0.005" value="${D.p}"><b id="vx-pv">${pctx(D.p, 1)}</b></label>
+      <label class="vsl"><span>Bewertung</span><input type="range" id="vx-f" min="${E.VX.lo}" max="${E.VX.hi}" step="0.05" value="1"><b id="vx-fv">${big(V)}</b></label>`,
+    lines, totalLast: false,
+    warn: () => D.kind === 'new' ? 'Neue Anteile verwässern alle bisherigen Eigentümer. Das Geld stärkt die Firmenkasse.' : D.kind === 'own' ? `Das Geld geht auf dein Konto. Du behältst mindestens ${pctx(E.VX.keep)}.` : 'Der Käufer übernimmt deinen Anteil zum angebotenen Preis.',
+    confirm: 'Angebot einstellen', run: () => { if (room() < D.p - 1e-9) return Promise.resolve({ ok: false, error: `Höchstens ${pctx(Math.max(0, room()), 1)} möglich.` }); return act({ type: 'vxoffer', kind: D.kind, pct: +D.p.toFixed(4), val: Math.round(V * D.f), o: res ? o : undefined }, true); } });
+}
+inputs['vx-p'] = el => { const D = S.UI.vxD; if (!D) return; D.p = +el.value; $('#vx-pv').textContent = pctx(D.p, 1); refreshReview(); };
+inputs['vx-f'] = el => { const D = S.UI.vxD; if (!D) return; D.f = +el.value; const A = S.A, V = D.kind === 'res' ? ((A.vh || []).find(x => same(x.o, D.o)) || {}).val || 0 : E.valuation(A.venture); $('#vx-fv').textContent = big(V * D.f); refreshReview(); };
+actions.vxkind = el => { const D = S.UI.vxD; if (!D) return; D.kind = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); refreshReview(); };
+actions.vxoffer = () => { const v = S.A.venture; if (!v || v.status !== 'private_startup') return; vxOfferSheet('new'); };
+actions.vxres = el => vxOfferSheet('res', el.dataset.v);
+actions.vxcancel = el => { el.disabled = true; act({ type: 'vxcancel', id: el.dataset.v }); };
+actions.vxbuy = el => {
+  const o = vxList().find(x => x.id === el.dataset.v); if (!o) return; const D = S.UI.vxB = { id: o.id, p: o.pct };
+  const lines = () => { const P = E.vxPrice(o.kind, D.p, o.val), av = E.availCash(S.A, undefined, true), liq = E.VENTURE_STAGES.find(s => s.name === (o.kpi && o.kpi.st));
+    return [['Startup', `${esc(o.co)} · ${esc(E.VX_KIND[o.kind])}`], ['Anteil', pctx(D.p, 2)], ['Bewertung', fmtE(o.val, 0)], ['Im Nettovermögen anfangs', liq && o.kpi ? `${fmtE(D.p * o.kpi.V * liq.liq, 0)} (Spielwert, ${pctx(liq.liq)} angerechnet)` : '–'], ['Verfügbares Guthaben', `<span class="${av < P ? 'dn' : ''}">${fmtE(av, 0)}</span>`], ['Preis', fmtE(P, 0)]]; };
+  openReview({ title: `${o.co}: Anteile kaufen`, sub: `${E.vxModelName(o.model)} · Gründer ${o.on}`,
+    body: `<p class="small fg2" style="margin:0 0 8px">${vxKpi(o.kpi)}</p>${o.pct > E.VX.min * 2 ? `<label class="vsl"><span>Anteil</span><input type="range" id="vx-b" min="${E.VX.min}" max="${o.pct}" step="0.0025" value="${o.pct}"><b id="vx-bv">${pctx(o.pct, 2)}</b></label>` : ''}`,
+    lines, warn: 'Startup-Anteile sind riskant: Bei Insolvenz ist der Einsatz verloren, Finanzierungsrunden verwässern dich. Beim Börsengang werden sie zu Aktien (gleicher Lock-up wie der Gründer), beim Exit wird anteilig ausgezahlt.',
+    confirm: 'Kaufen', run: () => act({ type: 'vxbuy', id: o.id, pct: +D.p.toFixed(5) }, true) });
+};
+inputs['vx-b'] = el => { const D = S.UI.vxB; if (!D) return; D.p = +el.value; $('#vx-bv').textContent = pctx(D.p, 2); refreshReview(); };

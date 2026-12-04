@@ -214,7 +214,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, halt: !!M.halt }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, halt: !!M.halt }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -662,6 +662,9 @@ export class Exchange extends DurableObject {
       else if (t === 'vsrv') err = E.vSrv(A, { m: String(b.m || '') });
       else if (t === 'vmemo') err = E.vMemo(A, { m: String(b.m || '') });
       else if (t === 'vsec') err = E.vSecondary(A, { p: n(b.p) });
+      else if (t === 'vxoffer') err = E.vxOffer(A, { kind: String(b.kind || ''), pct: n(b.pct), val: n(b.val), o: b.o === undefined ? undefined : String(b.o) });
+      else if (t === 'vxcancel') err = E.vxCancel(A, { id: String(b.id || '') });
+      else if (t === 'vxbuy') err = E.vxBuy(A, { id: String(b.id || ''), pct: n(b.pct) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
       else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it, q: b.q === undefined || b.q === null ? null : n(b.q) });
       else if (t === 'bfound') err = E.foundBank(A, { nm: String(b.nm || ''), amt: n(b.amt) });
@@ -691,8 +694,9 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
+      if (t === 'vxbuy' && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }
       if (online && trade && !err) this.broadcast(this.tickMsg());

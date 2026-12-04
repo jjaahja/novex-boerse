@@ -262,6 +262,14 @@ details.more>summary::-webkit-details-marker{display:none}
 .vamb{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
 .vamb b{color:var(--fg);font-weight:500}
 .vclk{padding:10px 0;border-bottom:1px solid var(--line)}
+.vx-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px;margin-top:8px}
+.vx-card{border:1px solid var(--line2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.vx-card.mine{border-style:dashed}
+.vx-card .vx-t{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vx-card .vx-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx-card .lines{margin:2px 0}
+.vx-card .vbtns{margin-top:auto;padding-top:4px}
+.vx-own{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .vclk .t{display:flex;justify-content:space-between;gap:8px;font-size:14px;align-items:center} .vclk .t small{color:var(--fg2);font-variant-numeric:tabular-nums;font-size:12px}
 .vclk .bar{position:relative;height:8px;border-radius:4px;background:var(--bg2);margin:6px 0 4px;overflow:hidden}
 .vclk .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--fg);border-radius:4px;transition:width .4s}
