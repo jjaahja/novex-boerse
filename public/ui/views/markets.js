@@ -71,7 +71,7 @@ function heat(list) {
   const pinged = [];
   for (const x of list) {
     const h = HM.cells.get(x.id); if (!h) continue; const c = chg(x);
-    if (h.c !== c) { const moved = isFinite(h.p) && h.p > 0 && Math.abs(x.price / h.p - 1) >= 0.0015; // nur spürbare Sprünge leuchten kurz auf h.c = c; h.el.style.background = hmCol(c); h.el.lastChild.textContent = pctS(c); h.el.setAttribute('aria-label', `${x.name}: ${pctS(c)}, Börsenwert ${fmtBig(x.shares * x.price)} €`); h.el.title = `${x.name} · ${SECTORS[x.sector]}\n${pctS(c)} heute · ${fmtBig(x.shares * x.price)} €`;
+    if (h.c !== c) { const moved = isFinite(h.p) && h.p > 0 && Math.abs(x.price / h.p - 1) >= 0.0015; /* nur spürbare Sprünge leuchten kurz auf */ h.c = c; h.el.style.background = hmCol(c); h.el.lastChild.textContent = pctS(c); h.el.setAttribute('aria-label', `${x.name}: ${pctS(c)}, Börsenwert ${fmtBig(x.shares * x.price)} €`); h.el.title = `${x.name} · ${SECTORS[x.sector]}\n${pctS(c)} heute · ${fmtBig(x.shares * x.price)} €`;
       if (moved) pinged.push(h.el); }
     h.p = x.price;
   }
