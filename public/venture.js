@@ -132,6 +132,7 @@ export function fund(A, amt) {
   amt = Number(amt); if (!(amt >= 100)) return 'Mindestens 100 €.';
   if (amt > availCash(A) + 1e-6) return `Nicht genug Guthaben (verfügbar inkl. Wertpapierkredit ${fmtE(Math.max(0, availCash(A)))}).`;
   A.cash -= amt; v.cash += amt; v.invested += amt; book(A, 'venture', -amt, `Einlage ${v.name}`);
+  if (v.budget !== undefined) { const add = amt * budgetRate(v); v.budget += add; v.budgetLeft = (v.budgetLeft || 0) + add; } // Einlage wirkt sofort aufs laufende Quartalsbudget (F&E und Vertrieb), nicht erst beim nächsten Board-Meeting
   note(A, `${fmtE(amt)} in ${v.name} eingelegt – ohne Verwässerung.${A.cash < 0 ? ' Finanziert über deinen Wertpapierkredit.' : ''}`, 'up'); ENV.dirty(A); return null;
 }
 export function vSetStrategy(A, b) { // ältere Einzel-Aktionen (Tempo-Stufe, Preisstufe, Aufteilung, Gehalt) – intern auf die Regler abgebildet
