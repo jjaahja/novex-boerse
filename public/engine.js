@@ -452,7 +452,7 @@ function step(dtMs) {
   if (mark !== M.eqMark) {
     M.eqMark = mark; const ix = M.inst.WELTIX ? M.inst.WELTIX.price : 0;
     for (const A of ENV.accounts()) {
-      const T = totals(A).total; A.eq.push([M.t, r2(T), +unitNav(A, T).toFixed(4), +ix.toFixed(2)]); if (A.eq.length > 1500) A.eq.splice(0, A.eq.length - 1500);
+      const TT = totals(A), T = TT.total; coreTw(A, TT); const cn = coreNav(A, TT); A.eq.push([M.t, r2(T), +unitNav(A, T).toFixed(4), +ix.toFixed(2), cn === null ? 0 : +cn.toFixed(4)]); if (A.eq.length > 1500) A.eq.splice(0, A.eq.length - 1500);
       run('mark', A, T); ENV.event(A, 'equity');
     }
   }
@@ -527,7 +527,7 @@ export function normalizeAccount(A) {
   d('agg', { div: 0, int: 0, cpn: 0, prize: 0, fee: 0, pnl: 0, fx: 0, debt: 0 }); d('flows', []);
   d('drip', false); d('credit', false); d('plans', []); d('deps', []); d('intAcc', 0); d('intMonth', 0);
   d('tier', 0); d('tierMax', 0); d('stats', { trades: 0, limitFills: 0 }); if (A.stats.plans === undefined) A.stats.plans = 0;
-  d('ath', 0); d('pe', []); d('loans', []); d('mc', null); d('votes', {}); d('auto', []); d('feed', []); d('venture', null); d('nf', []); d('nfr', 0);
+  d('ath', 0); d('pe', []); d('loans', []); d('mc', null); d('votes', {}); d('auto', []); d('feed', []); d('venture', null); d('nf', []); d('nfr', 0); d('watch', []);
   if (!A.tw || !(A.tw.u > 0)) { let T = A.cash; for (const id in A.pos) if (M && M.inst[id]) T += posValue(id, A.pos[id]); A.tw = { u: Math.max(T, 1) / 100 }; }
   return A;
 }
@@ -553,12 +553,36 @@ export function book(A, cat, amt, txt) {
   if (!A.agg) normalizeAccount(A);
   A.agg[cat] = (A.agg[cat] || 0) + amt;
   A.flows.unshift({ t: M.t, cat, amt: r2(amt), txt: txt || '' }); if (A.flows.length > 300) A.flows.length = 300;
+  if (cat === 'venture' && amt) coreFlow(A, amt); // Geld zwischen Privatvermögen und Startup/Bank: keine Portfolio-Rendite
 }
 // Anteilswert für zeitgewichtete Rendite (Ein- und Auszahlungen verfälschen die Performance nicht)
 export const unitNav = (A, T) => { const v = T === undefined ? totals(A).total : typeof T === 'object' ? T.total : T; return A.tw && A.tw.u > 0 && isFinite(v) ? v / A.tw.u : 100; };
 export function extFlow(A, X) { // nach der Buchung aufrufen
   const T = totals(A).total, before = (T - X) / A.tw.u;
   if (before > 1e-6) A.tw.u += X / before; else A.tw.u = Math.max(T, 1) / 100;
+  coreFlow(A, X);
+}
+/* Portfolio-Rendite ohne Startup und Bank: eigene Anteilsrechnung (A.tw2) auf das Vermögen ohne Startup- und Bankwert.
+   Geld zwischen Privatvermögen und Startup/Bank (Gründung, Einlagen, Gehalt, Secondary, Exit, Dividende der Bank) zählt als Ein-/Auszahlung, nicht als Gewinn.
+   Konten ohne Startup und Bank übernehmen die Gesamtrechnung (gleiche Historie); sonst beginnt die Messung beim ersten Aufruf (t0). */
+export const coreValue = T => T.total - (T.vent || 0) - (T.bank || 0);
+function coreTw(A, T) {
+  if (A.tw2 && A.tw2.u > 0) return A.tw2; if (!A.eq || !A.tw) return null; // nur echte Konten
+  const C = coreValue(T || totals(A));
+  A.tw2 = !A.venture && !A.bk ? { u: A.tw.u, t0: 0 } : { u: Math.max(C, 1) / 100, t0: M.t };
+  return A.tw2;
+}
+export const coreNav = (A, T) => { const w = A.tw2; if (!w || !(w.u > 0)) return null; const C = coreValue(T || totals(A)); return isFinite(C) ? C / w.u : null; };
+export function coreFlow(A, X) { // nach der Buchung aufrufen
+  if (!X || !A.eq) return; const T = totals(A), w = coreTw(A, T); if (!w) return;
+  const C = coreValue(T), before = (C - X) / w.u;
+  if (before > 1e-6) w.u += X / before; else { w.u = Math.max(C, 1) / 100; w.t0 = M.t; }
+}
+// Merkliste: höchstens 60 Wertpapiere, Reihenfolge = zuletzt hinzugefügt zuerst
+export function watchSet(A, id, on) {
+  const x = M.inst[id]; if (on && !x) return 'Dieses Wertpapier lässt sich nicht merken.';
+  const w = (A.watch || []).filter(k => k !== id); if (on) { if (w.length >= 60) return 'Die Merkliste ist voll (höchstens 60 Werte).'; w.unshift(id); }
+  A.watch = w; ENV.dirty(A); return null;
 }
 export function reservedCash(A, exceptId) {
   let r = 0;

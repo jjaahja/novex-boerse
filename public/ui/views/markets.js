@@ -7,7 +7,7 @@ import * as Derivs from './derivs.js';
 import * as Scr from '../screener.js';
 const { fmt, fmtBig, fmtPx, chg, REGIMES, SECTORS, rateOf, bidAsk } = E;
 
-export const SEGS = [['stock', 'Aktien'], ['etf', 'ETFs & ETCs'], ['fund', 'Fonds'], ['bond', 'Anleihen'], ['cmd', 'Rohstoffe'], ['fx', 'Devisen'], ['lever', 'Hebel']];
+export const SEGS = [['watch', '☆ Merkliste'], ['stock', 'Aktien'], ['etf', 'ETFs & ETCs'], ['fund', 'Fonds'], ['bond', 'Anleihen'], ['cmd', 'Rohstoffe'], ['fx', 'Devisen'], ['lever', 'Hebel']];
 const INTRO = {
   stock: 'Unternehmen aus allen Branchen, 24 davon im Leitindex WELTIX. Kaufen kannst du auch Bruchstücke – schon ab wenigen Euro.',
   etf: 'Ein ETF kauft für dich einen ganzen Korb an Wertpapieren. ETCs bilden einen Rohstoff wie Gold ab. Günstig, breit gestreut, jederzeit handelbar.',
@@ -15,7 +15,8 @@ const INTRO = {
   bond: 'Anleihen zahlen feste Zinsen (Kupon) und am Ende 100 % zurück. Der Kurs schwankt mit den Marktzinsen.',
   cmd: 'Rohstoffe in US-Dollar. Ohne Hebel über ETCs, mit Hebel über Turbos, Faktor-Zertifikate, Optionsscheine oder CFDs.',
   fx: 'Wechselkurse schwanken mit Zinsen und Nachrichten. Tauschen kannst du im Konto, auf Kursbewegungen setzen unter „Hebel“.',
-  lever: ''
+  lever: '',
+  watch: 'Deine gemerkten Wertpapiere aus allen Anlageklassen. Merken kannst du jedes Wertpapier auf seiner Detailseite mit ☆.'
 };
 export function render() {
   const U = S.UI, seg = U.mkt;
@@ -25,7 +26,7 @@ export function render() {
     ${seg === 'lever' ? Derivs.render() : `<p class="lead" style="margin:0">${INTRO[seg]}</p>
     <div class="row2" style="max-width:560px"><label class="field"><span>Suchen</span><input class="inp" id="m-q" value="${esc(U.q)}" placeholder="Name oder Kürzel" autocomplete="off"></label>
     <label class="field"><span>Sortieren</span><span class="scr-sort"><select class="inp" id="m-sort">${Scr.SORTS(seg).map(o => `<option value="${o[0]}" ${sortKey() === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>${Scr.isMetric(sortKey()) ? `<button class="btn sm ghost" data-a="scrdir" aria-label="Richtung umkehren" title="Richtung umkehren">${Scr.ascOf() ? '↑ aufsteigend' : '↓ absteigend'}</button>` : ''}</span></label></div>
-    ${Scr.bar()}
+    ${seg === 'watch' ? '' : Scr.bar()}
     ${seg === 'stock' ? `<div class="seg sm" role="group" aria-label="Darstellung" style="align-self:flex-start"><button class="${U.mview !== 'map' ? 'on' : ''}" aria-pressed="${U.mview !== 'map'}" data-a="mview" data-v="list">Liste</button><button class="${U.mview === 'map' ? 'on' : ''}" aria-pressed="${U.mview === 'map'}" data-a="mview" data-v="map">Heatmap</button></div>` : ''}
     ${seg === 'stock' && U.mview === 'map' ? '<div class="hm" id="m-hm" role="list" aria-label="Aktien nach Börsenwert, Farbe nach Tagesveränderung"></div><div class="hm-leg" aria-hidden="true"><span>−3 %</span><i></i><span>+3 %</span><span class="fg2">Fläche = Börsenwert</span></div>' : '<p class="small fg2" id="m-cnt" style="margin:0" aria-live="polite"></p><div class="rows" id="m-list"></div>'}`}
   </div>`;
@@ -39,7 +40,7 @@ export function update() {
     <div><span class="label">Inflation ${info('inflation')}</span><b>${fmt(M.infl, 1)} %</b><span class="small fg2">erwartet ${fmt(M.cpi.exp, 1)} %</span></div>`;
   if (U.mkt === 'lever') { Derivs.update(); return; }
   const q = U.q.trim().toLowerCase();
-  const all = E.byCls(U.mkt); let list = Scr.apply(all.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)));
+  const all = U.mkt === 'watch' ? (S.A.watch || []).map(id => E.I(id)).filter(Boolean) : E.byCls(U.mkt); let list = (U.mkt === 'watch' ? x => x : Scr.apply)(all.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)));
   const cnt = $('#m-cnt'), ct = list.length < all.length ? `${list.length} von ${all.length} Werten` : `${all.length} Werte`; if (cnt && cnt.textContent !== ct) cnt.textContent = ct;
   const fb = $('[data-a="scrtog"]'), ft = 'Filter' + (Scr.activeCount() ? ` · ${Scr.activeCount()}` : ''); if (fb && fb.textContent !== ft) fb.textContent = ft;
   if (U.mkt === 'stock' && U.mview === 'map' && $('#m-hm')) { heat(list); return; }
@@ -52,7 +53,7 @@ export function update() {
     if (x.cls === 'etf') return row(x, { sub: `${isEtc(x) ? 'ETC' : 'ETF'} · Kosten ${fmt(x.ter * 100, 2)} % p. a.${note(x)}` });
     if (x.cls === 'stock') return row(x, { sub: `${x.id} · ${SECTORS[x.sector]} · ${fmtBig(x.shares * x.price)} €${note(x)}` });
     const n = Scr.metricNote(x, sk); return n ? row(x, { sub: n }) : row(x);
-  }).join('') : `<p class="empty">Nichts gefunden.${Scr.activeCount() ? ' Lockere die Filter oder setze sie zurück.' : ''}</p>`;
+  }).join('') : U.mkt === 'watch' && !all.length ? '<p class="empty">Noch nichts gemerkt. Öffne ein Wertpapier und tippe auf ☆ „Merken“.</p>' : `<p class="empty">Nichts gefunden.${Scr.activeCount() ? ' Lockere die Filter oder setze sie zurück.' : ''}</p>`;
 }
 // Heatmap: Fläche = Börsenwert, Farbe = Tagesveränderung, gruppiert nach Branche.
 // Layout nur neu bei anderer Breite oder anderer Auswahl; je Takt werden nur Farben und Prozentwerte der geänderten Kacheln gesetzt.

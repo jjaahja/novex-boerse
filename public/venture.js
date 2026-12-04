@@ -1,7 +1,7 @@
 // NOVEX Börse – Ventures: das eigene Startup von der Garage bis zur Börse.
 // Läuft im Spieltakt automatisch mit (Autopilot), der Spieler steuert über Strategie-Regler, Quartals-Board-Meetings und eine ruhige Entscheidungs-Inbox.
 // Verzahnt mit Börse (Marktanteile kosten gelistete Rivalen Gewinn), Makro (Zinsen, Konsumklima, Zölle) und Neobroker-Depot (Börsengang als echte Aktie).
-import { M, hook, ENV, I, minuteOfDay, OPEN_MIN, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY } from './engine.js';
+import { M, hook, ENV, I, minuteOfDay, OPEN_MIN, addNews, setWhy, book, availCash, applyTrade, addStock, recomputeDerived, fmt, fmtE, fmtBig, pct, r2, clamp, gauss, pick, dayStart, DAY, coreFlow } from './engine.js';
 import { TREES, RING, MASTER_SOFT, LANE_STEPS, RADAR, FOCUS, NODE_STEPS, NODE_COST, BIZ_MODELS, VENTURE_STAGES, VENTURE_MIN, VENTURE_SHARES, IPO_MIN_QUARTERS, EXECS, EXEC_PAY, EXEC_ESOP, VC_ROUNDS, VC_NAMES, CAMPAIGNS, SECTOR_SENS, sensOf } from './data.js';
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
@@ -777,7 +777,7 @@ function compliance(A, v, against) {
   const w = v.watch; v.watch = null; if (!w || !I(w.r)) return;
   const hit = complianceHit(exposure(A, w.r, derivValue) - w.e, totals(A).total, against); if (hit < 1) return;
   v.cpl = Math.min(100, (v.cpl || 0) + hit);
-  if (v.cpl >= 100) { const fine = r2(Math.max(1000, Math.max(0, A.cash) * COMPLIANCE.fine)); A.cash -= fine; ENV.collect && ENV.collect(fine); A.halt = M.t + COMPLIANCE.halt * DAY; v.cpl = 40;
+  if (v.cpl >= 100) { const fine = r2(Math.max(1000, Math.max(0, A.cash) * COMPLIANCE.fine)); A.cash -= fine; coreFlow(A, -fine); ENV.collect && ENV.collect(fine); A.halt = M.t + COMPLIANCE.halt * DAY; v.cpl = 40;
     book(A, 'fee', -fine, 'Bußgeld der Finanzaufsicht'); addNews(`Finanzaufsicht verhängt Bußgeld gegen Gründer von ${v.name}`, -1, [w.r], { cat: 'politics', sub: 'Verdacht auf Insiderhandel rund um eigene Unternehmensankündigungen. Handelsstopp für drei Tage.' });
     note(A, `Insider-Verdacht: Bußgeld ${fmtE(fine, 0)} und ${COMPLIANCE.halt} Tage Handelsstopp für dein Depot.`, 'dn'); }
 }

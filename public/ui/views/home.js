@@ -18,8 +18,18 @@ export function todayDelta(A) {
   if (!(ref > 0)) return { abs: 0, rel: 0 };
   const rel = navNow / ref - 1; return { abs: T - T / (1 + rel), rel };
 }
+// Dasselbe nur für das Portfolio (ohne Startup und Bank), aus der eigenen Anteilsrechnung (Spalte 5 im Verlauf)
+export function coreToday(A) {
+  const cn = E.coreNav(A); if (cn === null) return null; const C = E.coreValue(totals(A)), d0 = dayStart(E.M.t);
+  let ref = null; for (const e of A.eq) { if (!(e[4] > 0)) continue; if (e[0] < d0) ref = e[4]; else { if (ref === null) ref = e[4]; break; } }
+  if (!(ref > 0)) return { abs: 0, rel: 0, since: cn / 100 - 1 };
+  const rel = cn / ref - 1; return { abs: C - C / (1 + rel), rel, since: cn / 100 - 1 };
+}
+// Startup oder Bank vorhanden → Umschalter „Gesamt / Nur Portfolio“
+const hasSide = (A, T) => !!(A.venture || A.bk || T.vent > 0 || T.bank > 0);
+const coreMode = (A, T) => S.UI.hCore && hasSide(A, T);
 function eqSeries(range) {
-  const A = S.A, T = totals(A).total, pts = A.eq.map(e => [e[0], e[1], e[2] || null, e[3] || null]).concat([[E.M.t, T, unitNav(A, T), E.M.inst.WELTIX.price]]);
+  const A = S.A, TT = totals(A), T = TT.total, cn = E.coreNav(A, TT), pts = A.eq.map(e => [e[0], e[1], e[2] || null, e[3] || null, e[4] || null]).concat([[E.M.t, T, unitNav(A, T), E.M.inst.WELTIX.price, cn]]);
   const now = E.M.t, from = range === '1T' ? dayStart(now) : range === '1W' ? now - 7 * DAY : range === '1M' ? now - 30 * DAY : 0;
   let s = pts.filter(p => p[0] >= from); if (s.length < 2) s = pts.slice(-Math.min(pts.length, 60));
   return s;
@@ -29,7 +39,7 @@ export function render() {
   return `<div class="grid2"><div class="stack">
     <div id="h-mc"></div><div id="h-cele"></div>
     <section class="hero" aria-live="polite">
-      <span class="label">Nettovermögen ${info('networth')}</span>
+      <span class="label" id="h-lbl">Nettovermögen ${info('networth')}</span><span id="h-mode"></span>
       <span class="big" id="h-total">–</span>
       <span class="delta" id="h-delta"></span>
     </section>
@@ -41,6 +51,7 @@ export function render() {
   </div>
   <aside class="stack">
     <section class="sec" id="h-bonus" hidden></section>
+    <section class="sec"><h2>Merkliste ${info('watch')}<span class="sp"></span><button class="link small" data-a="mwatch">Alle</button></h2><div class="rows" id="h-watch"></div></section>
     <section class="sec"><h2>Demnächst</h2><div id="h-up"></div></section>
     <section class="sec"><h2>Dein Depot unter der Lupe ${info('divers')}</h2><div id="h-an"></div></section>
     <section class="sec"><h2>Markt heute</h2><div id="h-mkt"></div></section>
@@ -50,15 +61,20 @@ export function update() {
   const A = S.A, M = E.M, T = totals(A), U = S.UI;
   const cel = S.celebrate && Date.now() - S.celebrate.t < 60000 ? S.celebrate : null;
   const hc = $('#h-cele'), ck = cel ? String(cel.t) : ''; if (hc.dataset.k !== ck) { hc.dataset.k = ck; hc.innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : ''; }
-  flap($('#h-total'), fmtE(T.total));
+  const core = coreMode(A, T), side = hasSide(A, T), mk = side ? (core ? 'c' : 't') : '';
+  const hm = $('#h-mode'); if (hm.dataset.k !== mk) { hm.dataset.k = mk; hm.innerHTML = side ? `<span class="seg sm h-mode" role="group" aria-label="Ansicht"><button data-a="hcore" data-v="" class="${core ? '' : 'on'}" aria-pressed="${!core}">Gesamt</button><button data-a="hcore" data-v="1" class="${core ? 'on' : ''}" aria-pressed="${core}">Nur Portfolio</button></span>` : '';
+    $('#h-lbl').innerHTML = core ? `Portfolio ohne Startup & Bank ${info('coreret')}` : `Nettovermögen ${info('networth')}`; }
+  flap($('#h-total'), fmtE(core ? E.coreValue(T) : T.total));
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
-  const td = todayDelta(A), nav = unitNav(A, T);
-  $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${signE(td.abs)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
+  const td = todayDelta(A), nav = unitNav(A, T), cd = core ? coreToday(A) : null;
+  if (core) $('#h-delta').innerHTML = cd ? `<span class="${sc(cd.abs)}">${signE(cd.abs)} (${pctS(cd.rel)})</span> <span class="fg2">heute</span> &nbsp;·&nbsp; <span class="${sc(cd.since)}">${pctS(cd.since)}</span> <span class="fg2">${A.tw2 && A.tw2.t0 ? 'seit ' + fDate(A.tw2.t0).slice(0, 6) : 'seit Start'} ${info('twr')}</span>` : '<span class="fg2">Die Messung startet mit dem nächsten Verlaufspunkt (spätestens in 15 Minuten).</span>';
+  else $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${signE(td.abs)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
   const s = eqSeries(U.pRange);
   $('#h-empty').hidden = s.length >= 4;
-  if (U.cmp) drawChart($('#pchart'), s.map(p => [p[0], p[2] || p[1], 0, 0, p[2] || p[1]]), { cmp: s.filter(p => p[3]).map(p => [p[0], p[3]]), pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' });
+  if (core) { const c = s.filter(p => p[4] > 0); if (c.length) drawChart($('#pchart'), c.map(p => [p[0], p[4], 0, 0, p[4]]), { cmp: U.cmp ? c.filter(p => p[3]).map(p => [p[0], p[3]]) : null, pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' }); }
+  else if (U.cmp) drawChart($('#pchart'), s.map(p => [p[0], p[2] || p[1], 0, 0, p[2] || p[1]]), { cmp: s.filter(p => p[3]).map(p => [p[0], p[3]]), pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' });
   else drawChart($('#pchart'), s.map(p => [p[0], p[1], p[1], p[1], p[1]]), { digits: 2, daily: U.pRange === 'Max' || U.pRange === '1M', fmtV: v => fmtE(v) });
   $('#h-figs').innerHTML = `<div><span class="label">Depot ${info('invested')}</span><b>${fmtE(T.invested)}</b><span class="small fg2">Aktien, ETFs, Anleihen, Hebel</span></div>
     <div><span class="label">Verrechnungskonto ${info('cash')}</span><b class="${T.cash < 0 ? 'dn' : ''}">${fmtE(T.cash)}</b><span class="small fg2">${T.cash < 0 ? 'Wertpapierkredit genutzt' : `+ ${fmtE(T.dep + T.fxv, 0)} Festgeld & Währung`}</span></div>
@@ -78,6 +94,8 @@ export function update() {
   const claim = A.bonus.day !== dayStart(S.berlin());
   $('#h-bonus').hidden = !claim;
   if (claim) { const b = S.BANK, streak = A.bonus.day === dayStart(S.berlin()) - DAY ? A.bonus.streak + 1 : 1, amt = Math.min(b.reserve, b.bonusBase * (1 + 0.15 * (Math.min(streak, 7) - 1))); $('#h-bonus').innerHTML = `<h2>Tagesbonus</h2><div class="setting" style="border:0;padding:0"><div class="t"><b>+${fmtE(amt)} abholen</b><small>Tag ${streak} deiner Serie – je länger, desto mehr.</small></div><button class="btn sm" data-a="bonus">Abholen</button></div>`; }
+  const wl = (A.watch || []).map(id => E.I(id)).filter(Boolean);
+  $('#h-watch').innerHTML = wl.length ? wl.slice(0, 8).map(x => row(x, { noSpark: true })).join('') + (wl.length > 8 ? `<p class="small fg2" style="margin:6px 0 0">+ ${wl.length - 8} weitere unter Markt → Merkliste</p>` : '') : '<p class="note" style="margin:0">Noch leer. Tippe bei einem Wertpapier auf ☆ „Merken“, um es hier zu verfolgen.</p>';
   const up = upcoming(14).slice(0, 6);
   $('#h-up').innerHTML = up.length ? up.map(e => `<div class="cal-item" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="k">${dayStart(e.t) === dayStart(M.t) ? 'Heute ' + fTime(e.t) : fDate(e.t, true).slice(0, 9)}</span><span style="flex:1;min-width:0">${e.id ? `<button class="link" data-go="i-${e.id}">${esc(e.txt)}</button>` : esc(e.txt)}${e.sub ? `<br><span class="small fg2">${esc(e.sub)}</span>` : ''}</span>${e.mine && e.id ? '<span class="tag">im Depot</span>' : ''}</div>`).join('') : '<p class="empty">Keine Termine in den nächsten zwei Wochen.</p>';
   const an = E.analyze(A), adv = (A.tierMax || 0) >= 1;
@@ -92,6 +110,9 @@ export function update() {
     <div><span>EUR/USD</span><b>${fmt(M.inst.EURUSD.price, 4)} <span class="${sc(chg(M.inst.EURUSD))}">${pctS(chg(M.inst.EURUSD))}</span></b></div></div>
     <p class="note" style="margin-top:8px">${esc(R.desc)}</p>`;
 }
+actions.mwatch = () => { S.UI.mkt = 'watch'; S.go('markt'); };
+actions.hcore = el => { S.UI.hCore = !!el.dataset.v; try { if (S.UI.hCore) localStorage.setItem('novex-hcore', '1'); else localStorage.removeItem('novex-hcore'); } catch { } update(); };
+try { S.UI.hCore = localStorage.getItem('novex-hcore') === '1'; } catch { }
 actions.qa = el => { S.qa = S.qa === el.dataset.v ? null : el.dataset.v; update(); };
 actions.gocredit = () => { S.UI.acct = 'credit'; S.go('konto'); };
 actions.prange = el => { S.UI.pRange = el.dataset.v; el.parentElement.querySelectorAll('[data-a="prange"]').forEach(b => b.classList.toggle('on', b === el)); update(); };
