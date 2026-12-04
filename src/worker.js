@@ -644,6 +644,7 @@ export class Exchange extends DurableObject {
       else if (t === 'vfire') err = E.fire(A, String(b.role));
       else if (t === 'vcamp') err = E.campaign(A, { k: String(b.k), rival: String(b.rival) });
       else if (t === 'vdecide') err = E.decide(A, n(b.id), String(b.opt), { ask: b.ask === undefined ? undefined : n(b.ask), moves: Array.isArray(b.moves) ? b.moves.slice(0, 4).map(String) : undefined });
+      else if (t === 'vhype') err = E.vHype(A, { op: String(b.op || ''), keys: Array.isArray(b.keys) ? b.keys.slice(0, 15).map(String) : undefined });
       else if (t === 'vship') err = E.vShip(A, { mode: b.mode === 'hold' || b.mode === 'auto' ? b.mode : undefined, keys: Array.isArray(b.keys) ? b.keys.slice(0, 15).map(String) : undefined });
       else if (t === 'vfocus') err = E.vFocus(A, { op: String(b.op || ''), ln: b.ln === undefined ? undefined : String(b.ln).slice(0, 12), n: b.n === undefined ? undefined : String(b.n), m: b.m === 'mvp' ? 'mvp' : 'clean', i: b.i === undefined ? undefined : n(b.i), sub: b.sub === undefined ? undefined : String(b.sub), rival: b.rival === undefined ? undefined : String(b.rival) });
       else if (t === 'vslider') err = E.vSlider(A, { sR: b.sR, rR: b.rR, eff: b.eff, pl: b.pl, salary: b.salary, hyper: b.hyper === undefined ? undefined : !!b.hyper, capex: !!b.capex });

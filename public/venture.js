@@ -237,7 +237,7 @@ export function simRun(v, o = {}) {
       if (ripe && !w._open) { w._open = 1; w.rel.next = Math.min(w.rel.next, w.age); }
       if (w.age >= w.rel.next + RELEASE.window) {
         const items = w._open ? bl.slice() : [], sq = shipQuote(w, items); w._open = 0;
-        let boost = 1; if (items.length) { boost = sq.w * (1 + sq.hype); if (Math.random() < Math.min(0.4, sq.days * 0.008)) boost *= 0.75; for (const b of items) shipNode(w, b); treeTouch(w); w.bl = []; }
+        let boost = 1; if (items.length) { boost = sq.w * (1 + sq.hype); if (Math.random() < sq.first) boost *= 0.75; for (const b of items) shipNode(w, b); treeTouch(w); w.bl = []; }
         const res = launchResolve(w.model, { q: 2, s: 2, h: 2 }, [], releaseSeed(w, w.seq++), items.length > 0, srvBonus(w)), cost = res.cost * Math.max(0, w.cash);
         res.cust *= boost; res.pmf *= items.length ? 1 + 0.25 * (items.length - 1) : 1;
         w.cash -= cost; w.cur.mkt += cost; addCust(w, w.customers * res.cust); (w.fx = w.fx || []).push({ k: 'conv', m: 1 + 0.25 * Math.max(-0.6, res.score), until: w.qi + 1 });
@@ -556,8 +556,32 @@ export const focusRegen = v => (FOCUS.regen + 0.5 * (projSlots(v) - 1) + treeFx(
 export const addFocus = (v, n) => { const f = v.focus || 0; v.focus = Math.max(f, Math.min(focusMax(v), f + n)); };
 // Launch-Backlog: Hype (+1 % je Tag, höchstens 30 %), Bündel-Gewicht 1 + 0,35 je weiterem Feature (bis ×2,4)
 export const SHIP = { hypeDay: 0.01, hypeMax: 0.3, bundle: 0.35, bundleMax: 2.4, leak: 0.006, board: 45 };
-export function shipQuote(v, items) { const L = items || v.bl || [], n = L.length; if (!n) return { n: 0, w: 1, hype: 0, days: 0 };
-  const days = L.reduce((s, b) => s + Math.max(0, (v.age || 0) - b.d0), 0) / n; return { n, w: Math.min(SHIP.bundleMax, 1 + SHIP.bundle * (n - 1)), hype: Math.min(SHIP.hypeMax, days * SHIP.hypeDay), days, leak: 1 - Math.pow(1 - SHIP.leak, n) }; }
+// Hype je Feature: Wartezeit (bis +30 %) plus aktive Hype-Aktionen (b.hx); b.ri: zusätzliches Risiko, dass ein Rivale zuvorkommt (Keynote)
+export const featHype = (v, b) => Math.min(SHIP.hypeMax, Math.max(0, (v.age || 0) - b.d0) * SHIP.hypeDay) + (b.hx || 0);
+export function shipQuote(v, items) { const L = items || v.bl || [], n = L.length; if (!n) return { n: 0, w: 1, hype: 0, days: 0, ri: 0, first: 0 };
+  const days = L.reduce((s, b) => s + Math.max(0, (v.age || 0) - b.d0), 0) / n, hype = L.reduce((s, b) => s + featHype(v, b), 0) / n, ri = L.reduce((s, b) => s + (b.ri || 0), 0) / n;
+  return { n, w: Math.min(SHIP.bundleMax, 1 + SHIP.bundle * (n - 1)), hype, days, ri, first: Math.min(0.5, Math.min(0.4, days * 0.008) + ri), leak: 1 - Math.pow(1 - SHIP.leak, n) }; }
+/* Hype aktiv aufbauen statt nur warten: jede Aktion einmal je Feature, gilt für alle gewählten (sonst alle) Features im Backlog.
+   Die Kosten fallen je Aktion an, nicht je Feature – große Bündel lohnen sich also besonders. Ein Leak setzt den Hype eines Features zurück. */
+export const HYPE_OPS = {
+  teaser: { name: 'Teaser-Kampagne', h: 0.08, f: 0, cash: 0.025, min: 2000, desc: 'Teaser-Videos, Wartelisten und Anzeigen: +8 % Hype. Kostet 2,5 % der Kasse (mindestens 2.000 €).' },
+  beta: { name: 'Closed Beta', h: 0.06, f: 1, cash: 0, q: 0.01, desc: 'Ausgewählte Kunden testen vorab und erzählen davon: +6 % Hype, Qualität +1 Punkt durch gefundene Bugs. Kostet 1 Fokus.' },
+  keynote: { name: 'Keynote-Ankündigung', h: 0.12, f: 2, cash: 0, ri: 0.1, desc: 'Große Bühne, fester Termin: +12 % Hype. Aber die Konkurrenz ist gewarnt – das Risiko, dass ein Rivale zuvorkommt, steigt um 10 Punkte. Kostet 2 Fokus.' }
+};
+export const hypeCost = (v, op) => { const H = HYPE_OPS[op]; return H ? { f: H.f, cash: H.cash ? r2(Math.max(H.min || 0, Math.max(0, v.cash) * H.cash)) : 0 } : null; };
+export function vHype(A, b) {
+  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; migrate(v);
+  const op = String(b.op || ''), H = HYPE_OPS[op]; if (!H) return 'Unbekannte Hype-Aktion.';
+  const keys = Array.isArray(b.keys) && b.keys.length ? b.keys.map(String) : null, pick = (v.bl || []).filter(x => !keys || keys.includes(`${x.ln}:${x.k}`)), todo = pick.filter(x => !(x.ha || []).includes(op));
+  if (!pick.length) return 'Keine fertigen Features im Backlog.';
+  if (!todo.length) return `${H.name} läuft für ${pick.length > 1 ? 'diese Features' : 'dieses Feature'} schon.`;
+  const c = hypeCost(v, op); if ((v.focus || 0) < c.f) return `Dafür fehlt Fokus (${c.f} nötig).`; if (c.cash && v.cash < c.cash) return 'Dafür reicht die Kasse nicht.';
+  v.focus -= c.f; if (c.cash) { v.cash -= c.cash; v.cur.mkt += c.cash; }
+  for (const x of todo) { x.ha = (x.ha || []).concat(op); x.hx = r2((x.hx || 0) + H.h); if (H.ri) x.ri = r2((x.ri || 0) + H.ri); }
+  if (H.q) v.quality = clamp(v.quality + H.q, 0.3, 1.15);
+  chron(v, `${H.name} für ${todo.length > 1 ? `${todo.length} Features` : (nodeDef(v, todo[0].ln, todo[0].k) || {}).name || 'ein Feature'}: Hype +${fmt(H.h * 100, 0)} %${H.ri ? ', Rivalen sind gewarnt' : ''}.`, 'up');
+  ENV.dirty(A); return null;
+}
 // CleanTech: Förder-Synergie aus aktiven Energie-/Konjunktur-Storylines, Konjunkturpaket und Energiepreis (Stufe 0–3)
 export function synergy(v) {
   if (v.model !== 'cleantech') return 0; let n = 0;
@@ -767,7 +791,7 @@ function play(A, v) {
   else if (!open && age(v) >= v.rel.next) openRelease(A, v, v.ship === 'hold' ? [] : (v.bl || []).slice()); // automatisch: alle fertigen Features mitnehmen
   // Launch-Backlog zurückhalten: Leak-Risiko je Feature und Tag, Board drängt nach 45 Tagen
   if (v.ship === 'hold' && (v.bl || []).length) {
-    for (const b of v.bl) if (Math.random() < SHIP.leak) { b.d0 = age(v); v.pmf = clamp(v.pmf - 0.03, 0, 1); const N = nodeDef(v, b.ln, b.k); note(A, `Leak: Details zu ${N ? N.name : 'einem Feature'} sind durchgesickert – ein Fast-Follower zieht nach, der Hype ist verpufft (PMF −3).`, 'dn'); }
+    for (const b of v.bl) if (Math.random() < SHIP.leak) { b.d0 = age(v); b.hx = 0; b.ri = 0; b.ha = []; v.pmf = clamp(v.pmf - 0.03, 0, 1); const N = nodeDef(v, b.ln, b.k); note(A, `Leak: Details zu ${N ? N.name : 'einem Feature'} sind durchgesickert – ein Fast-Follower zieht nach, der Hype ist verpufft (PMF −3).`, 'dn'); }
     if (v.bl.some(b => age(v) - b.d0 > SHIP.board) && age(v) % 7 === 0) { v.board = clamp(v.board - 1, 0, 100); chron(v, 'Das Board drängt: Fertige Features liegen seit Wochen im Backlog.', 'dn'); }
   }
   // Fast-Follower kopieren neue Produkte nach 3–4 Wochen – außer ein Burggraben schützt
@@ -822,7 +846,7 @@ function launch(A, v, it, a, reacts, auto) {
   const ix = v.inbox.indexOf(it); if (ix >= 0) v.inbox.splice(ix, 1); v.cash -= cost; v.cur.mkt += cost;
   // Features aus dem Backlog: Bündel-Gewicht × Hype; wer zu lange wartet, riskiert, dass ein Rivale zuerst kommt
   const feat = (it.data.feat || []).filter(f => (v.bl || []).some(b => b.ln === f.ln && b.k === f.k)), items = (v.bl || []).filter(b => feat.some(f => f.ln === b.ln && b.k === f.k)), sq = shipQuote(v, items);
-  let boost = 1, first = false; if (items.length) { boost = sq.w * (1 + sq.hype); first = Math.random() < Math.min(0.4, sq.days * 0.008); if (first) boost *= 0.75;
+  let boost = 1, first = false; if (items.length) { boost = sq.w * (1 + sq.hype); first = Math.random() < sq.first; if (first) boost *= 0.75;
     for (const b of items) shipNode(v, b); treeTouch(v); v.bl = (v.bl || []).filter(b => !items.includes(b));
     for (const id of v.rivals) { const x2 = I(id); if (x2 && archetype(rivalProfile(x2).k) === 'follower') { (v.cp = v.cp || []).push({ r: id, at: (v.age || 0) + 21 + Math.floor(Math.random() * 8) - ((v.reg2 || []).includes('asia') ? 7 : 0), n: `${items[0].ln}:${items[0].k}` }); if (v.cp.length > 3) v.cp.shift(); } } } // eine Kopie-Chance je Launch
   res.cust *= boost; res.hit *= Math.min(2, boost); res.pmf *= items.length ? 1 + 0.25 * (items.length - 1) : 1;
