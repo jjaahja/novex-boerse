@@ -1,5 +1,5 @@
 // Detailansicht: Kurs, Begründung, Chart, Handeln, Position, Kennzahlen mit Erklärungen, Quartalszahlen, Nachrichten, Profi-Bereich
-import { S, E, esc, sc, pctS, signE, act, actions, inputs, $ } from '../store.js';
+import { S, E, esc, sc, pctS, signE, act, actions, inputs, $, toast } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart, drawBars } from '../chart.js';
 import { av, subOf, whyText, newsItem, row, CLS, isEtc, sinceBars } from '../parts.js';
@@ -10,12 +10,19 @@ import { flap } from '../fx.js';
 const { fmt, fmtE, fmtBig, fmtPx, fmtQty, dig, fDate, fTime, chg, dayStart, posValue, SECTORS, STORY, OWNER, ownerLevel, members, bookP, isBook, marginal, maxQ, qAtLimit, unitVal, q2e, bidAsk, rateOf } = E;
 const RANGES = [['1T', '1T'], ['1W', '1W'], ['1M', '1M'], ['1J', '1J'], ['Max', 'Max']];
 
+// Merkliste: Stern im Kopf der Detailseite
+const watched = id => (S.A.watch || []).includes(id);
+const starBtn = id => `<button class="btn sm ghost star${watched(id) ? ' on' : ''}" data-a="watch" data-v="${id}" aria-pressed="${watched(id)}" style="margin-left:auto">${watched(id) ? '★ Gemerkt' : '☆ Merken'}</button>`;
+actions.watch = async el => { const id = el.dataset.v, on = !watched(id); el.disabled = true;
+  const r = await act({ type: 'watch', id, on }, true); el.disabled = false;
+  if (!r.ok) { toast(r.error || 'Das hat nicht geklappt.', 'dn'); return; }
+  el.outerHTML = starBtn(id); toast(on ? 'Zur Merkliste hinzugefügt.' : 'Von der Merkliste entfernt.', on ? 'up' : ''); };
 export function render(id) {
   const x = E.I(id), U = S.UI; if (!x) return '<p class="empty">Nicht gefunden.</p>';
   { const held = S.A.pos[id] && S.A.pos[id].t0; if (!U.rangeSet) U.range = held ? 'Kauf' : '1T'; else if (U.range === 'Kauf' && !held) U.range = '1T'; } // Depotwerte starten mit „Seit Kauf“
   if (x.delisted) return `<div class="stack"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button><h1 class="h1">${esc(x.name)}</h1><p class="lead">Von der Börse genommen: ${esc(x.delisted.by)} hat das Unternehmen am ${fDate(x.delisted.t)} zu ${fmt(x.delisted.P || x.price, 2)} € je Aktie übernommen.</p>${S.A.pe.some(c => c.id === id) ? '<button class="btn" data-go="firmen">Zu deinem Unternehmen</button>' : ''}</div>`;
   return `<div class="grid2"><div class="stack" style="gap:0">
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button>${av(x)}<div style="min-width:0"><h1 class="h1" style="font-size:22px">${esc(x.name)}</h1><span class="small fg2">${esc(subOf(x))}${x.isin ? ' · ' + x.isin : ''}</span></div></div>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px"><button class="x" data-go="${U.back}" aria-label="Zurück">←</button>${av(x)}<div style="min-width:0"><h1 class="h1" style="font-size:22px">${esc(x.name)}</h1><span class="small fg2">${esc(subOf(x))}${x.isin ? ' · ' + x.isin : ''}</span></div>${starBtn(x.id)}</div>
     <div id="d-me"></div>
     <section class="hero" id="d-hero">${swipeNav(x)}<span class="big" id="d-px">–</span><span class="delta" id="d-ch"></span><div class="why" id="d-why"></div></section>
     <div class="chart-wrap"><canvas id="d-chart" class="chart" aria-label="Kursverlauf"></canvas></div><p class="note chart-tip">Gedrückt halten und ziehen: Veränderung zwischen zwei Zeitpunkten messen.</p>
