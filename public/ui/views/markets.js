@@ -4,11 +4,12 @@ import { info } from '../glossary.js';
 import { row, isEtc } from '../parts.js';
 import { squarify } from '../fx.js';
 import * as Derivs from './derivs.js';
+import * as Scr from '../screener.js';
 const { fmt, fmtBig, fmtPx, chg, REGIMES, SECTORS, rateOf, bidAsk } = E;
 
 export const SEGS = [['stock', 'Aktien'], ['etf', 'ETFs & ETCs'], ['fund', 'Fonds'], ['bond', 'Anleihen'], ['cmd', 'Rohstoffe'], ['fx', 'Devisen'], ['lever', 'Hebel']];
 const INTRO = {
-  stock: '32 Unternehmen aus allen Branchen, 24 davon im Leitindex WELTIX. Kaufen kannst du auch Bruchstücke – schon ab wenigen Euro.',
+  stock: 'Unternehmen aus allen Branchen, 24 davon im Leitindex WELTIX. Kaufen kannst du auch Bruchstücke – schon ab wenigen Euro.',
   etf: 'Ein ETF kauft für dich einen ganzen Korb an Wertpapieren. ETCs bilden einen Rohstoff wie Gold ab. Günstig, breit gestreut, jederzeit handelbar.',
   fund: 'Aktiv gemanagte Fonds mit Ausgabeaufschlag. Abgerechnet wird einmal täglich um 17:30 Uhr zum Inventarwert.',
   bond: 'Anleihen zahlen feste Zinsen (Kupon) und am Ende 100 % zurück. Der Kurs schwankt mit den Marktzinsen.',
@@ -23,9 +24,10 @@ export function render() {
     <div class="seg" role="tablist" aria-label="Anlageklasse">${SEGS.map(s => `<button role="tab" aria-selected="${seg === s[0]}" class="${seg === s[0] ? 'on' : ''}" data-a="mseg" data-v="${s[0]}">${s[1]}</button>`).join('')}</div>
     ${seg === 'lever' ? Derivs.render() : `<p class="lead" style="margin:0">${INTRO[seg]}</p>
     <div class="row2" style="max-width:560px"><label class="field"><span>Suchen</span><input class="inp" id="m-q" value="${esc(U.q)}" placeholder="Name oder Kürzel" autocomplete="off"></label>
-    <label class="field"><span>Sortieren</span><select class="inp" id="m-sort">${[['cap', 'Größte zuerst'], ['up', 'Gewinner heute'], ['dn', 'Verlierer heute'], ['name', 'Name']].map(o => `<option value="${o[0]}" ${U.sort === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label></div>
+    <label class="field"><span>Sortieren</span><span class="scr-sort"><select class="inp" id="m-sort">${Scr.SORTS(seg).map(o => `<option value="${o[0]}" ${sortKey() === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>${Scr.isMetric(sortKey()) ? `<button class="btn sm ghost" data-a="scrdir" aria-label="Richtung umkehren" title="Richtung umkehren">${Scr.ascOf() ? '↑ aufsteigend' : '↓ absteigend'}</button>` : ''}</span></label></div>
+    ${Scr.bar()}
     ${seg === 'stock' ? `<div class="seg sm" role="group" aria-label="Darstellung" style="align-self:flex-start"><button class="${U.mview !== 'map' ? 'on' : ''}" aria-pressed="${U.mview !== 'map'}" data-a="mview" data-v="list">Liste</button><button class="${U.mview === 'map' ? 'on' : ''}" aria-pressed="${U.mview === 'map'}" data-a="mview" data-v="map">Heatmap</button></div>` : ''}
-    ${seg === 'stock' && U.mview === 'map' ? '<div class="hm" id="m-hm" role="list" aria-label="Aktien nach Börsenwert, Farbe nach Tagesveränderung"></div><div class="hm-leg" aria-hidden="true"><span>−3 %</span><i></i><span>+3 %</span><span class="fg2">Fläche = Börsenwert</span></div>' : '<div class="rows" id="m-list"></div>'}`}
+    ${seg === 'stock' && U.mview === 'map' ? '<div class="hm" id="m-hm" role="list" aria-label="Aktien nach Börsenwert, Farbe nach Tagesveränderung"></div><div class="hm-leg" aria-hidden="true"><span>−3 %</span><i></i><span>+3 %</span><span class="fg2">Fläche = Börsenwert</span></div>' : '<p class="small fg2" id="m-cnt" style="margin:0" aria-live="polite"></p><div class="rows" id="m-list"></div>'}`}
   </div>`;
 }
 const size = x => x.cls === 'stock' ? x.shares * x.price : x.cls === 'bond' ? x.adv : x.adv || x.price;
@@ -37,17 +39,20 @@ export function update() {
     <div><span class="label">Inflation ${info('inflation')}</span><b>${fmt(M.infl, 1)} %</b><span class="small fg2">erwartet ${fmt(M.cpi.exp, 1)} %</span></div>`;
   if (U.mkt === 'lever') { Derivs.update(); return; }
   const q = U.q.trim().toLowerCase();
-  let list = E.byCls(U.mkt).filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q));
+  const all = E.byCls(U.mkt); let list = Scr.apply(all.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)));
+  const cnt = $('#m-cnt'), ct = list.length < all.length ? `${list.length} von ${all.length} Werten` : `${all.length} Werte`; if (cnt && cnt.textContent !== ct) cnt.textContent = ct;
+  const fb = $('[data-a="scrtog"]'), ft = 'Filter' + (Scr.activeCount() ? ` · ${Scr.activeCount()}` : ''); if (fb && fb.textContent !== ft) fb.textContent = ft;
   if (U.mkt === 'stock' && U.mview === 'map' && $('#m-hm')) { heat(list); return; }
-  list.sort(U.sort === 'up' ? (a, b) => chg(b) - chg(a) : U.sort === 'dn' ? (a, b) => chg(a) - chg(b) : U.sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : (a, b) => size(b) - size(a));
+  const sk = sortKey(), shown = { etf: 'f:ter', fund: 'f:aa', bond: 'f:ytm' }[U.mkt], note = x => { const t = sk === shown ? '' : Scr.metricNote(x, sk); return t ? ' · ' + t : ''; }; // bereits sichtbare Kennzahl nicht doppelt
+  if (Scr.isMetric(sk)) Scr.sortBy(list, sk); else list.sort(sk === 'up' ? (a, b) => chg(b) - chg(a) : sk === 'dn' ? (a, b) => chg(a) - chg(b) : sk === 'name' ? (a, b) => a.name.localeCompare(b.name, 'de') : (a, b) => size(b) - size(a));
   $('#m-list').innerHTML = list.length ? list.map(x => {
-    if (x.cls === 'bond') return row(x, { right: x.matured ? '<b>getilgt</b>' : `<b>${fmt(x.price, 2)} %</b><small class="fg2">Rendite ${fmt(x.ytm * 100, 2)} %</small>` });
-    if (x.cls === 'fx') return row(x, { right: `<b>${fmt(x.price, x.dec)}</b><small class="${sc(chg(x))}">${pctS(chg(x))}</small>`, sub: `Zins ${x.base} ${fmt(rateOf(x.base) * 100, 2)} % · ${x.quote} ${fmt(rateOf(x.quote) * 100, 2)} %` });
-    if (x.cls === 'fund') return row(x, { sub: `${x.type} · Ausgabeaufschlag ${fmt(x.aa * 100, 2)} %` });
-    if (x.cls === 'etf') return row(x, { sub: `${isEtc(x) ? 'ETC' : 'ETF'} · Kosten ${fmt(x.ter * 100, 2)} % p. a.` });
-    if (x.cls === 'stock') return row(x, { sub: `${x.id} · ${SECTORS[x.sector]} · ${fmtBig(x.shares * x.price)} €` });
-    return row(x);
-  }).join('') : '<p class="empty">Nichts gefunden.</p>';
+    if (x.cls === 'bond') return row(x, { right: x.matured ? '<b>getilgt</b>' : `<b>${fmt(x.price, 2)} %</b><small class="fg2">Rendite ${fmt(x.ytm * 100, 2)} %</small>`, sub: `${x.rating} · ${x.matured ? 'getilgt' : fmt((x.mat - M.t) / E.YR, 1) + ' J.'}${note(x)}` });
+    if (x.cls === 'fx') return row(x, { right: `<b>${fmt(x.price, x.dec)}</b><small class="${sc(chg(x))}">${pctS(chg(x))}</small>`, sub: `Zins ${x.base} ${fmt(rateOf(x.base) * 100, 2)} % · ${x.quote} ${fmt(rateOf(x.quote) * 100, 2)} %${note(x)}` });
+    if (x.cls === 'fund') return row(x, { sub: `${x.type} · Ausgabeaufschlag ${fmt(x.aa * 100, 2)} %${note(x)}` });
+    if (x.cls === 'etf') return row(x, { sub: `${isEtc(x) ? 'ETC' : 'ETF'} · Kosten ${fmt(x.ter * 100, 2)} % p. a.${note(x)}` });
+    if (x.cls === 'stock') return row(x, { sub: `${x.id} · ${SECTORS[x.sector]} · ${fmtBig(x.shares * x.price)} €${note(x)}` });
+    const n = Scr.metricNote(x, sk); return n ? row(x, { sub: n }) : row(x);
+  }).join('') : `<p class="empty">Nichts gefunden.${Scr.activeCount() ? ' Lockere die Filter oder setze sie zurück.' : ''}</p>`;
 }
 // Heatmap: Fläche = Börsenwert, Farbe = Tagesveränderung, gruppiert nach Branche.
 // Layout nur neu bei anderer Breite oder anderer Auswahl; je Takt werden nur Farben und Prozentwerte der geänderten Kacheln gesetzt.
@@ -80,4 +85,7 @@ function heat(list) {
 actions.mview = el => { S.UI.mview = el.dataset.v; HM.key = ''; S.rebuild(); };
 actions.mseg = el => { S.UI.mkt = el.dataset.v; S.rebuild(); };
 inputs['m-q'] = el => { S.UI.q = el.value; update(); };
-changes['m-sort'] = el => { S.UI.sort = el.value; update(); };
+changes['m-sort'] = el => { Scr.setSort(el.value); S.rebuild(); };
+// Sortierung je Klasse; eine Kennzahl, die es hier nicht gibt (z. B. KGV bei Anleihen), fällt auf „Größte zuerst“ zurück
+const sortKey = () => { const k = Scr.sortOf(); return Scr.SORTS(S.UI.mkt).some(o => o[0] === k) ? k : 'cap'; };
+Scr.bind(inputs, actions, full => { if (full) { HM.key = ''; S.rebuild(); } else update(); });
