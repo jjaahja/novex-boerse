@@ -548,6 +548,26 @@ function treeFxCalc(v, ns) {
 }
 // PMF-Decke: die ersten drei gelaunchten Produkt-Knoten je +17 Pkt., jeder weitere aktive Knoten +1,5 Pkt., Radar-Treffer je +5 (höchstens +20)
 export const pmfCap = v => { const tf = treeFx(v); return Math.min(1, 0.45 + 0.17 * tf.core + 0.015 * tf.extra + tf.pmf + 0.05 * Math.min(4, v.hits || 0)); };
+// PMF-Ziel: dorthin läuft der PMF in jedem Teilschritt (darüber sinkt er). F&E-Fortschritt, gedeckelt durch den Fokusbaum, mal Produktqualität.
+export function pmfTarget(v) {
+  if (vm(v).trial) return null;
+  const pT = 0.25 + 0.75 * (1 - Math.exp(-(v.rdSum || 0) / (RD_NEED[v.model] * Math.pow(1 + v.arr / 2e6, 0.35)))), cap = pmfCap(v), qf = 0.6 + 0.4 * v.quality;
+  return { pT, cap, qf, target: Math.min(pT, cap) * qf };
+}
+// Haupttreiber für die Anzeige im Cockpit
+export function pmfWhy(v) {
+  const T = pmfTarget(v); if (!T) return null;
+  const P = x => Math.round(x * 100) + ' %', gap = T.target - v.pmf, dir = gap > 0.005 ? 'up' : gap < -0.005 ? 'dn' : 'flat';
+  const qWhy = [v.hyper && v.hyper.on ? 'Hyperscaling belastet die Server' : '', (v.debt || 0) > 0.3 ? `technische Schuld ${P(v.debt)}` : '', rdShare(v) < 0.4 ? 'F&E-Anteil unter 40 %' : ''].filter(Boolean).join(', ');
+  let why, tip;
+  if (T.cap < T.pT && T.cap * T.qf < v.pmf + 0.02 && T.qf >= 0.95) { why = `Decke ${P(T.cap)}`; tip = `PMF ist durch den Fokusbaum auf ${P(T.cap)} gedeckelt. Abgeschlossene Projekte (vor allem im ersten Bereich) und Radar-Treffer heben die Decke.`; }
+  else if (T.qf < 0.95) { why = `Qualität ${P(Math.min(1, v.quality))}`; tip = `Die Produktqualität drückt das Ziel um ${P(1 - T.qf)}${qWhy ? ` (${qWhy})` : ''}. Hilft: Refactoring (1 Fokus), mehr F&E, Hyperscaling pausieren.`; }
+  else if (T.pT <= T.cap) { why = 'F&E zu knapp'; tip = `Die bisherige Entwicklung trägt erst ${P(T.pT)} PMF – mit wachsendem Umsatz braucht es mehr F&E für denselben Stand. Hilft: F&E-Anteil im War Room erhöhen und Projekte im Fokusbaum abschließen.`; }
+  else { why = `Decke ${P(T.cap)}`; tip = `PMF ist durch den Fokusbaum auf ${P(T.cap)} gedeckelt. Abgeschlossene Projekte (vor allem im ersten Bereich) heben die Decke.`; }
+  if (dir === 'up') tip = `PMF steigt Richtung ${P(T.target)}. Begrenzt durch: ${why}. ` + tip;
+  else if (dir === 'dn') tip = `PMF liegt über seinem Ziel von ${P(T.target)} und sinkt langsam dorthin – z. B. nach einem Launch-Schub. Begrenzt durch: ${why}. ` + tip;
+  return { target: T.target, dir, why, tip };
+}
 // Parallele Projekte: Slots nach Phase und Team (Garage 1, Traction 2, ab Scale-Up 3, börsennotiert 3 bzw. 4 ab „Plattform“, +1 CTO, +1 COO, + Hubs; höchstens 6, als AG 7)
 export const projSlots = v => Math.min(v.status === 'public_listed' ? 7 : 6, (v.status === 'public_listed' ? 3 + ((v.cat || 0) >= 3 ? 1 : 0) : [1, 2, 3, 3][Math.min(3, v.stage || 0)]) + (v.execs && v.execs.cto ? 1 : 0) + (v.execs && v.execs.coo ? 1 : 0) + treeFx(v).slot);
 export const projRunning = v => (v.clk || []).filter(c => c.k === 'node').length;
@@ -1096,7 +1116,7 @@ function dayStep(A, v, w = 1) { // w = Anteil eines Tages (Teilschritte über de
   // F&E: Product-Market Fit und Qualität (bei Biotech: Studienfortschritt)
   v.rdSum += rdS;
   if (m.trial) { const T = TRIAL[Math.min(v.trial.phase, 3)]; if (v.trial.phase < 4) v.trial.prog = Math.min(1.2, v.trial.prog + Math.min(rdS / T.cost * (ex(v, 'cto').pmf || 1), f / (T.minQ * siteFactor(v.sites))) * treeFx(v).trial); v.pmf = clamp(v.pmf + f * 0.04 * (v.trial.phase >= 4 ? 1 : 0.3), 0, 1); }
-  else { const pT = 0.25 + 0.75 * (1 - Math.exp(-v.rdSum / (RD_NEED[v.model] * Math.pow(1 + v.arr / 2e6, 0.35)))); v.pmf = clamp(v.pmf + f * 0.35 * (ex(v, 'cto').pmf || 1) * (Math.min(pT, pmfCap(v)) * (0.6 + 0.4 * v.quality) - v.pmf) , 0.05, 1); }
+  else v.pmf = clamp(v.pmf + f * 0.35 * (ex(v, 'cto').pmf || 1) * (pmfTarget(v).target - v.pmf), 0.05, 1);
   const stress = v.hyper && v.hyper.on ? 0.07 * (ex(v, 'cto').stress || 1) : 0;
   if (stress && !v._sim && v.hypQ !== v.qi && v.quality < 0.95) { v.hypQ = v.qi; chron(v, `Hyperscaling erhöht die Serverlast – Produktqualität ${fmt(v.quality * 100, 0)} %.`, 'dn'); }
   v.quality = clamp(v.quality + f * (0.05 * (1 - v.quality) + (ex(v, 'cto').quality || 0) - stress + 0.04 * (rdShare(v) - 0.4) + effOf(v).q - 0.03 * (v.debt || 0)), 0.3, 1.15);
