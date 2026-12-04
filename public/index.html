@@ -831,6 +831,21 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
 .mg-res{display:flex;flex-direction:column;gap:6px}.mg-res p{margin:0}
 .mg-score{font:500 56px/1 var(--fn);letter-spacing:-.04em}
 @media (max-width:560px){.mg-scrim{padding:0}.mg{border-radius:0}.mg-score{font-size:44px}}
+
+/* Markt-Screener */
+.scr-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scr-bar .chips{flex:1 1 auto}
+.scr{display:grid;gap:14px;padding:14px 16px;border-radius:14px;background:var(--bg2)}
+.scr[hidden]{display:none}
+.scr-cat{display:grid;gap:6px}
+.scr .chip{background:var(--bg)}.scr .chip.on{background:var(--fg)}
+.scr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 18px}
+.scr-num{display:grid;gap:4px;min-width:0}
+.scr-mm{display:flex;align-items:center;gap:6px}
+.scr-mm .inp{background:var(--bg);padding:7px 10px;max-width:96px;font:inherit;font-family:var(--fn);font-size:14px}
+.scr-mm small{min-width:3ch}
+.scr-sort{display:flex;gap:8px;align-items:center}.scr-sort .inp{flex:1 1 auto}
+@media (max-width:560px){.scr{padding:12px}.scr-grid{grid-template-columns:1fr}.scr-mm .inp{max-width:none;flex:1 1 0}}
 </style>
 </head>
 <body>
