@@ -858,6 +858,24 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
 /* Übersicht: Gesamt / Nur Portfolio; Merkliste */
 .hero .h-mode{align-self:flex-start;margin:6px 0 2px}
 .btn.star.on{color:var(--warn);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--warn) 45%,transparent)}
+
+/* PMF-Karte im Cockpit, PMF-Marke und Wirkungs-Filter im Fokusbaum */
+.pmf-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.pmf-hd .num{font:500 28px/1.1 var(--fn);letter-spacing:-.02em}
+.pmfbar{position:relative;height:10px;border-radius:6px;background:var(--bg2);margin:10px 0 6px;overflow:visible}
+.pmfbar>i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--sys-ven)}
+.pmfbar>b{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:1px}
+.pmfbar>b.tg{background:var(--fg)}.pmfbar>b.cp{background:var(--warn)}
+.pmf-leg{display:flex;gap:12px;flex-wrap:wrap}.pmf-leg span{display:flex;align-items:center;gap:5px}.pmf-leg i{display:inline-block;width:10px;height:10px;border-radius:2px}
+.pmf-leg i.f{background:var(--sys-ven)}.pmf-leg i.tg{background:var(--fg);width:3px}.pmf-leg i.cp{background:var(--warn);width:3px}
+.pmf-det{margin-top:8px}.pmf-det summary{cursor:pointer;color:var(--fg2)}.pmf-det .lines{margin-top:6px}
+.pmf-next{margin-top:4px}.pmf-next .link{text-align:left}
+.vtflt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}.vtflt .chips{flex:1 1 auto}
+.vtflt .chip.pmf.on{background:var(--sys-ven);border-color:var(--sys-ven);color:#fff}
+.vtsvg .tpf circle{fill:var(--sys-ven);stroke:var(--bg);stroke-width:1.5}.vtsvg .tn .tpf text{font:700 8.5px var(--f);fill:#fff}
+.vtsvg.flt .te{opacity:.25}.vtsvg .tn.fo{opacity:.1}.vtsvg .tn.fm .ts{stroke-width:4}
+.vtkey i.pf{width:13px;height:13px;border:0;border-radius:50%;background:var(--sys-ven);color:#fff;font:700 8px/13px var(--f);font-style:normal;text-align:center}
+.vtfx{display:block;color:var(--fg);margin-top:2px}.vtfx.pf{color:var(--sys-ven)}
+.pftag{display:inline-block;font:700 10px/1 var(--f);padding:3px 6px;border-radius:5px;background:var(--sys-ven);color:#fff;vertical-align:1px}
 </style>
 </head>
 <body>

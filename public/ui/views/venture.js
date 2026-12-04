@@ -32,7 +32,8 @@ export function render() {
       <section class="sec"><h2>Strategy War Room ${info('fcconf')}</h2><div class="vwar" id="v-war"></div></section>
       <section class="sec"><h2>Board-Berichte · Plan vs. Ist ${info('planist')}</h2><canvas class="bars" id="v-bars" aria-label="ARR je Quartal"></canvas><div class="tbl vq" id="v-q" style="margin-top:8px"></div></section>
     </div><aside class="stack">
-      <section class="sec" style="border-top:0;padding-top:0"><h2>Hintergrund & Risiken ${info('cyc')}</h2><div id="v-cyc"></div></section>
+      <section class="sec" style="border-top:0;padding-top:0"><h2>Product-Market Fit ${info('pmf')}</h2><div id="v-pmf"></div></section>
+      <section class="sec"><h2>Hintergrund & Risiken ${info('cyc')}</h2><div id="v-cyc"></div></section>
       <section class="sec"><h2>Firmen-Puls</h2><div id="v-pulse"></div></section>
       <section class="sec"><h2>Unit Economics</h2><div class="lines" id="v-unit"></div></section>
       <section class="sec"><h2>Firmen-Ticker</h2><ul class="vtick" id="v-tick"></ul></section>
@@ -55,6 +56,29 @@ actions.vtab = el => { S.UI.vTab = el.dataset.v; document.querySelectorAll('[dat
 
 /* ---------- Fokus-Leiste (mit Vorschau beim Hovern über eine Aktion) ---------- */
 const focusBar = v => { const fm = E.focusMax(v), f = v.focus || 0, n = Math.max(fm, Math.ceil(f - 1e-9)); return `<div class="vfoc" id="v-focus"><span>Fokus ${info('focus')}</span><span class="segs">${Array.from({ length: n }, (_, i) => `<i class="${i < f ? 'on' : ''}${i >= fm ? ' ot' : ''}"></i>`).join('')}</span><b>${fmt(f, f % 1 ? 1 : 0)} / ${fm}</b><span class="small">${f > fm ? `+${fmt(f - fm, (f - fm) % 1 ? 1 : 0)} Überstunden · ` : ''}+${fmt(E.focusRegen(v), E.focusRegen(v) % 1 ? 1 : 0)} je Handelstag</span></div>`; };
+// Product-Market Fit: Stand, Ziel, Decke, Tempo, Engpass und die nächsten PMF-Projekte (nur bei Änderung neu zeichnen)
+const pt = x => fmt(x * 100, 1).replace(/,0$/, '');
+function pmfUpdate(v) {
+  const box = $('#v-pmf'); if (!box) return; const I = E.pmfInfo(v), k = JSON.stringify([I, v.quality, v.focus, (v.clk || []).length, Object.keys(v.nodes || {}).length, (v.radar || []).join()]); if (box.dataset.k === k) return; box.dataset.k = k;
+  const T = E.treeOf(v), next = T.lanes.flatMap(L => L.nodes).filter(N => { const st = nodeState(v, N); return (st === 'av' || st === 'wait' || st === 'run') && E.nodePmf(v, N).key; })
+    .map(N => { const p = E.nodePmf(v, N); return { N, p, st: nodeState(v, N), w: p.cap + 1.5 * p.now }; }).sort((a, b) => b.w - a.w).slice(0, 3);
+  const nx = next.length ? `<div class="lines pmf-next">${next.map(({ N, p, st }) => `<div><span><button class="link" data-a="vtnode" data-v="${N.id}">${esc(N.name)}</button><small class="fg2" style="display:block">${st === 'wait' ? 'fertig – launchen' : st === 'run' ? 'in Entwicklung' : 'startbar'}</small></span><b class="up">${[p.now ? `+${pt(p.now)} PMF` : '', p.cap > 0.02 ? `Decke +${pt(p.cap)}` : ''].filter(Boolean).join(' · ')}</b></div>`).join('')}</div>` : '';
+  const show = `<button class="btn sm ghost" data-a="pmftree">Im Fokusbaum zeigen</button>`;
+  if (I.trial) { box.innerHTML = `<div class="pmf-hd"><b class="num">${pctx(I.pmf)}</b><span class="small fg2">Studienphase ${I.phase} von 4</span></div><div class="pmfbar"><i style="width:${(I.pmf * 100).toFixed(1)}%"></i></div>
+    <p class="small fg2" style="margin:8px 0">Bei Biotech wächst der PMF nicht über F&E, sondern sprunghaft: jede bestandene Studienphase +12, jedes fertige Projekt +3, Radar-Treffer +5. Eine gescheiterte Studie kostet −20.</p>${nx ? `<b class="small">Nächste PMF-Projekte</b>${nx}` : ''}<div class="vbtns" style="justify-content:flex-start">${show}</div>`; return; }
+  const dpd = I.day * 100, trend = Math.abs(dpd) < 0.005 ? 'stabil' : `${dpd > 0 ? '+' : '−'}${fmt(Math.abs(dpd), Math.abs(dpd) < 0.1 ? 2 : 1)} Pkt. je Tag`;
+  const lim = I.lim === 'rd' ? `<b>Engpass F&E:</b> Die F&E-Reife (${pctx(I.pT)}) liegt unter der Decke. Noch rund ${kE(I.rdMiss)} F&E-Ausgaben, bis sie die Decke erreicht – ein höherer F&E-Anteil im „Kurs setzen“ beschleunigt das.`
+    : `<b>Engpass Decke:</b> Die F&E-Reife reicht – jetzt hebt nur eine höhere Decke den PMF: Produkt-Projekte launchen${I.core < 3 ? ` (noch ${3 - I.core} × +17)` : ''}, Radar-Treffer${I.hits < 4 ? ` (noch ${4 - I.hits} × +5)` : ''}, jedes weitere aktive Projekt +1,5.`;
+  const ql = I.qf < 0.97 ? `<p class="small" style="margin:6px 0 0"><b>Qualität ${pctx(v.quality)}</b> drückt das Ziel um ${fmt((1 - I.qf) * 100, 0)} % – Produkt-Sprint, Support-Tickets oder weniger Tech Debt helfen.</p>` : '';
+  const mk = (x, c, l) => `<b class="${c}" style="left:${Math.min(100, x * 100).toFixed(1)}%" title="${l}"></b>`;
+  box.innerHTML = `<div class="pmf-hd"><b class="num">${pctx(I.pmf)}</b><span class="small ${I.day > 0.00005 ? 'up' : I.day < -0.00005 ? 'dn' : 'fg2'}">${trend} → Ziel ${pctx(I.target)}</span></div>
+    <div class="pmfbar" role="img" aria-label="PMF ${pctx(I.pmf)}, Ziel ${pctx(I.target)}, Decke ${pctx(I.cap)}"><i style="width:${(I.pmf * 100).toFixed(1)}%"></i>${mk(I.target, 'tg', 'Ziel')}${mk(I.cap, 'cp', 'Decke')}</div>
+    <div class="pmf-leg small fg2"><span><i class="f"></i>PMF</span><span><i class="tg"></i>Ziel ${pctx(I.target)}</span><span><i class="cp"></i>Decke ${pctx(I.cap)}</span><span>F&E-Reife ${pctx(I.pT)}</span></div>
+    <p class="small" style="margin:8px 0 0">${lim}</p>${ql}
+    <details class="pmf-det"><summary class="small">Woraus die Decke besteht</summary><div class="lines">${I.parts.map(([l, x]) => `<div><span>${esc(l)}</span><b>${x > 0 ? '+' : ''}${pt(x)} Pkt.</b></div>`).join('')}<div><span><b>Decke</b> (höchstens 100)</span><b>${pctx(I.cap)}</b></div></div><p class="small fg2" style="margin:6px 0 0">Ziel = kleinerer Wert aus F&E-Reife und Decke × Qualitätsfaktor (${fmt(I.qf * 100, 0)} %). Der PMF zieht jeden Tag ein Stück zum Ziel nach – nach oben wie nach unten.</p></details>
+    ${nx ? `<b class="small" style="display:block;margin-top:10px">Nächste PMF-Projekte</b>${nx}` : ''}<div class="vbtns" style="justify-content:flex-start;margin-top:8px">${show}</div>`;
+}
+actions.pmftree = () => { S.UI.vtF = 'pmf'; if (S.UI.vTab && S.UI.vTab !== 'cockpit') { const b = document.querySelector('[data-a="vtab"][data-v="cockpit"]'); if (b) b.click(); } treeUpdate(S.A.venture); const t = $('#v-tree'); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
 // Deep Work: Tagesstand und Einstieg ins Minigame (nur bei Änderung neu zeichnen)
 function dwUpdate(v) {
   const box = $('#v-dw'); if (!box) return; const t = E.mgToday(v), k = [t.e, t.we, t.b, t.best, v.focus, E.focusMax(v)].join('|'); if (box.dataset.k === k) return; box.dataset.k = k;
@@ -117,7 +141,7 @@ export function update() {
       <div><span>Abwanderung ${info('churn')}</span><b class="num ${u.churn > 0.12 ? 'dn' : ''}">${pctx(u.churn, 1)}</b><small>pro Quartal</small></div></div>
     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px">${focusBar(v)}${ambient(v)}</div>${benchLine(v)}${nextStep(v)}
     ${v.cash < 0 ? `<div class="alert" style="margin-top:14px"><div class="t"><b>Die Kasse ist leer</b>Lege Kapital ein, nimm eine Finanzierung an oder senke im War Room die Ausgaben – nach drei Quartalen im Minus ist ${esc(v.name)} insolvent.</div></div>` : rw < 6 ? `<div class="alert amb" style="margin-top:14px"><div class="t"><b>Runway unter 6 Monaten</b>Plane die nächste Finanzierung oder senke im War Room das Tempo.</div></div>` : ''}`;
-  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); relUpdate(v); todoUpdate(v); dwUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); catUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
+  pulseUpdate(v); warUpdate(v); tacticsUpdate(v); duelUpdate(v, u); clocksUpdate(v); cycUpdate(v, u); treeUpdate(v); pmfUpdate(v); relUpdate(v); todoUpdate(v); dwUpdate(v); pmfUpdate(v); okrUpdate(v); opsUpdate(v); expUpdate(v); catUpdate(v); leakUpdate(v); stakeUpdate(v); officeUpdate(v);
   const ltvTone = u.ratio >= 3 ? 'up' : u.ratio >= 1 ? 'amb' : 'dn';
   $('#v-unit').innerHTML = `<div><span>Kunden</span><b class="num">${fmt(v.customers, v.customers < 100 ? 1 : 0)}</b></div>
     <div><span>Kundenakquisekosten (CAC) ${info('cac')}</span><b class="num">${fmtE(u.cac, 0)}</b></div>
@@ -402,6 +426,13 @@ function cycUpdate(v, u) {
 const dp = x => Math.abs(Math.round(x * 1000) / 10 % 1) > 0.04 ? 1 : 0, sg = x => sgn(x - 1, dp(x - 1));
 const FXT = (v, N, fx = N.fx) => Object.entries(fx).map(([k, x]) => ({ cac: `Kundenkosten ${sg(x)}`, arpu: `Umsatz/Kunde ${sg(x)}`, churn: `Abwanderung ${sg(x)}`, conv: `Abschlüsse ${sg(x)}`, gm: `Marge ${x > 0 ? '+' : '−'}${fmt(Math.abs(x) * 100, dp(x))} Pkt.`, net: `Netzwerkeffekt +${fmt(x * 100, 0)}`, capU: `Kapazität ${sg(x)}`, opex: `Fixkosten ${sg(x)}`, plat: 'keine Komplexitätsstrafe', pat: `Patent ${kE(x * (1 + v.stage))}`, trial: `Studientempo ${sg(x)}`, pmf: `PMF-Decke +${fmt(x * 100, dp(x))} Pkt.`,
   fmax: `Fokus-Maximum +${fmt(x, x % 1 ? 1 : 0)}`, freg: `Fokus +${fmt(x, 2)} je Tag`, slot: `+${fmt(x, 0)} Projekt-Slot`, speed: `Projekttempo ${sg(x)}`, ipo: `IPO-Schwelle −${fmt(x * 100, 0)} %` }[k])).filter(Boolean).join(' · ');
+// Filter „Was verbessert das Projekt?“: Gruppen von Effekt-Schlüsseln; PMF umfasst auch Decke durch Produkt-Launches und Radar-Treffer
+const VTF = [['pmf', 'PMF'], ['cac', 'Kundenkosten', ['cac']], ['arpu', 'Umsatz je Kunde', ['arpu']], ['churn', 'Abwanderung', ['churn']], ['conv', 'Abschlüsse', ['conv']], ['gm', 'Marge', ['gm']], ['net', 'Netzwerkeffekt', ['net']], ['capU', 'Kapazität', ['capU', 'plat']], ['opex', 'Fixkosten', ['opex']], ['trial', 'Studientempo', ['trial']], ['focus', 'Fokus', ['fmax', 'freg']], ['slot', 'Slots & Tempo', ['slot', 'speed']], ['ipo', 'Börsengang', ['ipo']], ['pat', 'Patente', ['pat']]];
+// PMF-relevant: Radar-Treffer, eigener PMF-Effekt, Biotech-Bonus überall; „eines der ersten drei Produkt-Projekte“ nur, wenn gerade erreichbar (startbar, in Arbeit, wartet auf Launch)
+const pmfKey = (v, N, st = nodeState(v, N)) => { if (st === 'fk' || st === 'act') return false; /* aktive Projekte wirken schon, abgewählte Gabeln gar nicht */ const p = E.nodePmf(v, N); return p.now > 0 || !!N.fx.pmf || (p.cap >= E.PMF_CORE - 1e-9 && (st === 'av' || st === 'run' || st === 'wait')); };
+const vtMatch = (v, N, f) => { if (!f) return true; if (f === 'pmf') return pmfKey(v, N) || !!(N.fx.pmf && nodeState(v, N) === 'act'); const g = VTF.find(x => x[0] === f); return !!g && g[2].some(k => N.fx[k] !== undefined && E.fxGood(k, N.fx[k])); };
+const vtFilters = v => { const all = E.treeOf(v).lanes.flatMap(L => L.nodes); return VTF.filter(([k]) => k === 'pmf' || all.some(N => vtMatch(v, N, k))); };
+const pmfWhy = (v, N) => { if (!pmfKey(v, N)) return ''; return E.nodePmf(v, N).why.join(' · '); };
 const TL = {}, TR0 = 72, TW = 620, RING_AT = [0.2, 0.8, 0.38, 0.64, 0.5]; // Ring 7 (a, b), Ring 8, Ring 9, Meister: Anteil am Bogen des Bereichs // Layout je Modell: Radius der Nabe, Abstand je Tiefe, halbe Canvas-Breite
 function treeLayout(v) {
   if (TL[v.model]) return TL[v.model];
@@ -421,7 +452,7 @@ const nodeState = (v, N) => { const st = (v.nodes || {})[N.id]; if (st && st.d) 
 const ST_NAME = { act: 'aktiv', wait: 'fertig · wartet auf Launch', run: 'in Entwicklung', av: 'startbar', lk: 'Voraussetzung fehlt', fk: 'anderer Weg gewählt' };
 const r1 = x => Math.round(x * 10) / 10;
 function treeSVG(v) {
-  const T = E.treeOf(v), P = treeLayout(v), all = T.lanes.flatMap(L => L.nodes), done = all.filter(N => ((v.nodes || {})[N.id] || {}).d).length, edges = [], nodes = [];
+  const flt = S.UI.vtF || '', T = E.treeOf(v), P = treeLayout(v), all = T.lanes.flatMap(L => L.nodes), done = all.filter(N => ((v.nodes || {})[N.id] || {}).d).length, edges = [], nodes = [];
   const at = (a, r) => `${r1(r * Math.cos(a))},${r1(r * Math.sin(a))}`;
   for (const N of all) {
     const p = P[N.id], st = nodeState(v, N), inl = N.req.filter(r => r.startsWith(N.ln + ':'));
@@ -435,11 +466,11 @@ function treeSVG(v) {
         : `<path class="te x${ok ? ' on' : ''}" style="--c:var(--t${q.li})" data-e="${N.id}" data-f="${r}" d="M${r1(q.x)},${r1(q.y)}Q${r1(mx * 0.55)},${r1(my * 0.55)} ${r1(p.x)},${r1(p.y)}"/>`);
     }
     const run = (v.clk || []).find(c => c.k === 'node' && c.ln === N.ln && c.n === N.k), s = 17, hit = N.tags.some(t => (v.radar || []).includes(t)) && st !== 'act' && st !== 'wait';
-    const rk = E.nodeRank(v, N), sv = (v.nodes || {})[N.id] || {}, upOk = rk && !run && !E.nodeUp(v, N), wt = st === 'wait' || sv.rp;
+    const rk = E.nodeRank(v, N), sv = (v.nodes || {})[N.id] || {}, upOk = rk && !run && !E.nodeUp(v, N), wt = st === 'wait' || sv.rp, pw = st === 'fk' ? '' : pmfWhy(v, N), fo = flt && !vtMatch(v, N, flt);
     const badge = N.rep ? `<text class="tr" x="${r1(p.x)}" y="${r1(p.y + s + 12)}">∞ ${rk}</text>` : rk > 1 || sv.rp ? `<text class="tr" x="${r1(p.x)}" y="${r1(p.y + s + 12)}">${E.ROMAN[rk]}${sv.rp ? '→' + E.ROMAN[sv.rp] : ''}</text>` : '';
     const shape = N.rep ? `<circle class="ts" cx="${r1(p.x)}" cy="${r1(p.y)}" r="${s + 1}"/>` : N.ship ? `<path class="ts" d="M${r1(p.x)},${r1(p.y - s - 1)}l${r1(s * 0.92)},${s / 2}v${s}l${-r1(s * 0.92)},${s / 2}l${-r1(s * 0.92)},${-s / 2}v${-s}z"/>` : `<rect class="ts" x="${r1(p.x - s + 2)}" y="${r1(p.y - s + 2)}" width="${2 * s - 4}" height="${2 * s - 4}" rx="5"/>`;
     const prog = run ? `<circle class="tp" cx="${r1(p.x)}" cy="${r1(p.y)}" r="${s + 5}" pathLength="100" stroke-dasharray="${r1(run.s / run.S * 100)} 100" transform="rotate(-90 ${r1(p.x)} ${r1(p.y)})"/>` : '';
-    nodes.push(`<g class="tn ${st}${run && st !== 'run' ? ' run' : ''}${N.rep ? ' tm' : ''}" style="--c:var(--t${p.li})" data-a="vtnode" data-v="${N.id}" tabindex="0" role="button" aria-label="${esc(N.name)}: ${ST_NAME[st]}${rk ? `, ${N.rep ? `Meisterstufe ${rk}` : `Stufe ${E.ROMAN[rk]}`}` : ''}"><title>${esc(N.name)} – ${ST_NAME[st]}${rk ? ` · ${N.rep ? `Meisterstufe ${rk}` : `Ausbaustufe ${E.ROMAN[rk]}`}` : ''}${upOk ? ' · ausbaubar' : ''}</title>${prog}${shape}<text x="${r1(p.x)}" y="${r1(p.y + 3.5)}">${esc(N.ic)}</text>${badge}${wt ? `<circle class="tw" cx="${r1(p.x + s - 2)}" cy="${r1(p.y - s + 2)}" r="4.5"/>` : upOk ? `<g class="tu"><circle cx="${r1(p.x + s - 2)}" cy="${r1(p.y - s + 2)}" r="6"/><text x="${r1(p.x + s - 2)}" y="${r1(p.y - s + 5.5)}">↑</text></g>` : ''}${hit ? `<circle class="th" cx="${r1(p.x - s + 2)}" cy="${r1(p.y + s - 2)}" r="4"/>` : ''}</g>`);
+    nodes.push(`<g class="tn ${st}${run && st !== 'run' ? ' run' : ''}${N.rep ? ' tm' : ''}${fo ? ' fo' : ''}${flt && !fo ? ' fm' : ''}" style="--c:var(--t${p.li})" data-a="vtnode" data-v="${N.id}" tabindex="0" role="button" aria-label="${esc(N.name)}: ${ST_NAME[st]}${rk ? `, ${N.rep ? `Meisterstufe ${rk}` : `Stufe ${E.ROMAN[rk]}`}` : ''}"><title>${esc(N.name)} – ${ST_NAME[st]}${rk ? ` · ${N.rep ? `Meisterstufe ${rk}` : `Ausbaustufe ${E.ROMAN[rk]}`}` : ''}${upOk ? ' · ausbaubar' : ''}${pw ? ' · PMF: ' + esc(pw) : ''}</title>${prog}${shape}<text x="${r1(p.x)}" y="${r1(p.y + 3.5)}">${esc(N.ic)}</text>${badge}${wt ? `<circle class="tw" cx="${r1(p.x + s - 2)}" cy="${r1(p.y - s + 2)}" r="4.5"/>` : upOk ? `<g class="tu"><circle cx="${r1(p.x + s - 2)}" cy="${r1(p.y - s + 2)}" r="6"/><text x="${r1(p.x + s - 2)}" y="${r1(p.y - s + 5.5)}">↑</text></g>` : ''}${hit ? `<circle class="th" cx="${r1(p.x - s + 2)}" cy="${r1(p.y + s - 2)}" r="4"/>` : ''}${pw ? `<g class="tpf"><circle cx="${r1(p.x - s + 2)}" cy="${r1(p.y - s + 2)}" r="6.5"/><text x="${r1(p.x - s + 2)}" y="${r1(p.y - s + 5.5)}">P</text></g>` : ''}</g>`);
   }
   const labels = T.lanes.map((L, li) => { const a = P['@' + L.k].a, r = TW - 22, x = r * Math.cos(a), y = r * Math.sin(a) - (Math.abs(Math.cos(a)) > 0.3 ? 40 : 0), n = E.laneDone(v, L.k); // seitlich über dem Meisterknoten
     return `<text class="tl" style="--c:var(--t${li})" x="${r1(x)}" y="${r1(y)}" text-anchor="${Math.abs(Math.cos(a)) < 0.3 ? 'middle' : Math.cos(a) > 0 ? 'end' : 'start'}">${esc(L.name)} · ${n}/${L.nodes.length}</text>`; }).join('');
@@ -448,12 +479,12 @@ function treeSVG(v) {
   const nm = (v.name || 'Startup').slice(0, 16), runN = E.projRunning(v), sl = E.projSlots(v);
   const hub = `<g class="thub"><circle r="${TR0 - 18}"/><text y="-12" class="b">${esc(nm)}</text><text y="6">${done} / ${all.length} · ${fmt(done / all.length * 100, 0)} %</text><text y="22" class="s">${runN} / ${sl} Slots</text></g>`;
   const z = S.UI.vtZ || { z: 1, x: 0, y: 0 }, w = 2 * TW / z.z;
-  return `<svg class="vtsvg" viewBox="${r1(z.x - w / 2)} ${r1(z.y - w / 2)} ${r1(w)} ${r1(w)}" role="group" aria-label="Fokusbaum">${rings}${edges.join('')}${hub}${nodes.join('')}${labels}</svg>`;
+  return `<svg class="vtsvg${flt ? ' flt' : ''}" viewBox="${r1(z.x - w / 2)} ${r1(z.y - w / 2)} ${r1(w)} ${r1(w)}" role="group" aria-label="Fokusbaum">${rings}${edges.join('')}${hub}${nodes.join('')}${labels}</svg>`;
 }
 function treeList(v) {
-  const T = E.treeOf(v);
-  return `<div class="vtlist">${T.lanes.map((L, li) => `<details ${[].concat(S.UI.vtOpen || []).includes(L.k) ? 'open' : ''} data-ln="${L.k}"><summary style="--c:var(--t${li})"><i></i><b>${esc(L.name)}</b><small>${E.laneDone(v, L.k)} / ${L.nodes.length}</small></summary>
-    ${[...L.nodes].sort((a, b) => a.d - b.d).map(N => { const st = nodeState(v, N); return `<button class="vtrow ${st}" data-a="vtnode" data-v="${N.id}" style="--c:var(--t${li})"><span class="ic">${esc(N.ic)}</span><span><b>${esc(N.name)}${E.nodeRank(v, N) ? ` <small class="fg2">${N.rep ? `∞ Stufe ${E.nodeRank(v, N)}` : E.ROMAN[E.nodeRank(v, N)]}</small>` : ''}</b><small>${ST_NAME[st]}${E.nodeRank(v, N) && !E.nodeUp(v, N) ? ' · ausbaubar ↑' : ''} · ${N.rep ? 'Meisterprojekt' : `Tiefe ${N.d}`}${N.ring && !N.rep ? ` · Ring ${E.RING_NAME[N.ring]}` : ''}${N.ship && !N.rep ? ' · Feature' : ' · intern'}</small></span></button>`; }).join('')}</details>`).join('')}</div>`;
+  const T = E.treeOf(v), flt = S.UI.vtF || '';
+  return `<div class="vtlist">${T.lanes.map((L, li) => { const ns = L.nodes.filter(N => vtMatch(v, N, flt)); if (flt && !ns.length) return ''; return `<details ${flt || [].concat(S.UI.vtOpen || []).includes(L.k) ? 'open' : ''} data-ln="${L.k}"><summary style="--c:var(--t${li})"><i></i><b>${esc(L.name)}</b><small>${flt ? `${ns.length} passend · ` : ''}${E.laneDone(v, L.k)} / ${L.nodes.length}</small></summary>
+    ${[...ns].sort((a, b) => a.d - b.d).map(N => { const st = nodeState(v, N), pw = st === 'fk' ? '' : pmfWhy(v, N); return `<button class="vtrow ${st}" data-a="vtnode" data-v="${N.id}" style="--c:var(--t${li})"><span class="ic">${esc(N.ic)}</span><span><b>${esc(N.name)}${E.nodeRank(v, N) ? ` <small class="fg2">${N.rep ? `∞ Stufe ${E.nodeRank(v, N)}` : E.ROMAN[E.nodeRank(v, N)]}</small>` : ''}</b><small>${ST_NAME[st]}${E.nodeRank(v, N) && !E.nodeUp(v, N) ? ' · ausbaubar ↑' : ''} · ${N.rep ? 'Meisterprojekt' : `Tiefe ${N.d}`}${N.ring && !N.rep ? ` · Ring ${E.RING_NAME[N.ring]}` : ''}${N.ship && !N.rep ? ' · Feature' : ' · intern'}</small>${flt ? `<small class="vtfx">${esc(flt === 'pmf' ? pw || FXT(v, N, { pmf: N.fx.pmf || 0 }) : FXT(v, N))}</small>` : pw ? `<small class="vtfx pf">PMF: ${esc(pw)}</small>` : ''}</span></button>`; }).join('')}</details>`; }).join('') || '<p class="note">Kein Projekt verbessert diesen Wert.</p>'}</div>`;
 }
 function treeUpdate(v) {
   const box = $('#v-tree'); if (!box) return; const R = v.radar || [], T = E.treeOf(v);
@@ -462,8 +493,8 @@ function treeUpdate(v) {
   const slotBar = `<div class="vslots"><span>Projekte ${info('focustree')}</span><span class="segs">${Array.from({ length: slots }, (_, i) => `<i class="${i < runs.length ? 'on' : ''}"></i>`).join('')}</span><b>${runs.length} / ${slots} Slots</b><small class="fg2">${runs.length ? `F&E-Budget deckt ${rd.full} von ${rd.n} Projekt${rd.n === 1 ? '' : 'en'} voll${rd.full < rd.n ? ` · Ø ${pctx(rd.avg)} Tempo – höherer F&E-Anteil im War Room beschleunigt` : ''}` : 'Mehr Slots: nächste Phase, CTO, COO oder Engineering-Hubs'}</small></div>`;
   const legend = `<div class="vtleg">${T.lanes.map((L, li) => `<button data-a="vtlane" data-v="${li}" style="--c:var(--t${li})"><i></i>${esc(L.name)} <small>${E.laneDone(v, L.k)}/${L.nodes.length}</small></button>`).join('')}</div>`;
   const tools = `<div class="vttools"><div class="seg" style="margin:0"><button data-a="vtview" data-v="" class="${list ? '' : 'on'}">Baum</button><button data-a="vtview" data-v="1" class="${list ? 'on' : ''}">Liste</button></div>${list ? '' : '<span class="zb"><button class="btn sm ghost" data-a="vtzoom" data-v="1" aria-label="Vergrößern">+</button><button class="btn sm ghost" data-a="vtzoom" data-v="-1" aria-label="Verkleinern">−</button><button class="btn sm ghost" data-a="vtzoom" data-v="0">Ganz</button></span>'}</div>`;
-  const key = '<p class="vtkey small fg2"><span><i class="hx"></i>Feature (Launch nötig)</span><span><i class="sq"></i>intern (wirkt sofort)</span><span><i class="ln"></i>Querverbindung</span><span><i class="wt"></i>wartet auf Launch</span><span><i class="ht"></i>Radar-Treffer</span><span><b class="up">↑</b> ausbaubar</span><span>II–V Ausbaustufe · ∞ Meister</span><span>Bereich oben antippen = heranzoomen, gezoomt ziehen = verschieben</span></p>';
-  const html = `<div class="vradar">${R.map(k => `<span title="${esc(E.RADAR[k].desc)}">${esc(E.RADAR[k].name)}</span>`).join('')}<small class="fg2" style="align-self:center">Kunden-Radar ${info('radar')}</small></div>${slotBar}${tools}${list ? treeList(v) : `${legend}<div class="vtwrap${(S.UI.vtZ || {}).z > 1 ? ' zm' : ''}" id="vt-wrap">${treeSVG(v)}</div>${key}`}
+  const key = '<p class="vtkey small fg2"><span><i class="hx"></i>Feature (Launch nötig)</span><span><i class="sq"></i>intern (wirkt sofort)</span><span><i class="ln"></i>Querverbindung</span><span><i class="wt"></i>wartet auf Launch</span><span><i class="ht"></i>Radar-Treffer</span><span><i class="pf">P</i>erhöht PMF</span><span><b class="up">↑</b> ausbaubar</span><span>II–V Ausbaustufe · ∞ Meister</span><span>Bereich oben antippen = heranzoomen, gezoomt ziehen = verschieben</span></p>';
+  const html = `<div class="vradar">${R.map(k => `<span title="${esc(E.RADAR[k].desc)}">${esc(E.RADAR[k].name)}</span>`).join('')}<small class="fg2" style="align-self:center">Kunden-Radar ${info('radar')}</small></div>${slotBar}${tools}${fltBar(v)}${list ? treeList(v) : `${legend}<div class="vtwrap${(S.UI.vtZ || {}).z > 1 ? ' zm' : ''}" id="vt-wrap">${treeSVG(v)}</div>${key}`}
     <p class="small fg2" style="margin:8px 0 0">${(v.hits || 0) + (v.miss || 0) ? `<b>Radar-Trefferquote: ${v.hits || 0} von ${(v.hits || 0) + (v.miss || 0)} Projekten am Markt</b>. ` : ''}Die ersten drei gelaunchten Projekte in „${esc(T.lanes[0].name)}“ heben die PMF-Decke um je 17 Pkt., jedes weitere aktive Projekt um 1,5 Pkt. (jetzt ${pctx(E.pmfCap(v))}) und die Abschlussquote um 1,5 % je aktiver Stufe (bis 30). Fertige Projekte lassen sich in Ausbaustufen bis V verstärken (↑), die äußeren Ringe öffnen sich mit Scale-Up, Börsengang und „Plattform“, Meisterprojekte (∞) laufen endlos. Tippe einen Knoten an für Details. ${info('rank')} ${info('ring')} ${info('master')} ${info('crosslink')} ${info('orgbranch')}</p>${backlogHTML(v)}`;
   if (box._h !== html) { box.innerHTML = html; box._h = html; } // nur bei Änderung neu bauen: Scroll, Fokus und Aufklappen bleiben erhalten
   treePanBind();
@@ -491,6 +522,12 @@ function treePanBind() {
 }
 actions.vtzoom = el => { const z = vtZ(), d = +el.dataset.v; if (!d) { z.z = 1; z.x = 0; z.y = 0; } else z.z *= d > 0 ? 1.5 : 1 / 1.5; vtClamp(); vtApply(); };
 actions.vtlane = el => { const v = S.A.venture, P = treeLayout(v), L = E.treeOf(v).lanes[+el.dataset.v], a = P['@' + L.k].a, z = vtZ(); if (S.UI.vtL === L.k && z.z > 1) { z.z = 1; z.x = 0; z.y = 0; S.UI.vtL = null; } else { z.z = 1.9; z.x = Math.cos(a) * TW * 0.5; z.y = Math.sin(a) * TW * 0.5; S.UI.vtL = L.k; } vtClamp(); vtApply(); };
+// Filter-Leiste: welche Projekte verbessern welchen Wert
+function fltBar(v) {
+  const f = S.UI.vtF || '', all = E.treeOf(v).lanes.flatMap(L => L.nodes), n = f ? all.filter(N => vtMatch(v, N, f) && nodeState(v, N) !== 'fk').length : 0;
+  return `<div class="vtflt"><span class="small fg2">Verbessert:</span><div class="chips" role="group" aria-label="Projekte nach Wirkung filtern"><button class="chip${f ? '' : ' on'}" aria-pressed="${!f}" data-a="vtflt" data-v="">Alle</button>${vtFilters(v).map(([k, l]) => `<button class="chip${f === k ? ' on' : ''}${k === 'pmf' ? ' pmf' : ''}" aria-pressed="${f === k}" data-a="vtflt" data-v="${k}">${esc(l)}</button>`).join('')}</div>${f ? `<span class="small fg2">${n} Projekt${n === 1 ? '' : 'e'}</span>` : ''}</div>`;
+}
+actions.vtflt = el => { S.UI.vtF = el.dataset.v || ''; treeUpdate(S.A.venture); };
 actions.vtview = el => { S.UI.vtList = !!el.dataset.v; treeUpdate(S.A.venture); };
 // Detailblatt eines Knotens: Wirkung, Voraussetzungen, Dauer/Budget, Start (Sauber/MVP) bzw. Umbau an einer Gabel
 actions.vtnode = el => {
@@ -501,6 +538,7 @@ actions.vtnode = el => {
   const rk = E.nodeRank(v, N), why = rk ? E.nodeUp(v, N) : null, up = rk && !why, go = st === 'av' || up, stg = r => N.rep ? `Meisterstufe ${r}` : `Ausbaustufe ${E.ROMAN[r]}`;
   const fxNow = rk ? FXT(v, N, E.nodeFxAt(N, rk)) : FXT(v, N), fxNext = rk && (N.rep || rk < (N.max || 5)) ? FXT(v, N, E.nodeFxAt(N, rk + 1)) : '';
   const body = `<p class="small" style="margin:0 0 6px">${esc(N.desc)}</p><p class="small" style="margin:0 0 6px">${rk ? `${stg(rk)}: ` : ''}<b>${esc(fxNow || '–')}</b>${fxNext ? `<br><span class="fg2">${stg(rk + 1)}:</span> <b class="up">${esc(fxNext)}</b>${why && why !== 'run' ? ` <small class="fg2">(${esc(E.upText(v, N, why))})</small>` : ''}` : rk && !N.rep ? ' <small class="fg2">· höchste Stufe</small>' : ''}</p>
+    ${pmfWhy(v, N) ? `<p class="small" style="margin:0 0 6px"><span class="pftag">PMF</span> ${esc(pmfWhy(v, N))}${N.ship && !N.rep && !E.vm(v).trial ? ' <span class="fg2">(Decke erst nach dem Launch)</span>' : ''}</p>` : ''}
     <p class="small fg2" style="margin:0 0 6px">${esc(L.name)} · ${N.rep ? 'Meisterprojekt (endlos)' : `Tiefe ${N.d}${N.max === 1 ? ' · nicht ausbaubar' : ''}`} · ${N.ship && !N.rep ? 'Feature: wirkt erst nach dem Launch (auch jede neue Stufe)' : 'intern: wirkt sofort nach Fertigstellung'} · ${N.tags.map(t => `<span class="${(v.radar || []).includes(t) ? 'up' : ''}">${esc(E.RADAR[t].name)}</span>`).join(', ')}</p>
     ${reqs ? `<ul class="vtreq">${reqs}</ul>` : ''}${sib.length ? `<p class="small fg2" style="margin:0 0 6px">Gabelung: schließt ${sib.map(O => `„${esc(O.name)}“`).join(', ')} aus – Umbauen öffnet sie wieder.</p>` : ''}
     ${up && N.x ? `<p class="small" style="margin:0 0 6px"><button class="btn sm ghost" data-a="vtrepath" data-v="${N.id}">Stattdessen umbauen …</button></p>` : ''}
@@ -752,7 +790,7 @@ function ceoHTML(v) {
     <section class="sec"><h2>Nächster Launch ${info('release')}</h2><div id="v-rel"></div></section>
     <section class="sec"><h2>Gerüchteküche ${info('rumor')}</h2><div id="v-leak"></div></section>
     <section class="sec"><h2>Firmen-Ticker</h2><ul class="vtick" id="v-tick"></ul></section>
-  </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
+  </div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Product-Market Fit ${info('pmf')}</h2><div id="v-pmf"></div></section><section class="sec"><h2>Kapital an Aktionäre</h2><div id="c-cap"></div></section>
     <section class="sec"><h2 id="v-inbox-h">Entscheidungen</h2><div id="v-inbox"></div></section>
     <section class="sec"><h2>Marktgröße & Durchbruch ${info('breakout')}</h2><div id="v-cat"></div></section>
     <section class="sec"><h2>Expansion ${info('expand')}</h2><div id="v-exp"></div></section>

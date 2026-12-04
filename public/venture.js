@@ -513,6 +513,7 @@ export const RANK_K = 0.35;
 export const rankMul = (N, r) => N.rep ? Math.min(r, MASTER_SOFT) + Math.max(0, r - MASTER_SOFT) / 2 : 1 + RANK_K * (Math.max(1, r) - 1);
 // Wirkung eines Knotens bei Stufe r (für Detailblatt und Berater)
 const LOWER = new Set(['cac', 'churn', 'opex']); // hier ist kleiner besser
+export const fxGood = (key, x) => good(key, x); // Verbessert der Effekt den Wert? (Filter im Fokusbaum)
 const good = (key, x) => ADD.has(key) ? x > 0 : LOWER.has(key) ? x < 1 : x > 1;
 // Nur die Vorteile wachsen mit der Stufe – Nachteile (etwa weniger Abschlüsse bei Enterprise) bleiben wie auf Stufe I
 export function nodeFxAt(N, r) { const k = rankMul(N, r), o = {}; for (const key in N.fx) { const x = N.fx[key]; o[key] = !good(key, x) ? x : ADD.has(key) ? x * k : N.rep ? Math.pow(x, k) : 1 + (x - 1) * k; } return o; }
@@ -548,6 +549,33 @@ function treeFxCalc(v, ns) {
 }
 // PMF-Decke: die ersten drei gelaunchten Produkt-Knoten je +17 Pkt., jeder weitere aktive Knoten +1,5 Pkt., Radar-Treffer je +5 (höchstens +20)
 export const pmfCap = v => { const tf = treeFx(v); return Math.min(1, 0.45 + 0.17 * tf.core + 0.015 * tf.extra + tf.pmf + 0.05 * Math.min(4, v.hits || 0)); };
+
+/* PMF-Übersicht für Cockpit und Fokusbaum (nur lesen): Ziel = min(F&E-Reife, Decke) × Qualitätsfaktor; täglich zieht der PMF 0,35/Quartalstage des Abstands nach.
+   Biotech folgt anderen Regeln (Studienphasen +12, jedes fertige Projekt +3). */
+export const PMF_CORE = 0.17, PMF_EXTRA = 0.015, PMF_HIT = 0.05, PMF_HITS = 4, PMF_BASE = 0.45;
+export function pmfInfo(v) {
+  const m = vm(v), tf = treeFx(v), pmf = v.pmf || 0, hits = Math.min(PMF_HITS, v.hits || 0);
+  if (m.trial) return { trial: true, pmf, phase: (v.trial && v.trial.phase) || 0 };
+  const cap = pmfCap(v), need = RD_NEED[v.model] * Math.pow(1 + Math.max(0, v.arr || 0) / 2e6, 0.35), rd = v.rdSum || 0, pT = 0.25 + 0.75 * (1 - Math.exp(-rd / need));
+  const qf = 0.6 + 0.4 * (v.quality ?? 1), target = Math.min(pT, cap) * qf, rate = 0.35 * (ex(v, 'cto').pmf || 1) / qDays(v), day = rate * (target - pmf);
+  const rdFor = c => c >= 0.999 ? Infinity : -need * Math.log(1 - (Math.max(0.25, c) - 0.25) / 0.75); // nötige F&E-Summe, damit die F&E-Reife die Decke erreicht
+  return { pmf, cap, pT, qf, target, day, lim: pT + 1e-6 < cap ? 'rd' : 'cap', rdMiss: Math.max(0, rdFor(cap) - rd), core: tf.core, extra: tf.extra, fx: tf.pmf, hits,
+    parts: [['Grundwert', PMF_BASE], [`Produkt-Launches (${tf.core} von 3)`, PMF_CORE * tf.core], [`Weitere aktive Projekte (${tf.extra})`, PMF_EXTRA * tf.extra], ['Projekte mit PMF-Effekt', tf.pmf], [`Radar-Treffer (${hits} von ${PMF_HITS})`, PMF_HIT * hits]] };
+}
+// Was ein noch nicht aktives Projekt für den PMF bringt: now = sofort (Punkte), cap = Decke (Punkte), why = Gründe
+export function nodePmf(v, N) {
+  const st = (v.nodes || {})[N.id], active = st && st.d && (!N.ship || N.rep || st.l !== 0), o = { now: 0, cap: 0, why: [] };
+  if (active || N.rep) { if (N.fx.pmf) o.why.push('wirkt bereits'); return o; }
+  const waiting = !!(st && st.d); // fertig, wartet auf Launch: Radar und Biotech-Bonus sind schon verbucht, die Decke kommt mit dem Launch
+  if (vm(v).trial) { if (!waiting) { o.now += 0.03; o.why.push('jedes fertige Projekt +3 PMF'); } }
+  else {
+    if (N.ln === 'p' && treeFx(v).core < 3) { o.cap += PMF_CORE; o.why.push(`eines der ersten drei Produkt-Projekte: Decke +${Math.round(PMF_CORE * 100)}`); }
+    else { o.cap += PMF_EXTRA; }
+    if (N.fx.pmf) { o.cap += N.fx.pmf; o.why.push(`Decke +${Math.round(N.fx.pmf * 100)}`); }
+  }
+  if (!waiting && N.tags.some(t => (v.radar || []).includes(t))) { o.now += PMF_HIT; o.why.push('Radar-Treffer: sofort +5 PMF'); if (!vm(v).trial && (v.hits || 0) < PMF_HITS) { o.cap += PMF_HIT; o.why.push('Decke +5'); } }
+  o.key = o.now > 0 || o.cap > PMF_EXTRA + 1e-9; return o;
+}
 // Parallele Projekte: Slots nach Phase und Team (Garage 1, Traction 2, ab Scale-Up 3, börsennotiert 3 bzw. 4 ab „Plattform“, +1 CTO, +1 COO, + Hubs; höchstens 6, als AG 7)
 export const projSlots = v => Math.min(v.status === 'public_listed' ? 7 : 6, (v.status === 'public_listed' ? 3 + ((v.cat || 0) >= 3 ? 1 : 0) : [1, 2, 3, 3][Math.min(3, v.stage || 0)]) + (v.execs && v.execs.cto ? 1 : 0) + (v.execs && v.execs.coo ? 1 : 0) + treeFx(v).slot);
 export const projRunning = v => (v.clk || []).filter(c => c.k === 'node').length;
@@ -651,7 +679,7 @@ function nodeApply(v, c) {
   const ln = c.ln || 'p', N = nodeDef(v, ln, c.n); if (!N) return null; const ns = v.nodes = v.nodes || {}, st = ns[N.id], sh = N.ship && !N.rep;
   if (c.up && st && st.d) { if (sh) st.rp = c.up; else st.r = Math.max(st.r || 1, c.up); }
   else { ns[N.id] = { d: 1, m: c.m, l: sh ? 0 : 1 };
-    if (N.tags.some(t => (v.radar || []).includes(t))) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else if (!N.rep) v.miss = (v.miss || 0) + 1;
+    if (!waiting && N.tags.some(t => (v.radar || []).includes(t))) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else if (!N.rep) v.miss = (v.miss || 0) + 1;
     if (N.fx.pat) { const D = 120; (v.pat = v.pat || []).push({ k: c.n, n: N.name, d: D, D, v: N.fx.pat * (1 + v.stage) }); if (v.pat.length > 3) v.pat.shift(); } }
   treeTouch(v); if (v.trial) v.pmf = clamp(v.pmf + 0.03, 0, 1);
   if (sh) (v.bl = v.bl || []).push(Object.assign({ ln, k: c.n, d0: v.age || 0 }, c.up ? { r: c.up } : {})); // Feature bzw. neue Stufe → Launch-Backlog
