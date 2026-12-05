@@ -45,7 +45,7 @@ export const releaseSeed = (v, id) => (id * 2246822519 + (v.t0 || 0) % 1e9) >>> 
 // Netto-Exposure des Spielers in einer Aktie (Aktien + Hebelprodukte, grob delta-gewichtet)
 export function exposure(A, id, derivValue) {
   const x = I(id); if (!x) return 0; let e = A.pos[id] ? A.pos[id].qty * x.price : 0;
-  for (const p of A.derivs || []) if (p.und === id) { const sign = p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'put' ? -1 : 1; e += sign * derivValue(p) * (p.lev || p.F || p.cfdLev || 3); }
+  for (const p of A.derivs || []) if (p.und === id) { const sign = p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'P' || p.cp === 'put' ? -1 : 1; e += sign * derivValue(p) * (p.lev || p.F || p.cfdLev || 3); }
   return e;
 }
 // Wer vor einer eigenen Attacke/einem Launch gegen einen Rivalen short geht (oder vor einem eigenen Übernahmeangebot kauft), fällt auf

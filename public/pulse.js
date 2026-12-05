@@ -159,7 +159,30 @@ function evalCall(A, c, x, px, exit) {
   if (c.ver && Math.abs(r) >= 0.15 && P.vir <= M.t) { P.vir = M.t + 3 * DAY; const p = S.byId[c.n]; if (p) { p.vir = P.vir; bump(p); } ENV.note(A, `Pulse: Dein ${r > 0 ? 'Gewinner' : 'Verlust'}-Call zu ${x.name} geht viral – drei Tage lang dreifache Reichweite.`, 'tier', 'info'); }
 }
 // Absicht per Hebelprodukt/Derivat eingelöst? (neue Position auf den Basiswert in angekündigter Richtung seit dem Post)
-const derivIntent = (A, c) => (A.derivs || []).some(p => p.und === c.id && p.t >= c.t && p.t - c.t <= PULSE.intentDays * DAY && (p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'put' ? -1 : 1) === c.it);
+const derivIntent = (A, c) => (A.derivs || []).some(p => p.und === c.id && p.t >= c.t && p.t - c.t <= PULSE.intentDays * DAY && (p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'P' || p.cp === 'put' ? -1 : 1) === c.it);
+// Nachvergütung (einmalig, beim Server-Start): alte Calls ohne Zeitraum nach den neuen Regeln nachrechnen, nur Gutschriften.
+// 1) Verkauf bei richtigem Call (frühestens 12 Std. nach dem Post) galt als Pump & Dump → jetzt Ausstieg im Handelszeitraum (+6 statt −25 und der alten 5-Tage-Wertung)
+// 2) Angekündigte Order per Hebelprodukt/Derivat ausgeführt, aber als leer gewertet → −8 zurück, +3 für die eingelöste Ankündigung
+const dirOfHist = (h, x) => h.nm === x.name ? (h.side === 'Verkauf' ? -1 : 1) : h.side !== 'Kauf' ? 0 : /Short|Put/.test(h.nm) ? -1 : 1;
+export function pulseComp(A) {
+  const P = A.pu; if (!P || P.cv) return false; P.cv = 1; let tot = 0; const names = new Set(), hist = A.hist || [];
+  for (const c of P.calls || []) {
+    if (c.h || !c.p0) continue; const x = I(c.id); if (!x) continue;
+    if (c.dump) {
+      const sale = hist.find(h => h.id === c.id && h.nm === x.name && h.t >= c.t && h.t - c.t <= PULSE.dumpDays * DAY && dirOfHist(h, x) === -c.s);
+      const te = sale ? (sale.t - c.t) / DAY : 0, r = sale ? c.s * (sale.px / c.p0 - 1) : 0, H = HORIZONS.find(d => d >= te) || 20;
+      if (sale && te >= 0.5 && r > callBar(H).hit) {
+        let old = 0; if (c.ev) { const k = [...(x.cD || [])].reverse().find(d => d[0] <= c.t + PULSE.evalDays * DAY), r5 = k ? c.s * (k[4] / c.p0 - 1) : r; old = r5 > 0.02 ? 4 : r5 < -0.01 ? -6 : 0; }
+        tot += 25 + 6 - old; c.dump = 0; P.sec = Math.max(0, (P.sec || 0) - 35); names.add(x.name);
+        if (!c.ev) { c.ev = 1; P.tot = (P.tot || 0) + 1; P.hit = (P.hit || 0) + 1; } else if (old !== 4) P.hit = (P.hit || 0) + 1; // als Ausstieg gewertet – keine zweite Wertung am Tag 5
+        c.ex2 = 1; c.res = 1; c.r = Math.round(r * 1e4) / 1e4; c.h = H;
+      }
+    }
+    if (c.it && c.ex && !c.ful && hist.some(h => h.id === c.id && h.t >= c.t && h.t - c.t <= PULSE.intentDays * DAY && dirOfHist(h, x) === c.it)) { tot += 11; c.ful = 1; names.add(x.name); }
+  }
+  if (tot > 0) credAdj(A, tot, `Nachträglich nach den neuen Call-Regeln (${[...names].slice(0, 3).join(', ')}): richtige Calls mit Ausstieg bzw. eingelöster Ankündigung`);
+  return true;
+}
 export const credLabel = c => c >= 75 ? ['hoch', 'up'] : c >= 45 ? ['solide', ''] : c >= 25 ? ['angeschlagen', 'amb'] : ['verbrannt', 'dn'];
 export const secLabel = s => s >= 70 ? ['im Visier der Aufsicht', 'dn'] : s >= 35 ? ['erhöht', 'amb'] : ['unauffällig', 'up'];
 export const winRate = o => o.tot ? o.hit / o.tot : null;
