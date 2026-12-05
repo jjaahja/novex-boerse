@@ -6,7 +6,8 @@ import { info } from '../glossary.js';
 const { fmt, fmtE, fmtBig } = E;
 
 const last = { prof: '', prev: '', fame: '', ib: '', calls: '' };
-const pc = () => S.UI.pc || (S.UI.pc = { id: '', s: 0, ver: false, it: false, tx: '', q: null });
+const pc = () => S.UI.pc || (S.UI.pc = { id: '', s: 0, ver: false, it: false, h: 5, tx: '', q: null });
+const tg = d => `${d} ${d > 1 ? 'Tage' : 'Tag'}`, tgD = d => `${fmt(d, d % 1 ? 1 : 0)} ${d === 1 ? 'Tag' : 'Tagen'}`; // Nominativ / Dativ
 const U = () => S.UI.pu2 || (S.UI.pu2 = { f: 'all', sort: 'new', exp: {}, rep: null, rs: 0, ed: null, es: 0, menu: null, n: 40 });
 const me = () => 'u' + S.A.uid;
 const fw = () => (S.A.pu && S.A.pu.fw) || {};
@@ -37,6 +38,7 @@ function card(p, reply) {
     p.id && p.s && !p.del ? `<span class="pill ${st[1]}">${st[0]}</span>` : '',
     p.id && p.s && p.p0 && !p.del ? `<span class="pill n" data-p0="${p.p0}" data-id="${esc(p.id)}" data-s="${p.s}">Seit Call …</span>` : '',
     p.ver ? `<span class="pill ok" title="Echte Position, vom System geprüft">✓ ${fmtBig(p.ver.v)} € · ${fmt(p.ver.p * 100, 1)} %</span>` : '',
+    p.id && p.s && p.h && !p.del ? `<span class="pill n" title="Handelszeitraum des Calls">${tg(p.h)}</span>` : '',
     p.it ? `<span class="pill warn">${p.it > 0 ? 'Kündigt Kauf an' : 'Kündigt Verkauf an'}</span>` : '',
     p.vir > E.M.t ? '<span class="pill warn">🔥 Viral</span>' : '', p.rat ? `<span class="pill crit" title="Deutlich mehr Dislikes als Likes">Ratio'd</span>` : '',
     p.ed !== undefined ? `<span class="pill n" title="Original: ${esc(p.ed)}">Bearbeitet</span>` : '',
@@ -107,7 +109,8 @@ function profileHTML() {
   const A = S.A, P = A.pu || { cred: 60, sec: 0, ban: 0 }, nw = Math.max(0, E.totals(A).total), c = E.cloutOf(A, nw), cl = E.credLabel(P.cred), sl = E.secLabel(P.sec || 0);
   return `<div class="pprof"><div><span class="label">Market Clout ${info('clout')}</span><b>${E.cloutTier(c)}</b><div class="meter"><i style="width:${(c * 100).toFixed(0)}%"></i></div><span class="small fg2">${fmt(c * 100, 0)} / 100 · Kapital ${fmtBig(nw)} € × Reichweite</span></div>
     <div><span class="label">Glaubwürdigkeit ${info('cred')}</span><b class="${cl[1]}">${fmt(P.cred, 0)} % · ${cl[0]}</b><div class="meter"><i style="width:${P.cred}%"></i></div></div>
-    <div><span class="label">Finanzaufsicht ${info('aufsicht')}</span><b class="${sl[1]}">${sl[0]}</b><div class="meter"><i style="width:${Math.min(100, P.sec || 0)}%;background:var(--${(P.sec || 0) >= 70 ? 'dn' : (P.sec || 0) >= 35 ? 'warn' : 'up'})"></i></div><span class="small fg2">${P.ban > E.M.t ? `Postingsperre bis ${E.fDate(P.ban).slice(0, 5)}` : A.halt > E.M.t ? `Handelsstopp bis ${E.fDate(A.halt).slice(0, 5)}` : 'Pump & Dump wird verfolgt'}</span></div></div>`;
+    <div><span class="label">Finanzaufsicht ${info('aufsicht')}</span><b class="${sl[1]}">${sl[0]}</b><div class="meter"><i style="width:${Math.min(100, P.sec || 0)}%;background:var(--${(P.sec || 0) >= 70 ? 'dn' : (P.sec || 0) >= 35 ? 'warn' : 'up'})"></i></div><span class="small fg2">${P.ban > E.M.t ? `Postingsperre bis ${E.fDate(P.ban).slice(0, 5)}` : A.halt > E.M.t ? `Handelsstopp bis ${E.fDate(A.halt).slice(0, 5)}` : 'Pump & Dump wird verfolgt'}</span></div></div>
+    ${(P.cl || []).length ? `<details class="pcl"><summary class="small">Verlauf der Glaubwürdigkeit</summary><ul>${P.cl.map(e => `<li><b class="num ${e.d > 0 ? 'up' : 'dn'}">${e.d > 0 ? '+' : '−'}${fmt(Math.abs(e.d), 0)}</b><span>${esc(e.w)}</span><span class="small fg2">${ago(e.t)}</span></li>`).join('')}</ul></details>` : ''}`;
 }
 function inboxHTML() {
   const P = S.A.pu || {}, L = P.ib || [], r = P.ibr || 0;
@@ -119,8 +122,11 @@ function callsHTML() {
   const L = E.mainPosts().filter(p => p.a === me() && p.id && p.s && p.p0 && !p.del && E.I(p.id)).slice(0, 6);
   if (!L.length) return '<p class="note">Noch keine Calls. Poste eine These mit Richtung (Bullish oder Bearish) zu einem Wert, dann siehst du hier live, wie sie läuft.</p>';
   let plus = 0;
-  const rows = L.map(p => { const x = E.I(p.id), r = (x.price / p.p0 - 1) * p.s, w = Math.min(1, Math.abs(r) / 0.1); if (r > 0) plus++;
-    return `<div class="pcall"><button class="link ptk" data-go="i-${esc(x.id)}">$${esc(x.id)}</button><span class="small fg2">${p.s > 0 ? 'Bullish' : 'Bearish'} · ${ago(p.t)}</span><span class="num ${r > 0.0005 ? 'up' : r < -0.0005 ? 'dn' : 'fg2'}">${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %</span><i class="pbar" aria-hidden="true"><b class="${r >= 0 ? 'up' : 'dn'}" style="--w:${w.toFixed(3)}"></b></i></div>`; }).join('');
+  const CL = (S.A.pu && S.A.pu.calls) || [];
+  const rows = L.map(p => { const x = E.I(p.id), c = CL.find(k => k.n === p.n), r = c && c.ev && c.r !== undefined ? c.r : (x.price / p.p0 - 1) * p.s, w = Math.min(1, Math.abs(r) / 0.1); if (r > 0) plus++;
+    const hz = (c && c.h) || p.h || E.PULSE.evalDays, left = p.t + hz * E.DAY - E.M.t;
+    const st = !c ? '' : c.ev ? (c.res === 1 ? ' · <b class="up">Treffer</b>' : c.res === -1 ? ' · <b class="dn">daneben</b>' : c.res === 0 ? ' · neutral' : ' · gewertet') + (c.ex2 ? ' (Ausstieg)' : '') : ` · Wertung in ${left > E.DAY ? tgD(Math.ceil(left / E.DAY)) : 'unter 1 Tag'}`;
+    return `<div class="pcall"><button class="link ptk" data-go="i-${esc(x.id)}">$${esc(x.id)}</button><span class="small fg2">${p.s > 0 ? 'Bullish' : 'Bearish'} · ${ago(p.t)} · ${tg(hz)}${st}</span><span class="num ${r > 0.0005 ? 'up' : r < -0.0005 ? 'dn' : 'fg2'}">${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %</span><i class="pbar" aria-hidden="true"><b class="${r >= 0 ? 'up' : 'dn'}" style="--w:${w.toFixed(3)}"></b></i></div>`; }).join('');
   return `<div class="pcalls">${rows}</div><p class="small fg2" style="margin:8px 0 0">${plus} von ${L.length} offenen Calls liegen gerade richtig.</p>`;
 }
 /* ---------- Profil-Drawer ---------- */
@@ -150,7 +156,8 @@ function composerHTML(fixedId) {
     <textarea id="pc-tx" class="inp" maxlength="${E.PULSE.len}" rows="2" placeholder="${fixedId ? `Deine These zu $${esc(fixedId)} …` : 'Was bewegt den Markt? Deine These …'}" aria-label="Kommentar">${esc(c.tx)}</textarea>
     <div id="pc-q">${c.q !== null && c.q !== undefined && !fixedId ? `<div class="pqwrap">${quoteHTML(c.q)}<button class="x sm" data-a="pqx" aria-label="Zitat entfernen">×</button></div>` : ''}</div>
     <div class="pcrow">${fixedId ? `<span class="chip on">$${esc(fixedId)}</span>` : `<select id="pc-id" class="inp sel" aria-label="Aktie"><option value="">Ohne Aktie</option>${stocks.map(x => `<option value="${x.id}" ${c.id === x.id ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('')}</select>`}
-      <span class="chips" role="group" aria-label="Haltung">${[[1, 'Bullish'], [-1, 'Bearish'], [0, 'Beobachte']].map(([v, l]) => `<button class="chip ${c.s === v ? 'on' : ''}" data-a="pcs" data-v="${v}" aria-pressed="${c.s === v}">${l}</button>`).join('')}</span></div>
+      <span class="chips" role="group" aria-label="Haltung">${[[1, 'Bullish'], [-1, 'Bearish'], [0, 'Beobachte']].map(([v, l]) => `<button class="chip ${c.s === v ? 'on' : ''}" data-a="pcs" data-v="${v}" aria-pressed="${c.s === v}">${l}</button>`).join('')}</span>
+      <label class="ptog">Zeitraum <select id="pc-h" class="inp sel" aria-label="Handelszeitraum des Calls">${E.HORIZONS.map(d => `<option value="${d}" ${(c.h || 5) === d ? 'selected' : ''}>${tg(d)}</option>`).join('')}</select></label></div>
     <div class="pcrow"><label class="ptog"><input type="checkbox" id="pc-ver" ${c.ver ? 'checked' : ''}> Position verifizieren</label><label class="ptog"><input type="checkbox" id="pc-it" ${c.it ? 'checked' : ''}> Investitionsabsicht ankündigen</label><span class="sp"></span><span class="small fg2" id="pc-n">${c.tx.length}/${E.PULSE.len}</span></div>
     <p class="small" id="pc-prev" style="margin:0"></p>
     <div class="btns"><button class="btn sm" data-a="ppost">${c.q !== null && c.q !== undefined && !fixedId ? 'Zitieren' : 'Posten'}</button></div></div>`;
@@ -164,7 +171,8 @@ function preview() {
       : `Erwartete Wirkung: <b class="${im.amp > 0 ? 'up' : 'dn'}">~${im.amp > 0 ? '+' : '−'}${fmt(Math.abs(im.amp) * 100, 1)} %</b> auf ${esc(x.id)} (davon ${fmt(Math.abs(im.now) * 100, 1)} % sofort), danach klingt der Effekt ab.`;
     if (c.ver && !okVer) h += ` <span class="amb">Zum Verifizieren fehlt eine passende ${c.s > 0 ? 'Long' : 'Short'}-Position.</span>`;
     if (c.it) h += ` <span class="amb">Achtung: Der Markt kauft dir vor – deine eigene Order wird teurer.</span>`;
-    if (Math.abs(im.amp) >= 0.002) h += ` <span class="fg2">Wer kurz nach dem Post gegen die eigene These handelt, riskiert Bußgeld und Sperre.</span>`;
+    const hz = c.h || 5, bar = E.callBar(hz), dw = Math.min(E.PULSE.dumpDays, hz / 2);
+    h += ` <span class="fg2">Gewertet nach ${tgD(hz)} oder wenn du vorher aussteigst (zum Ausstiegskurs): Treffer ab +${fmt(bar.hit * 100, 1)} %, daneben ab −${fmt(-bar.miss * 100, 1)} %.${Math.abs(im.amp) >= 0.002 ? ` Wer in den ersten ${dw < 1 ? `${fmt(dw * 24, 0)} Stunden` : tgD(dw)} gegen die eigene These handelt, gilt als Pump & Dump.` : ''}${c.it ? ` Die angekündigte Order (Aktie oder Hebelprodukt) innerhalb von ${tgD(E.PULSE.intentDays)} ausführen, sonst −8 Glaubwürdigkeit.` : ''}</span>`;
   }
   if (h !== last.prev) { box.innerHTML = h; last.prev = h; }
 }
@@ -174,10 +182,11 @@ inputs['pc-tx'] = el => { pc().tx = el.value; const n = $('#pc-n'); if (n) n.tex
 changes['pc-id'] = el => { pc().id = el.value; preview(); };
 changes['pc-ver'] = el => { pc().ver = el.checked; preview(); };
 changes['pc-it'] = el => { pc().it = el.checked; preview(); };
+changes['pc-h'] = el => { pc().h = Number(el.value) || 5; preview(); };
 actions.pcs = el => { const c = pc(); c.s = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => { const on = +b.dataset.v === c.s; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); preview(); };
 actions.ppost = async el => {
   const c = pc(); el.disabled = true; const q = c.q !== null && c.q !== undefined && !$('#d-pulse') ? c.q : null;
-  const r = await act({ type: 'ppost', id: c.id || null, s: c.id ? c.s : 0, tx: c.tx, ver: !!(c.id && c.ver), it: !!(c.id && c.it), q });
+  const r = await act({ type: 'ppost', id: c.id || null, s: c.id ? c.s : 0, tx: c.tx, ver: !!(c.id && c.ver), it: !!(c.id && c.it), h: c.h || 5, q });
   el.disabled = false; if (r.ok) { c.tx = ''; c.ver = false; c.it = false; c.q = null; const t = $('#pc-tx'); if (t) t.value = ''; const n = $('#pc-n'); if (n) n.textContent = `0/${E.PULSE.len}`; for (const k of ['pc-ver', 'pc-it']) { const b = $('#' + k); if (b) b.checked = false; } const qb = $('#pc-q'); if (qb) qb.innerHTML = ''; el.textContent = 'Posten'; preview(); }
 };
 actions.pv = async el => {

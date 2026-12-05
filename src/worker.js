@@ -668,7 +668,7 @@ export class Exchange extends DurableObject {
       else if (t === 'vxcancel') err = E.vxCancel(A, { id: String(b.id || '') });
       else if (t === 'vxbuy') err = E.vxBuy(A, { id: String(b.id || ''), pct: n(b.pct) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
-      else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it, q: b.q === undefined || b.q === null ? null : n(b.q) });
+      else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it, h: n(b.h), q: b.q === undefined || b.q === null ? null : n(b.q) });
       else if (t === 'bfound') err = E.foundBank(A, { nm: String(b.nm || ''), amt: n(b.amt) });
       else if (t === 'bset') err = E.setBank(A, { dr: b.dr === undefined ? undefined : n(b.dr), ls: b.ls === undefined ? undefined : n(b.ls), risk: b.risk === undefined ? undefined : n(b.risk), bq: b.bq === undefined ? undefined : n(b.bq) });
       else if (t === 'bcap') err = E.bankCapital(A, { dir: b.dir === 'out' ? 'out' : 'in', amt: n(b.amt) });

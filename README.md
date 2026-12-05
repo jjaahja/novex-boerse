@@ -32,6 +32,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Makro-Cockpit: Zeiger für Leitzins, Inflation und Marktphase plus Markterwartung zum nächsten Zinsentscheid.
   - News → Strahl: der Börsentag als Zeitstrahl der Meldungen mit Kurswirkung, Filter „Nur mein Depot“.
   - Pulse → Deine Calls live: Wirkung jedes offenen Calls seit dem Posten als Balken.
+  - Pulse-Calls mit Handelszeitraum (1–20 Tage): gewertet am Ende des Zeitraums oder beim früheren Ausstieg zum Ausstiegskurs; Pump & Dump nur noch im ersten Teil des Zeitraums. Verlauf der Glaubwürdigkeit mit Grund im Profil, Hinweise bei jedem Abzug; Ankündigungen lassen sich auch per Hebelprodukt einlösen.
   - Ventures: Runway-Uhr in der Prognose; mehrere offene Entscheidungen als wischbarer Stapel.
   - Handy: Kaufen/Verkaufen fest im Daumenbereich, in der Detailansicht seitlich zum nächsten Depotwert wischen, kurzes Vibrieren bei Ausführung (wo verfügbar).
   - Sparmodus (Fortschritt → Darstellung): zeichnet nur alle 15 statt 5 Sekunden, ohne Sparklines und Blinker; „Automatisch“ folgt der Datensparen-Einstellung des Browsers.

@@ -12,6 +12,7 @@ import { exposure } from './venture-play.js';
  * @typedef {{ cred:number, fol:number, fd:number, f0:number, last:number, lr:number, dn:[number,number], calls:object[], sec:number, ban:number,
  *   hit:number, tot:number, fw:Record<string,1>, vir:number, ib:object[], ibr:number, aff:Record<string,number>, rv:Record<string,number>, eng:number, wk:number }} PulseProfile
  */
+export const HORIZONS = [1, 3, 5, 10, 20]; // Handelszeitraum eines Calls in Tagen (Standard 5)
 export const PULSE = { max: 80, replies: 10, len: 240, gap: 5 * MIN, rgap: 30e3, perDay: 20, cap: 0.15, k: 1 / 20, dumpDays: 3, evalDays: 5, intentDays: 3, grace: DAY, ib: 20 };
 export const FAME = [
   { name: 'Retail-Rookie', min: 0, desc: 'Kaum Reichweite – der Markt hört kaum hin.' },
@@ -136,6 +137,29 @@ export function cloutOf(A, nw) {
   return clamp(cap * (0.4 + 0.6 * reach) + 0.25 * reach, 0, 1);
 }
 export const cloutTier = c => c >= 0.75 ? 'Star-Investor' : c >= 0.45 ? 'Whale' : c >= 0.12 ? 'Bekannter Trader' : 'Retail';
+// Glaubwürdigkeit ändern – immer mit Grund im Verlauf (P.cl, neueste zuerst) und optional als Hinweis
+function credAdj(A, d, why, note = true) {
+  const P = pu(A), c0 = P.cred; P.cred = clamp(P.cred + d, 0, 100); const real = Math.round((P.cred - c0) * 10) / 10; if (!real) return;
+  (P.cl = Array.isArray(P.cl) ? P.cl : []).unshift({ t: M.t, d: real, w: String(why).slice(0, 120) }); if (P.cl.length > 20) P.cl.length = 20;
+  if (note) ENV.note(A, `Pulse: Glaubwürdigkeit ${real > 0 ? '+' : '−'}${fmt(Math.abs(real), 0)} – ${why}`, real > 0 ? 'up' : 'dn', 'info');
+}
+const hzOf = c => HORIZONS.includes(c.h) ? c.h : PULSE.evalDays;
+// Schwellen wachsen mit dem Zeitraum (√t): 1 Tag ±0,9 / −0,4 %, 5 Tage +2 / −1 %, 20 Tage +4 / −2 %
+export const callBar = h => { const k = Math.sqrt((HORIZONS.includes(h) ? h : PULSE.evalDays) / PULSE.evalDays); return { hit: 0.02 * k, miss: -0.01 * k }; };
+// Pump-&-Dump-Fenster: höchstens 3 Tage, bei kurzen Calls die erste Hälfte des Zeitraums
+const dumpWin = c => Math.min(PULSE.dumpDays, hzOf(c) / 2) * DAY;
+// Call werten – am Ende des Zeitraums oder beim Ausstieg (Gewinnmitnahme bzw. Glattstellen) zum Ausführungskurs
+function evalCall(A, c, x, px, exit) {
+  const P = pu(A), S = state(), h = hzOf(c), bar = callBar(h); c.ev = 1; c.ex2 = exit ? 1 : 0; P.tot++;
+  const r = c.s * (px / c.p0 - 1), held = exit || Math.sign(exposure(A, c.id, derivValue)) === c.s, vir = P.vir > M.t ? 3 : 1, c0 = cloutOf(A); c.r = Math.round(r * 1e4) / 1e4;
+  const how = exit ? `beim Ausstieg ${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %` : `nach ${h} ${h > 1 ? 'Tagen' : 'Tag'} ${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %`;
+  if (r > bar.hit) { P.hit++; c.res = 1; credAdj(A, 4 + (held && !c.dump ? 2 : 0), `Call zu ${x.name} lag richtig (${how})${held && !c.dump ? ', Position gehalten' : ''}`); addFol(A, Math.round((100 + 0.07 * P.fol) * (1 + c0) * vir)); }
+  else if (r < bar.miss) { c.res = -1; credAdj(A, -6, `Call zu ${x.name} lag daneben (${how})`); addFol(A, -Math.round(P.fol * 0.1), 'Fehl-Call'); }
+  else { c.res = 0; ENV.note(A, `Pulse: Call zu ${x.name} neutral gewertet (${how}; Treffer ab +${fmt(bar.hit * 100, 1)} %).`, '', 'info'); }
+  if (c.ver && Math.abs(r) >= 0.15 && P.vir <= M.t) { P.vir = M.t + 3 * DAY; const p = S.byId[c.n]; if (p) { p.vir = P.vir; bump(p); } ENV.note(A, `Pulse: Dein ${r > 0 ? 'Gewinner' : 'Verlust'}-Call zu ${x.name} geht viral – drei Tage lang dreifache Reichweite.`, 'tier', 'info'); }
+}
+// Absicht per Hebelprodukt/Derivat eingelöst? (neue Position auf den Basiswert in angekündigter Richtung seit dem Post)
+const derivIntent = (A, c) => (A.derivs || []).some(p => p.und === c.id && p.t >= c.t && p.t - c.t <= PULSE.intentDays * DAY && (p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'put' ? -1 : 1) === c.it);
 export const credLabel = c => c >= 75 ? ['hoch', 'up'] : c >= 45 ? ['solide', ''] : c >= 25 ? ['angeschlagen', 'amb'] : ['verbrannt', 'dn'];
 export const secLabel = s => s >= 70 ? ['im Visier der Aufsicht', 'dn'] : s >= 35 ? ['erhöht', 'amb'] : ['unauffällig', 'up'];
 export const winRate = o => o.tot ? o.hit / o.tot : null;
@@ -171,7 +195,7 @@ function npcVotes(p) {
   const aud = (4 + 0.012 * Math.pow(fol, 0.85)) * viral * (p.re === null ? 1 : 0.3), ok = clamp(0.62 + 4 * r + ((a.cr || 60) - 60) / 200 - (a.b === 'hater' ? 0.3 : 0), 0.05, 0.97);
   const nl = Math.round(aud * ok), nd = Math.round(aud * (1 - ok) * 0.7);
   if (nl === p.nl && nd === p.nd) return; p.nl = nl; p.nd = nd;
-  if (!p.rat && dk(p) > 2 * lk(p) && lk(p) + dk(p) >= 20) { p.rat = 1; if (a.real) { const A = accOf(+p.a.slice(1)); if (A) { const Q = pu(A); Q.cred = clamp(Q.cred - 2, 0, 100); addFol(A, -Math.round(Q.fol * 0.02), 'Ratio'); inbox(A, `Dein Post wurde ge-ratio'd (mehr Dislikes als Likes).`, p.a, p.n); } } }
+  if (!p.rat && dk(p) > 2 * lk(p) && lk(p) + dk(p) >= 20) { p.rat = 1; if (a.real) { const A = accOf(+p.a.slice(1)); if (A) { const Q = pu(A); credAdj(A, -2, 'Post wurde ge-ratio\'d', false); addFol(A, -Math.round(Q.fol * 0.02), 'Ratio'); inbox(A, `Dein Post wurde ge-ratio'd (mehr Dislikes als Likes).`, p.a, p.n); } } }
   bump(p);
 }
 
@@ -186,12 +210,12 @@ export function postPulse(A, b) {
   if (!id && (s || b.ver || b.it)) return 'Für Stance, Verifizierung oder Absicht bitte eine Aktie wählen.';
   if (M.t - P.last < PULSE.gap) return `Nicht so schnell – nächster Post in ${Math.ceil((PULSE.gap - (M.t - P.last)) / MIN)} Min.`;
   const day = Math.floor(M.t / DAY); if (P.dn[0] !== day) P.dn = [day, 0]; if (P.dn[1] >= PULSE.perDay) return `Höchstens ${PULSE.perDay} Posts am Tag.`;
-  const it = b.it && s ? s : 0, nw = netWorth(A), e = x ? exposure(A, x.id, derivValue) : 0;
+  const it = b.it && s ? s : 0, hz = HORIZONS.includes(Number(b.h)) ? Number(b.h) : PULSE.evalDays, nw = netWorth(A), e = x ? exposure(A, x.id, derivValue) : 0;
   if (b.ver && (!s || Math.sign(e) !== s || Math.abs(e) < 1)) return s > 0 ? 'Verifizieren geht nur mit einer Long-Position in dieser Aktie.' : s < 0 ? 'Verifizieren geht nur mit einer Short-Position (z. B. Turbo Short) in dieser Aktie.' : 'Für die Verifizierung bitte Bullish oder Bearish wählen.';
   const c = cloutOf(A, nw), imp = x ? impactOf(A, x, { s, ver: !!b.ver, it }) : { now: 0, drift: 0, amp: 0, vol: 1 };
   P.last = M.t; P.dn[1]++; syncAcc(A);
   const pPre = x ? x.price : null;
-  const post = newPost({ a: 'u' + A.uid, nm: A.name, h: S.acc['u' + A.uid].h, b: 'player', id, s, tx, q, ver: b.ver ? { v: r2(Math.abs(e)), p: Math.round(Math.abs(e) / Math.max(1, nw) * 1000) / 1000 } : null, it, cw: Math.round(c * 100) / 100, cr: Math.round(P.cred), p0: pPre, imp: Math.round(imp.amp * 1e4) / 1e4 });
+  const post = newPost({ a: 'u' + A.uid, nm: A.name, h: S.acc['u' + A.uid].h, b: 'player', id, s, tx, q, ver: b.ver ? { v: r2(Math.abs(e)), p: Math.round(Math.abs(e) / Math.max(1, nw) * 1000) / 1000 } : null, it, h: s ? hz : undefined, cw: Math.round(c * 100) / 100, cr: Math.round(P.cred), p0: pPre, imp: Math.round(imp.amp * 1e4) / 1e4 });
   npcVotes(post);
   if (qp && qp.a[0] === 'u' && qp.a !== post.a) { const B = accOf(+qp.a.slice(1)); if (B) { inbox(B, `@${post.h} hat deinen Beitrag zitiert.`, post.a, post.n); pu(B).eng += 3; } }
   if (x && s) {
@@ -199,7 +223,7 @@ export function postPulse(A, b) {
       x.tr += imp.now; x.price = x.f * Math.exp(x.tr); impulse(x, imp.drift); x.vb = Math.max(x.vb || 1, imp.vol);
       if (Math.abs(imp.amp) >= 0.002) setWhy(x, `${imp.amp > 0 ? '+' : '−'}${fmt(Math.abs(imp.amp) * 100, 1)} % Impuls – Pulse-Post von ${A.name}${it ? ' (angekündigte Order)' : ''}`, imp.amp);
     }
-    P.calls.push({ n: post.n, id: x.id, s, it, p0: pPre, t: M.t, cw: post.cw, q0: A.pos[x.id] ? A.pos[x.id].qty : 0, e0: r2(e), ver: b.ver ? 1 : 0 }); if (P.calls.length > 24) P.calls.shift();
+    P.calls.push({ n: post.n, id: x.id, s, it, h: hz, p0: pPre, t: M.t, cw: post.cw, q0: A.pos[x.id] ? A.pos[x.id].qty : 0, e0: r2(e), ver: b.ver ? 1 : 0 }); if (P.calls.length > 24) P.calls.shift();
     reactTo(A, post, x, c);
   }
   ENV.dirty(A); return null;
@@ -269,7 +293,7 @@ export function pulseEdit(A, b) {
   const tx = String(b.tx || '').replace(/\s+/g, ' ').trim().slice(0, PULSE.len), s = p.id && [-1, 0, 1].includes(Number(b.s)) ? Number(b.s) : p.s; if (tx.length < 3) return 'Bitte einen Text eingeben.';
   const x = p.id ? I(p.id) : null, moved = x && p.p0 ? Math.abs(x.price / p.p0 - 1) : 0, grace = M.t - p.t < PULSE.grace && moved < 0.03;
   if (!grace && p.ed === undefined) p.ed = p.tx;
-  if (s !== p.s && !grace) { const P = pu(A); P.cred = clamp(P.cred - 5, 0, 100); } // Haltung nachträglich drehen: keine rückwirkende Belohnung (der Call bleibt mit alter Haltung gewertet)
+  if (s !== p.s && !grace) credAdj(A, -5, `Haltung zu ${x ? x.name : 'einem Call'} nachträglich gedreht`); // Haltung nachträglich drehen: keine rückwirkende Belohnung (der Call bleibt mit alter Haltung gewertet)
   p.tx = tx; p.s = s; bump(p); ENV.dirty(A); return null;
 }
 export function pulseRetract(A, b) {
@@ -303,18 +327,21 @@ hook('step', dtMs => {
 
 /* ---------- Trades: Pump & Dump erkennen, Absichten erfüllen ---------- */
 hook('trade', (A, x, side, qty, px, amt) => {
-  if (!A.pu || !A.pu.calls.length || x.cls !== 'stock') return; const P = A.pu, dir = side === 'buy' ? 1 : -1;
+  if (!A.pu || !A.pu.calls.length || x.cls !== 'stock') return; const P = A.pu, dir = side === 'buy' ? 1 : -1; let ch = 0;
   for (const c of P.calls) {
-    if (c.id !== x.id || M.t - c.t > PULSE.dumpDays * DAY) continue;
-    if (c.it && !c.ful && dir === c.it) { c.ful = 1; P.cred = clamp(P.cred + 3, 0, 100); }
-    if (c.dump || c.cw < 0.15 || dir === c.s) continue;
+    if (c.id !== x.id || c.ev) continue; const age = M.t - c.t;
+    if (c.it && !c.ful && !c.ex && dir === c.it && age <= PULSE.intentDays * DAY) { c.ful = 1; credAdj(A, 3, `Angekündigte Order zu ${x.name} ausgeführt`, false); ch = 1; }
+    if (dir === c.s || age > hzOf(c) * DAY) continue;
     const moved = c.s * (px / c.p0 - 1), big = c.s > 0 ? c.q0 > 0 && qty >= 0.3 * c.q0 : amt >= 0.01 * netWorth(A);
-    if (moved > 0.005 && big) dumped(A, x, c, amt * moved);
+    if (!big) continue;
+    if (age < dumpWin(c)) { if (!c.dump && c.cw >= 0.15 && moved > 0.005) dumped(A, x, c, amt * moved); continue; } // sehr schnell gegen die eigene These: Pump & Dump
+    evalCall(A, c, x, px, true); ch = 1; // Ausstieg im eigenen Handelszeitraum: Call zum Ausführungskurs werten
   }
+  if (ch) syncAcc(A);
 });
 function dumped(A, x, c, gain) {
   const P = pu(A), S = state(), nw = Math.max(1, netWorth(A)); c.dump = 1;
-  P.cred = clamp(P.cred - 25, 0, 100); P.sec = clamp(P.sec + 35 + Math.min(30, gain / nw * 1000), 0, 120); addFol(A, -Math.round(P.fol * 0.15), 'Pump & Dump');
+  credAdj(A, -25, `Pump & Dump bei ${x.name}`, false); P.sec = clamp(P.sec + 35 + Math.min(30, gain / nw * 1000), 0, 120); addFol(A, -Math.round(P.fol * 0.15), 'Pump & Dump');
   if (S.byId[c.n]) npcPost(pick(['kev', 'lisa', 'didi']), fill(pick(TPL.dump), { T: '$' + x.id, P: A.name }), { re: c.n, id: x.id, s: -c.s, dt: minutes(1, 6), lk: 300 });
   let txt = `${c.s > 0 ? 'Verkauf kurz nach deinem Bullish-Post' : 'Kauf kurz nach deinem Bearish-Post'} zu ${x.name}: Glaubwürdigkeit −25, 15 % deiner Follower sind weg, die Finanzaufsicht wird aufmerksam.`;
   if (P.sec >= 70) { const fine = r2(Math.max(0.1 * gain, 0.005 * nw)); A.cash -= fine; book(A, 'fee', -fine, 'Bußgeld Marktmanipulation'); ENV.fee(fine); txt += ` Bußgeld wegen Marktmanipulation: ${fmtE(fine, 0)}.`; }
@@ -334,15 +361,11 @@ hook('open', () => {
     const c0 = cloutOf(A);
     for (const c of P.calls) {
       const x = I(c.id); if (!x) { c.ev = 1; continue; }
-      if (c.it && !c.ful && !c.ex && M.t - c.t > PULSE.intentDays * DAY) { c.ex = 1; P.cred = clamp(P.cred - 8, 0, 100); ch = 1; }
-      if (!c.ev && M.t - c.t >= PULSE.evalDays * DAY) {
-        c.ev = 1; ch = 1; P.tot++; const r = c.s * (x.price / c.p0 - 1), held = Math.sign(exposure(A, c.id, derivValue)) === c.s, vir = P.vir > M.t ? 3 : 1;
-        if (r > 0.02) { P.hit++; P.cred = clamp(P.cred + 4 + (held && !c.dump ? 2 : 0), 0, 100); addFol(A, Math.round((100 + 0.07 * P.fol) * (1 + c0) * vir)); ENV.note(A, `Pulse: Dein Call zu ${x.name} lag richtig (${fmt(r * 100, 1)} %). Glaubwürdigkeit und Follower steigen.`, 'up', 'info'); }
-        else if (r < -0.01) { P.cred = clamp(P.cred - 6, 0, 100); addFol(A, -Math.round(P.fol * 0.1), 'Fehl-Call'); }
-        if (c.ver && Math.abs(c.s * (x.price / c.p0 - 1)) >= 0.15 && P.vir <= M.t) { P.vir = M.t + 3 * DAY; const p = S.byId[c.n]; if (p) { p.vir = P.vir; bump(p); } ENV.note(A, `Pulse: Dein ${r > 0 ? 'Gewinner' : 'Verlust'}-Call zu ${x.name} geht viral – drei Tage lang dreifache Reichweite.`, 'tier', 'info'); }
-      }
+      if (c.it && !c.ful && !c.ex && derivIntent(A, c)) { c.ful = 1; credAdj(A, 3, `Angekündigte Order zu ${x.name} per Hebelprodukt ausgeführt`, false); ch = 1; }
+      if (c.it && !c.ful && !c.ex && M.t - c.t > PULSE.intentDays * DAY) { c.ex = 1; credAdj(A, -8, `Angekündigte ${c.it > 0 ? 'Kauf' : 'Verkaufs'}-Order zu ${x.name} nicht innerhalb von ${PULSE.intentDays} Tagen ausgeführt`); ch = 1; }
+      if (!c.ev && M.t - c.t >= hzOf(c) * DAY) { evalCall(A, c, x, x.price, false); ch = 1; }
     }
-    if (P.calls.length && P.calls.every(c => c.ev) && M.t - P.calls[P.calls.length - 1].t > 6 * DAY) { P.calls = []; ch = 1; }
+    if (P.calls.length && P.calls.every(c => c.ev) && M.t - P.calls[P.calls.length - 1].t > 30 * DAY) { P.calls = []; ch = 1; } // gewertete Calls bleiben einen Monat sichtbar (höchstens 24)
     const act = P.last > M.t - 7 * DAY ? 1 : 0, eng = P.eng || 0; P.eng = 0;
     const g = Math.round((act * (3 + 15 * c0) + 0.5 * eng) * (P.vir > M.t ? 3 : 1)); if (g) { addFol(A, g); ch = 1; }
     if (P.fol > 50 && !act) { addFol(A, -Math.round(P.fol * 0.005)); ch = 1; } // ohne Aktivität bröckelt die Community langsam
