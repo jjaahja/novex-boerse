@@ -141,7 +141,7 @@ export class Exchange extends DurableObject {
     const M = E.M, inst = {};
     for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
     // News und Pulse in eigener Zeile – nur schreiben, wenn sich dort etwas geändert hat
-    const sig = M.nseq + ':' + (M.pulse && M.pulse.useq || 0);
+    const sig = M.nseq + ':' + (M.nver || 0) + ':' + (M.pulse && M.pulse.useq || 0);
     if (sig !== this.feedSig) { this.put('feed', JSON.stringify({ news: M.news, nseq: M.nseq, pulse: M.pulse }, round9)); this.feedSig = sig; }
     this.put('market', JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined, _usage: this.usage }), round9));
     this.lastHot = Date.now(); this.hotDirty = false; this.touched = false;
@@ -434,6 +434,8 @@ export class Exchange extends DurableObject {
       const op = String(b.op || '');
       if (op === 'vcatch') { const r = E.ventCatchUp(); touchMarket(); const msg = r.s ? `Startups: ${r.s} Teilschritt${r.s === 1 ? '' : 'e'} bei ${r.n} Startup${r.n === 1 ? '' : 's'} nachgeholt` : 'Startups: nichts ausstehend'; return ok(msg, { msg, ...r }); }
       const err = E.adminMarket(op, b); if (err) return bad(err);
+      if (op === 'nedit' || op === 'ndel') { const it = M.news.find(x => x.n === Number(b.n)); this.broadcast({ type: 'news', n: Number(b.n), item: it || null }); this.hotDirty = true; this.touched = true; return ok(`News ${op === 'ndel' ? 'gelöscht' : 'bearbeitet'} #${b.n}${it ? `: ${it.txt}` : ''}`.slice(0, 200)); }
+      if (op === 'pedit' || op === 'pdel') { touchMarket(); return ok(`Pulse ${op === 'pdel' ? 'entfernt' : 'bearbeitet'} #${b.n}`); }
       touchMarket(); return ok(`Markt: ${op} ${JSON.stringify({ id: b.id, pct: b.pct, lz: b.lz, k: b.k, on: b.on, txt: b.txt }).slice(0, 200)}`, { halt: !!M.halt, lz: M.lz });
     }
     // Spieler

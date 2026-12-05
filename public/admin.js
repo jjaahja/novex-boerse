@@ -6,6 +6,7 @@ import { CRISES } from './venture-ops.js';
 import { adminCrisis } from './venture.js';
 import { BANK, SLIDERS, assets, liabs, cet1Ratio, stress } from './bank.js';
 import { issuer } from './issuers.js';
+import { pulseMod } from './pulse.js';
 import { vxDrop } from './vx.js';
 
 const BAD = new Set(['__proto__', 'constructor', 'prototype']);
@@ -118,6 +119,15 @@ export function adminMarket(op, b = {}) {
     const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(id => I(id)).slice(0, 4), tone = clamp(Math.round(Number(b.tone) || 0), -1, 1);
     addNews(txt, tone, ids, { cat: ids.length ? 'company' : 'macro', sub: String(b.sub || '').slice(0, 400) }); return null;
   }
+  // Nachträglich bearbeiten: News (Schlagzeile, Text, Ton) und Pulse-Beiträge (Text, entfernen). M.nver markiert geänderte News zum Speichern
+  if (op === 'nedit' || op === 'ndel') {
+    const i = M.news.findIndex(x => x.n === Number(b.n)); if (i < 0) return 'Diese Meldung gibt es nicht mehr.';
+    if (op === 'ndel') { M.news.splice(i, 1); M.nver = (M.nver || 0) + 1; return null; }
+    const x = M.news[i], txt = String(b.txt || '').trim().slice(0, 160); if (txt.length < 5) return 'Bitte eine Schlagzeile (mind. 5 Zeichen) eingeben.';
+    x.txt = txt; if (b.sub !== undefined) x.sub = String(b.sub || '').trim().slice(0, 400); if (b.tone !== undefined) x.tone = clamp(Math.round(Number(b.tone) || 0), -1, 1); x.ed = 1;
+    M.nver = (M.nver || 0) + 1; return null;
+  }
+  if (op === 'pedit' || op === 'pdel') return pulseMod(op, b);
   if (op === 'rate') return cbSet(Number(b.lz));
   if (op === 'regime') { if (!REGIMES[b.k]) return 'Unbekannte Marktphase.'; startRegime(b.k); return null; }
   if (op === 'halt') { M.halt = !!b.on || undefined; addNews(b.on ? 'Handelsstopp: Die Börse setzt den Handel vorübergehend aus' : 'Der Handel wird wieder aufgenommen', 0, [], { cat: 'macro' }); return null; }

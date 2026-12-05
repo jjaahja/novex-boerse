@@ -319,6 +319,13 @@ export function pulseEdit(A, b) {
   if (s !== p.s && !grace) credAdj(A, -5, `Haltung zu ${x ? x.name : 'einem Call'} nachträglich gedreht`); // Haltung nachträglich drehen: keine rückwirkende Belohnung (der Call bleibt mit alter Haltung gewertet)
   p.tx = tx; p.s = s; bump(p); ENV.dirty(A); return null;
 }
+// Moderation (nur Admin, über adminMarket): Text eines beliebigen Beitrags ändern oder ihn entfernen. Geht per Pulse-Delta an alle Clients
+export function pulseMod(op, b) {
+  const S = state(), p = S.byId[Number(b.n)]; if (!p) return 'Diesen Beitrag gibt es nicht mehr.';
+  if (op === 'pdel') { p.del = 1; p.tx = '[Beitrag von der Moderation entfernt]'; delete p.ed; p.ver = null; p.it = 0; p.mod = 1; bump(p); return null; }
+  const tx = String(b.tx || '').replace(/\s+/g, ' ').trim().slice(0, PULSE.len); if (tx.length < 3) return 'Bitte einen Text eingeben.';
+  p.tx = tx; p.mod = 1; bump(p); return null;
+}
 export function pulseRetract(A, b) {
   const S = state(), p = S.byId[Number(b.n)]; if (!own(A, p) || p.del) return 'Nur eigene Beiträge lassen sich zurückziehen.';
   const reach = lk(p) + dk(p) + (S.rp[p.n] || []).length;
