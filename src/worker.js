@@ -129,6 +129,7 @@ export class Exchange extends DurableObject {
       pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false), // Zinsen aus der Reserve (Rendite, keine Einzahlung)
       collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } }
     });
+    for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
     this.advance();
     this.wasOpen = E.M.isOpen;
     this.flush(true, true);
