@@ -7,7 +7,7 @@ import { info } from '../glossary.js';
 
 const { fmt, fmtE, fDate } = E;
 const AD = S.AD = S.AD || { tab: 'pl', users: null, sel: null, acct: null, info: null, mon: null, meta: null, q: '', tq: '', v: 1, sv: 0, stress: null, mid: 'WELTIX' };
-const TABS = [['pl', 'Spieler'], ['vs', 'Startups'], ['mk', 'Markt'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
+const TABS = [['pl', 'Spieler'], ['vs', 'Startups'], ['mk', 'Markt'], ['ct', 'Inhalte'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
 const bump = () => { AD.v++; update(); };
 const num = id => parseNum(($('#' + id) || {}).value);
 const val = id => (($('#' + id) || {}).value || '').trim();
@@ -38,7 +38,7 @@ export function render() {
 }
 export function update() {
   const box = $('#ad-body'); if (!box) return;
-  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, vs: vsHTML, mk: mkHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
+  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, vs: vsHTML, mk: mkHTML, ct: ctHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
   if (AD.tab === 'vs') { drawVs(); drawTop(); }
   const px = $('#ad-mpx'), x = E.M.inst[AD.mid]; if (px && x) px.textContent = E.fmtPx(x, x.price);
   const hs = $('#ad-halt'); if (hs) hs.textContent = E.M.halt ? 'Handel ausgesetzt' : 'Handel läuft';
@@ -173,6 +173,42 @@ actions.adrate = () => { const p = num('ad-lz'); if (!(p >= 0 && p <= 8)) return
 actions.advcatch = () => openReview({ title: 'Startups aktualisieren', lines: [], warn: 'Rechnet alle bis jetzt fälligen Stunden-Teilschritte aller Startups sofort – nichts Zusätzliches.', confirm: 'Ausführen', run: async () => { const r = await api({ type: 'market', op: 'vcatch' }, true); if (r.ok) toast(r.data.msg || 'Erledigt'); bump(); return r; } });
 actions.adhalt = el => mAct({ op: 'halt', on: el.dataset.v === '1' }, el.dataset.v === '1' ? 'Handel aussetzen' : 'Handel freigeben', 'Alle Spieler sehen eine Meldung im Newsfeed.');
 actions.adnews = () => { const txt = val('ad-ntx'); if (txt.length < 5) return toast('Schlagzeile: mindestens 5 Zeichen.', 'dn'); const ids = val('ad-nids').split(/[,\s]+/).map(s => s.toUpperCase()).filter(id => E.M.inst[id]); mAct({ op: 'news', txt, sub: val('ad-nsub'), ids, tone: +val('ad-ntone') }, 'News veröffentlichen', 'Erscheint sofort im Newsfeed aller Spieler.', [['Schlagzeile', esc(txt)]]); };
+
+/* ---------- Inhalte: News und Pulse nachträglich bearbeiten ---------- */
+const TONE = [['1', 'positiv'], ['0', 'neutral'], ['-1', 'negativ']];
+const hit = (q, ...xs) => !q || xs.some(x => String(x || '').toLowerCase().includes(q));
+function ctHTML() {
+  const nq = (AD.nq || '').toLowerCase(), pq = (AD.pq || '').toLowerCase();
+  const news = E.M.news.filter(n => hit(nq, n.txt, n.sub, (n.ids || []).join(' '))).slice(0, 25), ne = AD.ne !== undefined ? E.M.news.find(n => n.n === AD.ne) : null;
+  const P = E.M.pulse && E.M.pulse.byId ? E.M.pulse.byId : {}, posts = Object.values(P).filter(p => hit(pq, p.tx, p.nm, p.h, p.id)).sort((a, b) => b.t - a.t).slice(0, 25), pe = AD.pe !== undefined ? P[AD.pe] : null;
+  const row = (sel, a, v, t, main, meta) => `<button class="adm-ct${sel ? ' on' : ''}" data-a="${a}" data-v="${v}"><span class="small fg2">${dt(t)}${meta ? ' · ' + meta : ''}</span><span>${main}</span></button>`;
+  const nForm = ne ? `<div class="adm-ed"><label class="field"><span>Schlagzeile</span><input class="inp" id="ad-ne-tx" maxlength="160" value="${esc(ne.txt)}"></label>
+      <label class="field"><span>Text</span><textarea class="inp" id="ad-ne-sub" rows="3" maxlength="400">${esc(ne.sub || '')}</textarea></label>
+      <label class="field"><span>Ton</span><select class="inp" id="ad-ne-tone">${TONE.map(([v, l]) => `<option value="${v}" ${String(ne.tone || 0) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="adm-acts"><button class="btn" data-a="adnsave">Speichern</button><button class="btn ghost dn" data-a="adndel">Löschen</button><button class="btn ghost" data-a="adnx">Abbrechen</button></div>
+      <p class="small fg2">Kurswirkung und betroffene Werte bleiben unverändert – nur Text und Ton ändern sich, bei allen Spielern sofort.</p></div>` : '';
+  const pForm = pe ? `<div class="adm-ed"><div class="small fg2">${esc(pe.nm)} (@${esc(pe.h)})${pe.id ? ` · $${esc(pe.id)}` : ''}${pe.del ? ' · entfernt' : ''}</div>
+      <label class="field"><span>Text</span><textarea class="inp" id="ad-pe-tx" rows="3" maxlength="${E.PULSE.len}">${esc(pe.tx)}</textarea></label>
+      <div class="adm-acts"><button class="btn" data-a="adpsave">Speichern</button>${pe.del ? '' : '<button class="btn ghost dn" data-a="adpdel">Entfernen</button>'}<button class="btn ghost" data-a="adpx">Abbrechen</button></div>
+      <p class="small fg2">Bearbeitete Beiträge tragen die Marke „Moderiert“. Wertung, Votes und Kurswirkung bleiben unverändert.</p></div>` : '';
+  return `<div class="adm-cards">
+    <section class="card"><h2>News bearbeiten</h2><input class="inp" id="ad-nq" placeholder="Schlagzeile, Text oder Kürzel suchen …" value="${esc(AD.nq || '')}">${nForm}
+      <div class="adm-cts">${news.length ? news.map(n => row(ne && ne.n === n.n, 'adnsel', n.n, n.t, esc(n.txt), [n.tone > 0 ? '<span class="up">positiv</span>' : n.tone < 0 ? '<span class="dn">negativ</span>' : 'neutral', (n.ids || []).slice(0, 3).join(', '), n.ed ? 'bearbeitet' : ''].filter(Boolean).join(' · '))).join('') : '<p class="small fg2">Keine Meldung gefunden.</p>'}</div></section>
+    <section class="card"><h2>Pulse moderieren</h2><input class="inp" id="ad-pq" placeholder="Text, Name oder Kürzel suchen …" value="${esc(AD.pq || '')}">${pForm}
+      <div class="adm-cts">${posts.length ? posts.map(p => row(pe && pe.n === p.n, 'adpsel', p.n, p.t, esc(p.tx), [esc(p.nm), p.id ? '$' + esc(p.id) : '', p.re !== null && p.re !== undefined ? 'Antwort' : '', p.del ? 'entfernt' : p.mod ? 'moderiert' : ''].filter(Boolean).join(' · '))).join('') : '<p class="small fg2">Kein Beitrag gefunden.</p>'}</div></section></div>`;
+}
+const keepFocus = (id, el) => { const pos = el.selectionStart; bump(); const n = $('#' + id); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+inputs['ad-nq'] = el => { AD.nq = el.value; keepFocus('ad-nq', el); };
+inputs['ad-pq'] = el => { AD.pq = el.value; keepFocus('ad-pq', el); };
+actions.adnsel = el => { AD.ne = Number(el.dataset.v); bump(); const f = $('#ad-ne-tx'); if (f) f.focus(); };
+actions.adpsel = el => { AD.pe = Number(el.dataset.v); bump(); const f = $('#ad-pe-tx'); if (f) f.focus(); };
+actions.adnx = () => { AD.ne = undefined; bump(); };
+actions.adpx = () => { AD.pe = undefined; bump(); };
+const cAct = async (body, msg) => { const r = await api(Object.assign({ type: 'market' }, body), true); if (!r.ok) { toast(r.error || 'Fehler', 'dn'); return r; } toast(msg); return r; };
+actions.adnsave = async () => { const txt = val('ad-ne-tx'); if (txt.length < 5) return toast('Schlagzeile: mindestens 5 Zeichen.', 'dn'); const n = AD.ne, r = await cAct({ op: 'nedit', n, txt, sub: val('ad-ne-sub'), tone: +val('ad-ne-tone') }, 'Meldung aktualisiert'); if (r.ok) { const x = E.M.news.find(k => k.n === n); if (x) Object.assign(x, { txt, sub: val('ad-ne-sub'), tone: +val('ad-ne-tone'), ed: 1 }); AD.ne = undefined; bump(); } };
+actions.adndel = () => { const n = AD.ne, x = E.M.news.find(k => k.n === n); if (!x) return; openReview({ title: 'Meldung löschen', lines: [['Schlagzeile', esc(x.txt)]], warn: 'Die Meldung verschwindet bei allen Spielern aus dem Newsfeed. Bereits eingetretene Kurswirkungen bleiben.', confirm: 'Löschen', run: async () => { const r = await cAct({ op: 'ndel', n }, 'Meldung gelöscht'); if (r.ok) { const i = E.M.news.findIndex(k => k.n === n); if (i >= 0) E.M.news.splice(i, 1); AD.ne = undefined; bump(); } return r; } }); };
+actions.adpsave = async () => { const tx = val('ad-pe-tx'); if (tx.length < 3) return toast('Bitte einen Text eingeben.', 'dn'); const r = await cAct({ op: 'pedit', n: AD.pe, tx }, 'Beitrag aktualisiert'); if (r.ok) { AD.pe = undefined; bump(); } };
+actions.adpdel = () => { const n = AD.pe, p = (E.M.pulse.byId || {})[n]; if (!p) return; openReview({ title: 'Beitrag entfernen', lines: [['Autor', esc(p.nm)], ['Text', esc(p.tx.slice(0, 120))]], warn: 'Der Beitrag wird für alle Spieler durch „[Beitrag von der Moderation entfernt]“ ersetzt.', confirm: 'Entfernen', run: async () => { const r = await cAct({ op: 'pdel', n }, 'Beitrag entfernt'); if (r.ok) { AD.pe = undefined; bump(); } return r; } }); };
 
 /* ---------- Monitoring ---------- */
 function moHTML() {

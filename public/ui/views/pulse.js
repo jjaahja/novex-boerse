@@ -42,6 +42,7 @@ function card(p, reply) {
     p.it ? `<span class="pill warn">${p.it > 0 ? 'Kündigt Kauf an' : 'Kündigt Verkauf an'}</span>` : '',
     p.vir > E.M.t ? '<span class="pill warn">🔥 Viral</span>' : '', p.rat ? `<span class="pill crit" title="Deutlich mehr Dislikes als Likes">Ratio'd</span>` : '',
     p.ed !== undefined ? `<span class="pill n" title="Original: ${esc(p.ed)}">Bearbeitet</span>` : '',
+    p.mod && !p.del ? '<span class="pill n" title="Von der Moderation bearbeitet">Moderiert</span>' : '',
     Math.abs(p.imp) >= 0.002 && x ? `<span class="small ${p.imp > 0 ? 'up' : 'dn'}">Impuls ${p.imp > 0 ? '+' : '−'}${fmt(Math.abs(p.imp) * 100, 1)} %</span>` : ''
   ].filter(Boolean).join('');
   const body = editing ? `<div class="pedit"><textarea id="pe-tx" class="inp" maxlength="${E.PULSE.len}" rows="2">${esc(p.tx)}</textarea>

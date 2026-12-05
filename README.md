@@ -182,6 +182,9 @@ Wer als `ADMIN_USER` eingetragen ist (siehe Einstellungen), sieht in der Navigat
   - Kurs eines Werts um bis zu ±50 % bewegen (optional mit Schlagzeile), Crash oder Rally, Marktphase starten.
   - Leitzins setzen, eigene Breaking News.
   - Handelsstopp: Kurse stehen, Orders werden abgelehnt.
+- **Inhalte:** News und Pulse-Beiträge nachträglich bearbeiten.
+  - **News:** Schlagzeile, Text und Ton ändern oder Meldung löschen; Suche nach Text oder Kürzel. Kurswirkung bleibt, bei allen Spielern sofort sichtbar.
+  - **Pulse:** Text eines Beitrags (auch von NPCs) ändern – Marke „Moderiert“ – oder ihn entfernen.
 - **Monitoring:** Cloudflare-Verbrauch des Tages, Online-Spieler, Größe von Marktzustand und Konten, Admin-Protokoll.
 - **Einstellungen (ohne neuen Deploy):** Startkapital, Tagesbonus, Insolvenzhilfe, maximale Spielerzahl, Registrierung offen/geschlossen, neuer Einladungscode, Ankündigung an alle Spieler (Banner, mit Ablaufzeit).
 
