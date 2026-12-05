@@ -238,7 +238,7 @@ export function postPulse(A, b) {
   const c = cloutOf(A, nw), imp = x ? impactOf(A, x, { s, ver: !!b.ver, it }) : { now: 0, drift: 0, amp: 0, vol: 1 };
   P.last = M.t; P.dn[1]++; syncAcc(A);
   const pPre = x ? x.price : null;
-  const post = newPost({ a: 'u' + A.uid, nm: A.name, h: S.acc['u' + A.uid].h, b: 'player', id, s, tx, q, ver: b.ver ? { v: r2(Math.abs(e)), p: Math.round(Math.abs(e) / Math.max(1, nw) * 1000) / 1000 } : null, it, h: s ? hz : undefined, cw: Math.round(c * 100) / 100, cr: Math.round(P.cred), p0: pPre, imp: Math.round(imp.amp * 1e4) / 1e4 });
+  const post = newPost({ a: 'u' + A.uid, nm: A.name, h: S.acc['u' + A.uid].h, b: 'player', id, s, tx, q, ver: b.ver ? { v: r2(Math.abs(e)), p: Math.round(Math.abs(e) / Math.max(1, nw) * 1000) / 1000 } : null, it, hz: s ? hz : undefined, cw: Math.round(c * 100) / 100, cr: Math.round(P.cred), p0: pPre, imp: Math.round(imp.amp * 1e4) / 1e4 });
   npcVotes(post);
   if (qp && qp.a[0] === 'u' && qp.a !== post.a) { const B = accOf(+qp.a.slice(1)); if (B) { inbox(B, `@${post.h} hat deinen Beitrag zitiert.`, post.a, post.n); pu(B).eng += 3; } }
   if (x && s) {

@@ -38,7 +38,7 @@ function card(p, reply) {
     p.id && p.s && !p.del ? `<span class="pill ${st[1]}">${st[0]}</span>` : '',
     p.id && p.s && p.p0 && !p.del ? `<span class="pill n" data-p0="${p.p0}" data-id="${esc(p.id)}" data-s="${p.s}">Seit Call …</span>` : '',
     p.ver ? `<span class="pill ok" title="Echte Position, vom System geprüft">✓ ${fmtBig(p.ver.v)} € · ${fmt(p.ver.p * 100, 1)} %</span>` : '',
-    p.id && p.s && p.h && !p.del ? `<span class="pill n" title="Handelszeitraum des Calls">${tg(p.h)}</span>` : '',
+    p.id && p.s && p.hz && !p.del ? `<span class="pill n" title="Handelszeitraum des Calls">${tg(p.hz)}</span>` : '',
     p.it ? `<span class="pill warn">${p.it > 0 ? 'Kündigt Kauf an' : 'Kündigt Verkauf an'}</span>` : '',
     p.vir > E.M.t ? '<span class="pill warn">🔥 Viral</span>' : '', p.rat ? `<span class="pill crit" title="Deutlich mehr Dislikes als Likes">Ratio'd</span>` : '',
     p.ed !== undefined ? `<span class="pill n" title="Original: ${esc(p.ed)}">Bearbeitet</span>` : '',
@@ -124,7 +124,7 @@ function callsHTML() {
   let plus = 0;
   const CL = (S.A.pu && S.A.pu.calls) || [];
   const rows = L.map(p => { const x = E.I(p.id), c = CL.find(k => k.n === p.n), r = c && c.ev && c.r !== undefined ? c.r : (x.price / p.p0 - 1) * p.s, w = Math.min(1, Math.abs(r) / 0.1); if (r > 0) plus++;
-    const hz = (c && c.h) || p.h || E.PULSE.evalDays, left = p.t + hz * E.DAY - E.M.t;
+    const hz = (c && c.h) || p.hz || E.PULSE.evalDays, left = p.t + hz * E.DAY - E.M.t;
     const st = !c ? '' : c.ev ? (c.res === 1 ? ' · <b class="up">Treffer</b>' : c.res === -1 ? ' · <b class="dn">daneben</b>' : c.res === 0 ? ' · neutral' : ' · gewertet') + (c.ex2 ? ' (Ausstieg)' : '') : ` · Wertung in ${left > E.DAY ? tgD(Math.ceil(left / E.DAY)) : 'unter 1 Tag'}`;
     return `<div class="pcall"><button class="link ptk" data-go="i-${esc(x.id)}">$${esc(x.id)}</button><span class="small fg2">${p.s > 0 ? 'Bullish' : 'Bearish'} · ${ago(p.t)} · ${tg(hz)}${st}</span><span class="num ${r > 0.0005 ? 'up' : r < -0.0005 ? 'dn' : 'fg2'}">${r >= 0 ? '+' : '−'}${fmt(Math.abs(r) * 100, 1)} %</span><i class="pbar" aria-hidden="true"><b class="${r >= 0 ? 'up' : 'dn'}" style="--w:${w.toFixed(3)}"></b></i></div>`; }).join('');
   return `<div class="pcalls">${rows}</div><p class="small fg2" style="margin:8px 0 0">${plus} von ${L.length} offenen Calls liegen gerade richtig.</p>`;
