@@ -556,6 +556,7 @@ export class Exchange extends DurableObject {
       if (path === '/api/session') { const A = await this.auth(req); return json({ user: A ? { name: A.name, admin: this.isAdmin(A) } : null, registration: !!this.cfg().invite && this.cfg().reg }); }
       const A = await this.auth(req); if (!A) return json({ error: 'Bitte anmelden.' }, 401);
       if (path === '/api/state') { // Markt mit 7 gültigen Stellen (wie der Live-Takt), Konto mit 9 (Geldbeträge bleiben centgenau)
+        if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); // fertige Features ohne Backlog-Eintrag nachtragen (Fehlerkorrektur)
         const head = JSON.stringify({ b: BUILD, ann: this.annNow(), me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8);
         return new Response(head.slice(0, -1) + ',"M":' + JSON.stringify(this.marketForClient(), round7) + ',"acct":' + JSON.stringify(A, round9) + '}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
