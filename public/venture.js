@@ -668,10 +668,16 @@ export function rdAlloc(v, rd, projs) {
 export const rdDay = v => spendQ(v) * rdShare(v) / Math.max(1, qDays(v));
 export function rdCover(v) { const P = (v.clk || []).filter(c => c.k === 'node'), a = rdAlloc(v, rdDay(v), P); return { n: P.length, full: a.filter(x => x >= 0.999).length, avg: P.length ? a.reduce((s, x) => s + x, 0) / P.length : 1 }; }
 // Ältere Spielstände auf das neue Modell heben (Sprints → Uhren, Kapazitätsausbau → Bau-Uhr, Investorenziel → Mandat)
+// Reparatur (Build 2026-12-04.4–.8): ein Fehler brach den Projektabschluss ab – Feature war fertig (l: 0), landete aber nicht im Launch-Backlog.
+// Einmalig nachtragen; läuft beim Laden des Servers (sofort nach dem Deploy) und sicherheitshalber in migrate(). true = etwas geändert
+export function blRepair(v) {
+  if (!v || v.blFix || !v.nodes) return false; const ns = v.nodes, bl = v.bl = v.bl || [], T = treeOf(v); let n = 0;
+  for (const id in ns) { const x = ns[id], N = T.by[id]; if (x && x.d && x.l === 0 && N && N.ship && !N.rep && !bl.some(b => `${b.ln}:${b.k}` === id)) { bl.push({ ln: N.ln, k: N.k, d0: v.age || 0 }); n++; } }
+  treeTouch(v); v.blFix = 1; if (n) chron(v, `${n} fertige${n > 1 ? '' : 's'} Feature${n > 1 ? 's' : ''} wieder im Launch-Backlog (Fehlerkorrektur).`, 'up'); return true;
+}
 function migrate(v) {
   if (v.focus === undefined) { v.focus = 4; v.nodes = {}; v.ft = 2; v.debt = 0; v.moral = 0.9; v.auth = 50; v.clk = []; v.pat = []; v.radar = radarNow(); v.hits = 0; v.miss = 0; }
-  // Reparatur (Build 2026-12-04.4–.8): ein Fehler brach den Projektabschluss ab – Feature war fertig (l: 0), landete aber nicht im Launch-Backlog. Einmalig nachtragen
-  if (!v.blFix) { const ns = v.nodes || {}, bl = v.bl = v.bl || [], T = treeOf(v); for (const id in ns) { const n = ns[id], N = T.by[id]; if (n && n.d && n.l === 0 && N && N.ship && !N.rep && !bl.some(b => `${b.ln}:${b.k}` === id)) bl.push({ ln: N.ln, k: N.k, d0: v.age || 0 }); } treeTouch(v); v.blFix = 1; }
+  blRepair(v);
   if (v.sp) { for (const s of v.sp) if (s.k === 'attack' || s.k === 'audit') v.clk.push({ i: v.seq++, k: s.k === 'attack' ? 'atk' : 'audit', sub: s.sub, r: s.r, s: s.D - s.d, S: s.D, p: s.p }); delete v.sp; }
   if (v.cap && v.cap.building && !v.clk.some(c => c.k === 'cap')) { v.clk.push({ i: v.seq++, k: 'cap', s: 0, S: Math.max(1, v.cap.qLeft) * capDays(v) }); }
   if (v.target && !v.mand) { v.mand = { arr: v.target.arr, q: v.target.q }; delete v.target; }
