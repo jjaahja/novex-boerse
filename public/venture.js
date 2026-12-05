@@ -670,6 +670,8 @@ export function rdCover(v) { const P = (v.clk || []).filter(c => c.k === 'node')
 // Ältere Spielstände auf das neue Modell heben (Sprints → Uhren, Kapazitätsausbau → Bau-Uhr, Investorenziel → Mandat)
 function migrate(v) {
   if (v.focus === undefined) { v.focus = 4; v.nodes = {}; v.ft = 2; v.debt = 0; v.moral = 0.9; v.auth = 50; v.clk = []; v.pat = []; v.radar = radarNow(); v.hits = 0; v.miss = 0; }
+  // Reparatur (Build 2026-12-04.4–.8): ein Fehler brach den Projektabschluss ab – Feature war fertig (l: 0), landete aber nicht im Launch-Backlog. Einmalig nachtragen
+  if (!v.blFix) { const ns = v.nodes || {}, bl = v.bl = v.bl || [], T = treeOf(v); for (const id in ns) { const n = ns[id], N = T.by[id]; if (n && n.d && n.l === 0 && N && N.ship && !N.rep && !bl.some(b => `${b.ln}:${b.k}` === id)) bl.push({ ln: N.ln, k: N.k, d0: v.age || 0 }); } treeTouch(v); v.blFix = 1; }
   if (v.sp) { for (const s of v.sp) if (s.k === 'attack' || s.k === 'audit') v.clk.push({ i: v.seq++, k: s.k === 'attack' ? 'atk' : 'audit', sub: s.sub, r: s.r, s: s.D - s.d, S: s.D, p: s.p }); delete v.sp; }
   if (v.cap && v.cap.building && !v.clk.some(c => c.k === 'cap')) { v.clk.push({ i: v.seq++, k: 'cap', s: 0, S: Math.max(1, v.cap.qLeft) * capDays(v) }); }
   if (v.target && !v.mand) { v.mand = { arr: v.target.arr, q: v.target.q }; delete v.target; }
@@ -701,7 +703,7 @@ function nodeApply(v, c) {
   const ln = c.ln || 'p', N = nodeDef(v, ln, c.n); if (!N) return null; const ns = v.nodes = v.nodes || {}, st = ns[N.id], sh = N.ship && !N.rep;
   if (c.up && st && st.d) { if (sh) st.rp = c.up; else st.r = Math.max(st.r || 1, c.up); }
   else { ns[N.id] = { d: 1, m: c.m, l: sh ? 0 : 1 };
-    if (!waiting && N.tags.some(t => (v.radar || []).includes(t))) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else if (!N.rep) v.miss = (v.miss || 0) + 1;
+    if (N.tags.some(t => (v.radar || []).includes(t))) { v.hits = (v.hits || 0) + 1; v.pmf = clamp(v.pmf + 0.05, 0, 1); } else if (!N.rep) v.miss = (v.miss || 0) + 1;
     if (N.fx.pat) { const D = 120; (v.pat = v.pat || []).push({ k: c.n, n: N.name, d: D, D, v: N.fx.pat * (1 + v.stage) }); if (v.pat.length > 3) v.pat.shift(); } }
   treeTouch(v); if (v.trial) v.pmf = clamp(v.pmf + 0.03, 0, 1);
   if (sh) (v.bl = v.bl || []).push(Object.assign({ ln, k: c.n, d0: v.age || 0 }, c.up ? { r: c.up } : {})); // Feature bzw. neue Stufe → Launch-Backlog
