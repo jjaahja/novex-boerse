@@ -837,6 +837,17 @@ export function derivValue(p) {
   if (p.kind === 'fac') return p.n * facMark(p, u.price) * (1 - FAC_SPR);
   return Math.max(0, cfdEquity(p));
 }
+// Verkaufswert: was ein komplettes Schließen jetzt bringt – inklusive Geld-Brief-Spanne und Kursbewegung des Basiswerts durch die Absicherung
+// (bei hohem Hebel ist das Volumen im Basiswert groß, die Kursbewegung kostet dann spürbar). Nur für die Anzeige, das Vermögen rechnet weiter mit derivValue.
+export function derivExit(p) {
+  const u = I(p.und); if (!u || p.iss) return derivValue(p);
+  if (p.kind === 'ko') return p.n * koQuote(p, p.n, -1).px;
+  if (p.kind === 'opt') return p.n * optQuote(p, p.n, -1, p.hu).px;
+  if ((p.kind === 'disc' || p.kind === 'bonus') && DX.quote) return p.n * DX.quote(p, p.n, -1, p.hu).px;
+  if (p.kind === 'fac') { const S = u.price, val = facMark(p, S), Se = S * avgRatio(u, -p.dir, p.F * p.n * val); return p.n * val * Math.max(0.02, 1 + p.F * p.dir * (Se / S - 1)) * (1 - FAC_SPR); }
+  if (p.kind === 'cfd') { const Se = u.price * avgRatio(u, -p.dir, p.units * u.price * q2e(u)); return Math.max(0, cfdEquity(p, Se)); }
+  return derivValue(p);
+}
 export function derivLev(p) {
   if ((p.kind === 'disc' || p.kind === 'bonus') && DX.lev) return DX.lev(p);
   const u = I(p.und), S = u.price;
