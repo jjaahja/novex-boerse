@@ -815,9 +815,15 @@ function updateFactors() {
   }
 }
 function koIntr(p, S) { return Math.max(0, p.dir * (S - p.K)) * p.r * q2e(I(p.und)); }
+// Große Hebel günstiger: Ab Hebel KO_LREF (beim Kauf) sinkt die Emittenten-Spanne mit dem Hebel (relativ zum Turbopreis gedeckelt),
+// und die Absicherung bewegt den Basiswert schwächer (Emittent verrechnet Absicherungen untereinander): Kursbewegung im Turbopreis × Dämpfung^KO_SLIP,
+// Volumen auf dem Markt × Dämpfung – beides im selben Verhältnis wie bisher, damit sich ein Turbo nicht durch die eigene Absicherung „hochpumpen“ lässt.
+export const KO_LREF = 50, KO_SLIP = 0.5;
+export const koDamp = (p, S) => { const s0 = p.S0 || S, L = s0 / Math.max(1e-12, Math.abs(s0 - p.K)); return Math.min(1, KO_LREF / L); };
+const koSpr = (p, S, u) => KO_SPR * S * koDamp(p, S) * p.r * q2e(u);
 export function koQuote(p, n, side) {
-  const u = I(p.und), S = u.price, Q = n * p.r * S * q2e(u), hd = side * p.dir, Se = S * (n > 0 ? avgRatio(u, hd, Q) : marginal(u, hd, 0));
-  return { px: Math.max(0, koIntr(p, Se) + side * KO_SPR * S * p.r * q2e(u)), Se, Q, hd };
+  const u = I(p.und), S = u.price, Q = n * p.r * S * q2e(u), hd = side * p.dir, R = n > 0 ? avgRatio(u, hd, Q) : marginal(u, hd, 0), Se = S * (1 + (R - 1) * Math.pow(koDamp(p, S), KO_SLIP));
+  return { px: Math.max(0, koIntr(p, Se) + side * koSpr(p, S, u)), Se, Q: Q * koDamp(p, S), hd }; // Q: Volumen, das wirklich auf den Markt geht (gedämpft wie die Kursbewegung)
 }
 export function optIV(u, K) { const m = Math.log(K / u.price); return clamp(undVol(u) * Math.sqrt(Math.exp(M.lv)) * (1 + 0.35 * Math.abs(m) + (m < 0 ? 0.5 * -m : 0)), 0.04, 3); }
 export const optT = p => Math.max(0, (p.exp - M.t) / YR);
@@ -832,7 +838,7 @@ export function cfdEquity(p, S) { const u = I(p.und); return p.margin + p.dir * 
 export function derivValue(p) {
   if ((p.iss || p.kind === 'disc' || p.kind === 'bonus') && DX.value) return DX.value(p);
   const u = I(p.und);
-  if (p.kind === 'ko') return p.n * Math.max(0, koIntr(p, u.price) - KO_SPR * u.price * p.r * q2e(u));
+  if (p.kind === 'ko') return p.n * Math.max(0, koIntr(p, u.price) - koSpr(p, u.price, u));
   if (p.kind === 'opt') return p.n * Math.max(0, optUnit(p, u.price) * 0.99 - 0.0001);
   if (p.kind === 'fac') return p.n * facMark(p, u.price) * (1 - FAC_SPR);
   return Math.max(0, cfdEquity(p));
@@ -882,7 +888,7 @@ export function estDeriv(d) {
   const u = I(d.und), S = u.price, fx = q2e(u);
   if (d.kind === 'ko') {
     const p = koSpec(d.und, d.dir, d.lev), cap = maxQ(u) / (p.r * S * fx), n = maxN(n => koQuote(p, n, 1), d.budget, cap), q = koQuote(p, Math.max(1, n), 1);
-    return { p, n, px: q.px, cost: n * q.px, exposure: n * p.r * S * fx, lev: S / Math.abs(S - p.K), move: n ? permRatio(u, d.dir, n * p.r * S * fx) - 1 : 0, capped: n >= Math.floor(cap) };
+    return { p, n, px: q.px, cost: n * q.px, exposure: n * p.r * S * fx, lev: S / Math.abs(S - p.K), move: n ? permRatio(u, d.dir, n * p.r * S * fx * koDamp(p, S)) - 1 : 0, capped: n >= Math.floor(cap) };
   }
   if (d.kind === 'opt') {
     const p = optSpec(d.und, d.cp, d.K, d.exp), dl = Math.abs(optDelta(p)) || 1e-9, cap = maxQ(u) / (dl * p.r * S * fx);
