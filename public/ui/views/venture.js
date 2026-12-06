@@ -271,11 +271,43 @@ function relUpdate(v) {
   if (it) { const left = Math.max(0, E.RELEASE.window - (ag - it.data.d0)), x = E.I(it.data.r);
     box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:600">${esc(it.title)}</b><small>Standard-Launch in ${left} Tag${left === 1 ? '' : 'en'}</small></div><div class="bar"><i class="warn" style="width:${((E.RELEASE.window - left) / E.RELEASE.window * 100).toFixed(0)}%"></i></div>
       <span class="fx">${(it.data.feat || []).length ? `Mit ${it.data.feat.map(f => { const N = E.nodeDef(v, f.ln || 'p', f.k); return esc(N ? N.name : f.k); }).join(', ')} – Wirkung ×${fmt(E.shipQuote(v, (v.bl || []).filter(b => it.data.feat.some(f => f.ln === b.ln && f.k === b.k))).w, 2)} plus Hype. ` : ''}${it.data.major ? 'Major-Launch: Wirkung ×1,5. ' : ''}Ziel: ${x ? esc(x.name) : 'der Markt'} – ein guter Launch kostet den Rivalen Marktanteile und Kurs. Wer vorher auf fallende Kurse setzt, riskiert Insider-Verdacht.</span>
-      <div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vrelopen" data-id="${it.id}">Launch planen</button></div></div>`; return; }
+      ${tipFounder(it, x)}<div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vrelopen" data-id="${it.id}">Launch planen</button>${x && !it.data.tip ? '<button class="btn sm ghost" data-a="vtipshare">Launch-Tipp teilen</button>' : ''}</div></div>${tipsHTML()}`; return; }
   const d = Math.max(0, R.next - ag), span = 17;
   box.innerHTML = `<div class="vclk"><div class="t"><b style="font-weight:500">Release ${R.n + 1}${R.major ? ' · Major-Launch' : ''}</b><small>Fenster öffnet in ${d} Tag${d === 1 ? '' : 'en'} · bisher ${R.n} Launch${R.n === 1 ? '' : 'es'}</small></div><div class="bar"><i style="width:${(Math.max(0, 1 - d / span) * 100).toFixed(0)}%"></i></div>
-    <span class="fx">Alle 2–3 Wochen ein Release. Fertige Features aus dem Launch-Backlog machen es zum Major-Launch${v.ship === 'hold' ? ' – du sammelst gerade und launchst selbst' : ' und holen es vor'}.</span></div>`;
+    <span class="fx">Alle 2–3 Wochen ein Release. Fertige Features aus dem Launch-Backlog machen es zum Major-Launch${v.ship === 'hold' ? ' – du sammelst gerade und launchst selbst' : ' und holen es vor'}.</span></div>${tipsHTML()}`;
 }
+/* ---------- Launch-Tipps: eigene Ankündigung (Gründer) und Tipps anderer Gründer (Short auf deren Ziel-Rivalen) ---------- */
+function tipFounder(it, x) {
+  const T = it.data.tip; if (!T) return '';
+  return `<p class="small" style="margin:6px 0 0"><span class="pill n">Launch-Tipp</span> an ${T.to} Startup-Spieler · <b>${T.j}</b> gehen mit${T.sum ? ` (${kE(T.sum)} Short auf ${x ? esc(x.name) : 'den Rivalen'})` : ''} · deine Beteiligung ${pctx(T.sh)} am Gewinn</p>`;
+}
+const TIPST = { open: ['offen', 'n'], in: ['Short läuft', 'warn'], done: ['abgerechnet', ''], gone: ['verpasst', 'n'] };
+function tipsHTML() {
+  const L = S.A.tips || []; if (!L.length) return '';
+  return `<div class="vtips"><p class="small fg2" style="margin:10px 0 4px">Launch-Tipps anderer Gründer ${info('ltip')}</p>${L.map(t => { const x = E.I(t.r), st = TIPST[t.st] || TIPST.done, pnl = E.tipPnl(t), left = Math.max(0, E.TIP.max - Math.floor((E.M.t - t.t) / 864e5));
+    return `<div class="vtip"><div class="t"><b>${esc(t.vn)}</b> <small class="fg2">von ${esc(t.fn)}</small> <span class="pill ${st[1]}">${st[0]}</span></div>
+      <span class="fx">Launch gegen <b>${x ? esc(x.name) : esc(t.r)}</b>${x ? ` · Kurs ${fmtE(x.price)}` : ''} · ${pctx(t.sh)} vom Gewinn an ${esc(t.fn)}${t.st === 'open' ? ` · verfällt in ${left} Tag${left === 1 ? '' : 'en'}` : ''}</span>
+      ${t.st === 'in' || t.st === 'done' ? `<span class="fx">Einsatz ${kE(t.amt)} · Einstieg ${fmtE(t.p0)}${t.st === 'done' ? ` · Ausstieg ${fmtE(t.p1)}` : ''} · ${t.st === 'done' ? 'Ergebnis' : 'aktuell'} <b class="${sc(pnl)}">${signE(pnl)}</b>${t.fee ? ` (davon ${fmtE(t.fee, 0)} an ${esc(t.fn)})` : ''}</span>` : ''}
+      ${t.st === 'open' ? `<div class="vbtns" style="justify-content:flex-start"><button class="btn sm" data-a="vtipjoin" data-n="${esc(t.n)}">Short mitgehen</button></div>` : t.st === 'in' ? `<div class="vbtns" style="justify-content:flex-start"><button class="btn sm ghost" data-a="vtipclose" data-n="${esc(t.n)}">Vorzeitig schließen</button></div>` : ''}</div>`; }).join('')}</div>`;
+}
+actions.vtipshare = () => {
+  const v = S.A.venture, it = v && v.inbox.find(i => i.k === 'release'); if (!it) return; const x = E.I(it.data.r), L = { sh: 0.2 };
+  const body = () => `<p class="note" style="margin:0 0 8px">Alle anderen Startup-Spieler erfahren, dass ${esc(v.name)} bald gegen <b>${x ? esc(x.name) : 'den Rivalen'}</b> launcht. Wer mitgeht, setzt per Launch-Short auf fallende Kurse – abgerechnet wird direkt nach deinem Launch. Von ihren Gewinnen bekommst du deinen Anteil.</p>
+    <div class="mv">${E.TIP.sh.map(s => `<button class="btn sm ${L.sh === s ? '' : 'ghost'}" data-a="vtipsh" data-v="${s}">${pctx(s)} Beteiligung</button>`).join('')}</div>`;
+  const redraw = () => { const b = $('#sh-tip'); if (b) b.innerHTML = body(); refreshReview(); };
+  actions.vtipsh = e => { L.sh = +e.dataset.v; redraw(); };
+  openReview({ title: 'Launch-Tipp teilen', sub: it.title, body: `<div class="vneg" id="sh-tip">${body()}</div>`, lines: () => [['Ziel-Rivale', x ? esc(x.name) : '–'], ['Deine Gewinnbeteiligung', pctx(L.sh)], ['Compliance', `+${E.TIP.cpl} Punkte Insider-Verdacht`]], totalLast: false,
+    warn: 'Insider-Tipps fallen der Finanzaufsicht auf: Dein Compliance-Wert steigt. Ein schwacher Launch bewegt den Kurs kaum – dann verdienen weder deine Mitspieler noch du.', confirm: 'Tipp teilen', run: () => act({ type: 'vtip', sh: L.sh }, true) });
+};
+actions.vtipjoin = el => {
+  const t = (S.A.tips || []).find(z => z.n === el.dataset.n); if (!t) return; const x = E.I(t.r), room = E.tipRoom(S.A), amt = () => Math.min(room, Math.max(0, parseNum(($('#tip-amt') || {}).value) || 0));
+  inputs['tip-amt'] = () => refreshReview();
+  openReview({ title: 'Launch-Short mitgehen', sub: `${esc(t.vn)} gegen ${x ? esc(x.name) : esc(t.r)}`, body: `<label class="field"><span>Einsatz (höchstens ${fmtE(room, 0)})</span><input class="inp" id="tip-amt" inputmode="decimal" value="${Math.min(room, 10000)}"></label>`,
+    lines: () => { const a = amt(); return [['Einstieg', x ? fmtE(x.price) : '–'], ['Fällt der Kurs um 5 %', `${signE(a * 0.05 * (1 - t.sh))} für dich, ${fmtE(a * 0.05 * t.sh, 0)} an ${esc(t.fn)}`], ['Höchster Verlust', fmtE(-a, 0)]]; }, totalLast: false,
+    warn: `Abgerechnet wird automatisch direkt nach dem Launch, sonst nach spätestens ${E.TIP.max} Tagen. Steigt der Kurs, trägst du den Verlust allein (bis zur Höhe des Einsatzes).`, confirm: 'Short eröffnen', run: () => act({ type: 'vtipjoin', n: t.n, amt: amt() }, true) });
+};
+actions.vtipclose = el => { const t = (S.A.tips || []).find(z => z.n === el.dataset.n); if (!t) return; const p = E.tipPnl(t);
+  openReview({ title: 'Launch-Short schließen', lines: [['Aktuelles Ergebnis', signE(p)], [`Anteil an ${esc(t.fn)}`, fmtE(p > 0 ? p * t.sh : 0, 0)]], warn: 'Vor dem Launch geschlossen – der Kursrutsch durch den Launch fehlt dann.', confirm: 'Schließen', run: () => act({ type: 'vtipclose', n: t.n }, true) }); };
 actions.vrelopen = el => {
   const v = S.A.venture, it = v.inbox.find(i => i.id === +el.dataset.id); if (!it) return;
   const L = { a: { q: 2, s: 2, h: 2 }, r: [], step: 0, shown: 0 }, P = E.RELEASE.points, seed = E.releaseSeed(v, it.id), major = !!it.data.major, x = E.I(it.data.r);

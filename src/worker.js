@@ -657,6 +657,9 @@ export class Exchange extends DurableObject {
       else if (t === 'vipo') err = E.vIpo(A, { disc: n(b.disc), float: n(b.float), lock: n(b.lock), band: b.band === undefined ? undefined : String(b.band) });
       else if (t === 'vlaunch') err = E.vLaunch(A, { id: n(b.id), a: b.a && typeof b.a === 'object' ? { q: n(b.a.q), s: n(b.a.s), h: n(b.a.h) } : null, r: Array.isArray(b.r) ? b.r.slice(0, 2).map(String) : [] });
       else if (t === 'voffice') err = E.vOffice(A);
+      else if (t === 'vtip') err = E.vTipShare(A, { sh: n(b.sh) });
+      else if (t === 'vtipjoin') err = E.vTipJoin(A, { n: String(b.n || '').slice(0, 40), amt: n(b.amt) });
+      else if (t === 'vtipclose') err = E.vTipClose(A, { n: String(b.n || '').slice(0, 40) });
       else if (t === 'vtask') err = E.vTask(A, { i: n(b.i), extra: !!b.extra, k: b.k === undefined ? undefined : String(b.k) });
       else if (t === 'vokr') err = E.vOkr(A, { i: n(b.i) });
       else if (t === 'vlead') err = E.vLead(A, { i: n(b.i), op: String(b.op || '') });

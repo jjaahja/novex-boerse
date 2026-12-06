@@ -918,8 +918,62 @@ function launch(A, v, it, a, reacts, auto) {
   addNews(`Launch bei ${v.name}: ${verdict}`, res.score > 0 ? 1 : -1, x ? [x.id] : [], { cat: 'company', sub: res.imp.map(i => i.t).join(' · ') + (x && res.hit > 0 ? `. ${x.name} verliert Marktanteile.` : '') });
   if (items.length) chron(v, `${items.length > 1 ? `Großes Update mit ${items.length} Features` : 'Feature-Launch'}: Wirkung ×${fmt(boost, 2)}${sq.hype > 0.005 ? ` (Hype +${fmt(sq.hype * 100, 0)} %)` : ''}${first ? ' – ein Rivale war mit einem ähnlichen Feature schneller (−25 %)' : ''}. Die Features wirken ab jetzt.`, first ? 'dn' : 'up');
   note(A, `${auto ? 'Standard-Launch' : 'Launch'} ${verdict}: ${res.imp.filter(i => i.ok).length}/3 Signale positiv${res.R.length ? `, Reaktionen: ${res.R.map(k => REACTIONS[k].name).join(', ')}` : ''} – +${fmt(add, add < 10 ? 1 : 0)} Kunden, Abschlüsse ${res.score >= 0 ? '+' : ''}${fmt(25 * Math.max(-0.6, res.score), 0)} % bis zum Board.`, res.score > 0 ? 'up' : 'dn');
+  if (it.data.tip) tipSettleAll(A, it.data.tip, `Launch ${verdict}`);
   compliance(A, v, true); v.plan = planOf(v); ENV.dirty(A); return null;
 }
+/* ---------- Launch-Tipp: Gründer kündigt einen Launch anderen Startup-Spielern an, sie shorten den Ziel-Rivalen, der Gründer bekommt einen Anteil am Gewinn ---------- */
+// Der Short ist ein einfacher Differenzkontrakt: Gewinn = Einsatz × (1 − Kurs beim Schließen / Einstiegskurs), Verlust höchstens der Einsatz.
+// Abrechnung automatisch beim Launch (nach dem Kursrutsch), vorher jederzeit per Hand; ohne Launch nach spätestens TIP.max Tagen.
+export const TIP = { sh: [0.1, 0.2, 0.3], min: 1000, frac: 0.1, cap: 500000, cpl: 12, max: 10, keep: 14 };
+const tipKey = (A, it) => `${A.uid}-${it.id}`;
+const accOf = uid => { for (const B of ENV.accounts()) if (B.uid === uid) return B; return null; };
+const tipPeers = A => ENV.accounts().filter(B => B.uid !== A.uid && B.venture && live(B));
+export function vTipShare(A, b) {
+  const v = live(A); if (!v) return 'Kein laufendes Startup.'; const it = v.inbox.find(i => i.k === 'release'); if (!it) return 'Kein offenes Release-Fenster.';
+  if (it.data.tip) return 'Dieser Launch ist schon angekündigt.'; const x = I(it.data.r); if (!x) return 'Dieser Launch hat keinen börsennotierten Ziel-Rivalen.';
+  const sh = TIP.sh.includes(Number(b.sh)) ? Number(b.sh) : 0.2, peers = tipPeers(A); if (!peers.length) return 'Gerade gibt es keine anderen Startup-Spieler.';
+  const n = tipKey(A, it), left = Math.max(0, RELEASE.window - (age(v) - it.data.d0));
+  it.data.tip = { n, sh, to: peers.length, j: 0, sum: 0, fee: 0 };
+  for (const B of peers) { (B.tips = B.tips || []).unshift({ n, f: A.uid, fn: A.name, vn: v.name, r: x.id, sh, t: M.t, st: 'open' }); if (B.tips.length > 12) B.tips.length = 12;
+    ENV.note(B, `Launch-Tipp von ${A.name}: ${v.name} launcht in spätestens ${left} Tag${left === 1 ? '' : 'en'} gegen ${x.name}. Short mitgehen? ${A.name} bekommt ${fmt(sh * 100, 0)} % vom Gewinn.`, ''); ENV.dirty(B); }
+  v.cpl = Math.min(99, (v.cpl || 0) + TIP.cpl);
+  chron(v, `Launch gegen ${x.name} an ${peers.length} Startup-Spieler angekündigt (Gewinnbeteiligung ${fmt(sh * 100, 0)} %). Die Finanzaufsicht wird aufmerksamer.`, ''); ENV.dirty(A); return null;
+}
+const tipCap = A => Math.min(TIP.cap, Math.max(0, TIP.frac * totals(A).total) - (A.tips || []).reduce((s, t) => s + (t.st === 'in' ? t.amt : 0), 0));
+export const tipRoom = A => Math.max(0, Math.floor(Math.min(tipCap(A), Math.max(0, A.cash))));
+export function vTipJoin(A, b) {
+  const t = (A.tips || []).find(z => z.n === String(b.n)); if (!t) return 'Diesen Launch-Tipp gibt es nicht.'; if (t.st !== 'open') return 'Dieser Tipp ist schon abgeschlossen.';
+  const x = I(t.r); if (!x || x.delisted) return 'Der Rivale ist nicht mehr handelbar.'; if (A.halt > M.t) return 'Handelsstopp: dein Depot ist gesperrt.';
+  const amt = Math.floor(Number(b.amt) || 0); if (amt < TIP.min) return `Mindestens ${fmtE(TIP.min, 0)} einsetzen.`;
+  if (amt > tipRoom(A)) return `Höchstens ${fmtE(tipRoom(A), 0)} – Launch-Shorts sind auf ${fmt(TIP.frac * 100, 0)} % deines Vermögens (max. ${fmtE(TIP.cap, 0)}) und dein Bargeld begrenzt.`;
+  const F = accOf(t.f), fv = F && live(F), it = fv && fv.inbox.find(i => i.k === 'release' && i.data.tip && i.data.tip.n === t.n); if (!it) return 'Der Launch ist schon gelaufen.';
+  Object.assign(t, { st: 'in', amt, p0: x.price, tj: M.t }); it.data.tip.j++; it.data.tip.sum += amt;
+  ENV.note(F, `${A.name} geht deinen Launch-Tipp mit ${fmtE(amt, 0)} Short auf ${x.name} mit.`, 'up'); ENV.dirty(F); ENV.dirty(A); return null;
+}
+export const tipPnl = t => { const x = I(t.r); return t.st === 'in' && x ? Math.max(-t.amt, t.amt * (1 - x.price / t.p0)) : t.pnl || 0; };
+function tipClose(B, t, why, F) {
+  const x = I(t.r); if (t.st !== 'in') { if (t.st === 'open') t.st = 'gone'; return 0; }
+  const pnl = r2(tipPnl(t)), fee = pnl > 0 ? r2(pnl * t.sh) : 0, net = r2(pnl - fee);
+  B.cash += net; book(B, 'pnl', net, `Launch-Short ${x ? x.name : t.r} (${why})${fee ? `, ${fmt(t.sh * 100, 0)} % an ${t.fn}` : ''}`);
+  if (fee && F) { F.cash += fee; book(F, 'pnl', fee, `Gewinnbeteiligung Launch-Tipp: ${B.name}`); ENV.dirty(F); }
+  Object.assign(t, { st: 'done', pnl, fee, p1: x ? x.price : t.p0, t1: M.t });
+  ENV.note(B, `Launch-Short auf ${x ? x.name : t.r} abgerechnet (${why}): ${pnl >= 0 ? '+' : ''}${fmtE(pnl, 0)}${fee ? `, davon ${fmtE(fee, 0)} an ${t.fn}` : ''}.`, pnl >= 0 ? 'up' : 'dn'); ENV.dirty(B); return fee;
+}
+function tipSettleAll(F, tp, why) {
+  let fee = 0, n = 0; for (const B of ENV.accounts()) { const t = (B.tips || []).find(z => z.n === tp.n); if (!t) continue; if (t.st === 'in') n++; fee += tipClose(B, t, why, F); }
+  tp.fee = r2(fee); if (n) note(F, `Launch-Tipp abgerechnet: ${n} Mitspieler, deine Gewinnbeteiligung ${fmtE(fee, 0)}.`, fee > 0 ? 'up' : '');
+}
+// Vor dem Launch per Hand schließen (Gewinnbeteiligung gilt trotzdem)
+export function vTipClose(A, b) {
+  const t = (A.tips || []).find(z => z.n === String(b.n)); if (!t || t.st !== 'in') return 'Kein offener Launch-Short.'; if (A.halt > M.t) return 'Handelsstopp: dein Depot ist gesperrt.';
+  tipClose(A, t, 'vorzeitig geschlossen', accOf(t.f)); return null;
+}
+// Täglich: Tipps ohne Launch (Startup gescheitert o. Ä.) nach TIP.max Tagen abrechnen, alte Einträge aufräumen
+hook('open', () => {
+  for (const B of ENV.accounts()) { if (!B.tips || !B.tips.length) continue; const n0 = B.tips.length;
+    for (const t of B.tips) if ((t.st === 'in' || t.st === 'open') && M.t - t.t > TIP.max * DAY) tipClose(B, t, 'ohne Launch abgelaufen', accOf(t.f));
+    B.tips = B.tips.filter(t => (t.st === 'in' || t.st === 'open') || M.t - (t.t1 || t.t) < TIP.keep * DAY); if (B.tips.length !== n0) ENV.dirty(B); }
+});
 // Büro-Stufe ausbauen
 export function vOffice(A) {
   const v = own(A); if (!v) return 'Kein laufendes Startup.'; const n = (v.off || 0) + 1, O = OFFICE[n]; if (!O) return 'Größer geht es nicht.';
