@@ -52,10 +52,17 @@ export function readDv() {
 // Vorschau als Zeilen [Bezeichnung, Wert, Begriff]
 export function estLines(s) {
   const u = E.I(s.und), dg = dig(u); if (!((s.kind === 'cfd' ? s.margin : s.budget) > 0)) return null;
-  const e = estDeriv(s);
-  if (s.kind === 'ko') return { e, cost: e.cost, lines: [['Knock-out-Schwelle', `${fmtPx(u, e.p.K)} (${pctS((e.p.K - u.price) / u.price, 1)})`, 'ko'], ['Hebel', fmt(e.lev, 1) + '×', 'lever'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], ['Kurs bewegt sich durch Absicherung um', pctS(e.move, 3), 'impact']], warn: e.capped ? 'Begrenzt durch die Markttiefe des Basiswerts.' : `Fällt der Kurs um ${fmt(Math.abs((e.p.K - u.price) / u.price) * 100, 1)} %, ist der Einsatz komplett weg.` };
-  if (s.kind === 'fac') return { e, cost: e.cost, lines: [['Hebel (täglich angepasst)', s.fac + '×', 'fac'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], [e.rate >= 0 ? 'Laufende Kosten' : 'Zinsertrag', fmt(Math.abs(e.rate) * 100, 2) + ' % p. a.']], warn: `Bewegt sich der Basiswert um ${fmt(100 / s.fac, 1)} % gegen dich, droht Totalverlust. In Seitwärtsphasen verliert das Zertifikat an Wert.` };
-  if (s.kind === 'opt') return { e, cost: e.cost, lines: [['Basispreis', fmtPx(u, e.p.K)], ['Fälligkeit', fDate(e.p.exp, true)], ['Effektiver Hebel', fmt(e.omega, 1) + '×', 'opt'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Lohnt sich ab Kurs', fmt(e.be, dg)]], warn: 'Bewegt sich bis zur Fälligkeit zu wenig, verfällt der Schein wertlos.' };
+  const e = estDeriv(s); let rv = null; // Rundreise: Spanne und Kursbewegung beim Kauf und beim Verkauf – bei hohem Hebel ein großer Teil des Einsatzes
+  try {
+    if (s.kind === 'ko' && e.n > 0) rv = e.n * E.koQuote(e.p, e.n, -1).px;
+    if (s.kind === 'opt' && e.n > 0) rv = e.n * E.optQuote(e.p, e.n, -1).px;
+    if (s.kind === 'fac' && e.n > 0) { const Sx = u.price * E.avgRatio(u, -s.dir, e.exposure); rv = e.n * E.FAC_PX * Math.max(0.02, 1 + s.fac * s.dir * (Sx / e.Se - 1)) * (1 - E.FAC_SPR); }
+  } catch { rv = null; }
+  const rx = rv !== null && e.cost > 0 ? rv / e.cost - 1 : null, RT = rx === null ? [] : [['Sofort wieder verkauft', `${fmtE(rv)} <small class="${rx < -0.05 ? 'dn' : 'fg2'}">(${pctS(rx, 1)})</small>`, 'exitval']];
+  const rtw = rx !== null && rx < -0.1 ? ` Sofort wieder verkauft bekämst du nur ${fmt((1 + rx) * 100, 0)} % zurück: Der Basiswert muss sich erst um diese Kosten in deine Richtung bewegen. Ein kleinerer Hebel oder Betrag senkt sie.` : '';
+  if (s.kind === 'ko') return { e, cost: e.cost, lines: [['Knock-out-Schwelle', `${fmtPx(u, e.p.K)} (${pctS((e.p.K - u.price) / u.price, 1)})`, 'ko'], ['Hebel', fmt(e.lev, 1) + '×', 'lever'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], ['Kurs bewegt sich durch Absicherung um', pctS(e.move, 3), 'impact'], ...RT], warn: (e.capped ? 'Begrenzt durch die Markttiefe des Basiswerts.' : `${e.p.dir > 0 ? 'Fällt' : 'Steigt'} der Kurs um ${fmt(Math.abs((e.p.K - u.price) / u.price) * 100, 1)} %, ist der Einsatz komplett weg.`) + rtw };
+  if (s.kind === 'fac') return { e, cost: e.cost, lines: [['Hebel (täglich angepasst)', s.fac + '×', 'fac'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], [e.rate >= 0 ? 'Laufende Kosten' : 'Zinsertrag', fmt(Math.abs(e.rate) * 100, 2) + ' % p. a.'], ...RT], warn: `Bewegt sich der Basiswert um ${fmt(100 / s.fac, 1)} % gegen dich, droht Totalverlust. In Seitwärtsphasen verliert das Zertifikat an Wert.` };
+  if (s.kind === 'opt') return { e, cost: e.cost, lines: [['Basispreis', fmtPx(u, e.p.K)], ['Fälligkeit', fDate(e.p.exp, true)], ['Effektiver Hebel', fmt(e.omega, 1) + '×', 'opt'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Lohnt sich ab Kurs', fmt(e.be, dg)], ...RT], warn: 'Bewegt sich bis zur Fälligkeit zu wenig, verfällt der Schein wertlos.' + rtw };
   return { e, cost: s.margin, lines: [['Positionsgröße', fmtBig(e.Q) + ' €'], ['Einstieg ca.', fmt(e.Se, dg)], ['Zwangsschließung bei', fmt(e.liq, dg), 'cfd'], ['Finanzierung über Nacht', fmt(cfdRate(u, s.dir) * 100, 2) + ' % p. a.']], warn: e.tooBig ? 'Übersteigt die Markttiefe – nicht ausführbar.' : 'Fällt dein Kapital auf 50 % der Margin, wird automatisch geschlossen.' };
 }
 export function updateEst() {
@@ -71,7 +78,7 @@ export function update() {
   updateEst();
   const A = S.A;
   $('#dv-pos').innerHTML = A.derivs.length ? A.derivs.map(p => {
-    const v = derivValue(p), g = v - p.cost, lev = derivLev(p), un = E.I(p.und);
+    const v = E.derivExit(p), g = v - p.cost, lev = derivLev(p), un = E.I(p.und);
     const extra = p.kind === 'ko' ? `Abstand zum Knock-out ${pctS((p.K - un.price) / un.price, 1)}` : p.kind === 'opt' ? `noch ${fmt(optT(p) * 365, 0)} Tage` : p.kind === 'fac' ? `Kosten ${fmt(facRate(un, p.dir, p.F) * 100, 1)} % p. a.` : `Einstieg ${fmt(p.entry, dig(un))}`;
     const conf = S.confirmClose === p.pid;
     return `<div class="r" style="cursor:default">${av(un)}<span style="min-width:0"><button class="link nm" style="display:block;text-align:left" data-go="p-${p.pid}">${esc(derivName(p))}</button><span class="sub" style="display:block">${esc(extra)} · Hebel ${isFinite(lev) ? fmt(lev, 1) + '×' : '–'}</span></span><span class="val"><b>${fmtE(v)}</b><small class="${sc(g)}">${signE(g)} (${pctS(p.cost ? g / p.cost : 0)})</small></span><span class="btns" style="flex-wrap:nowrap"><button class="btn sm ghost" data-a="aedit" data-tg="der" data-ref="${p.pid}" data-id="0" title="Stop-Loss / Take-Profit auf den Basiswert">${(S.A.auto || []).some(o => o.tg === 'der' && String(o.ref) === String(p.pid)) ? 'SL/TP ✓' : 'SL/TP'}</button><button class="btn sm ghost" data-a="dvclose" data-v="${p.pid}" data-f="0.5">½</button><button class="btn sm ${conf ? '' : 'ghost'}" data-a="dvclose" data-v="${p.pid}" data-f="1">${conf ? 'Wirklich?' : 'Schließen'}</button></span></div>`;

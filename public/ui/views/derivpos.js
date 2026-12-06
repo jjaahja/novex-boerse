@@ -58,15 +58,16 @@ export function render(pid) {
 export function update(pid) {
   const p = posOf(pid); if (!p) return; const u = E.I(p.und), U = S.UI, A = S.A, mode = p.kind === 'opt' ? 'und' : (U.dpMode || 'val');
   if (S.ensureHist) S.ensureHist(u.id);
-  const v = derivValue(p), g = v - p.cost, lev = derivLev(p), S0 = entryUnd(p, u), du = S0 ? u.price / S0 - 1 : null;
+  const v = E.derivExit(p), vm = derivValue(p), g = v - p.cost, lev = derivLev(p), S0 = entryUnd(p, u), du = S0 ? u.price / S0 - 1 : null;
   const koDist = p.kind === 'ko' ? p.dir * (u.price - p.K) / u.price : null;
   const mc = p.kind === 'cfd' ? E.cfdEquity(p) / p.margin : null;
   $('#dp-me').innerHTML = `<section class="mypos"><div class="figs">
-      <div><span class="label">Aktueller Wert</span><b>${fmtE(v)}</b><span class="small fg2">${p.kind === 'cfd' ? 'Eigenkapital der Position' : fmt(p.n, 0) + ' Stück'}</span></div>
+      <div><span class="label">Verkaufswert jetzt ${info('exitval')}</span><b>${fmtE(v)}</b><span class="small fg2">${p.kind === 'cfd' ? 'Eigenkapital der Position' : fmt(p.n, 0) + ' Stück'}${vm - v >= 0.5 ? ` · ${fmtE(vm, 0)} zum Mittelkurs` : ''}</span></div>
       <div><span class="label">Rendite ${info('unreal')}</span><b class="${sc(g)}">${signE(g)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
       <div><span class="label">Einsatz</span><b>${fmtE(p.cost)}</b><span class="small fg2">gekauft ${fDate(p.t)} ${fTime(p.t)}</span></div>
       <div><span class="label">Hebel aktuell ${info('lever')}</span><b>${isFinite(lev) && lev > 0 ? fmt(lev, 1) + '×' : '–'}</b><span class="small fg2">${p.kind === 'disc' || p.kind === 'bonus' ? 'Seitwärts – Rendite bei stabilen Kursen' : p.kind === 'opt' ? (p.cp === 'C' ? 'Call – setzt auf steigende Kurse' : 'Put – setzt auf fallende Kurse') : p.dir > 0 ? 'Long – setzt auf steigende Kurse' : 'Short – setzt auf fallende Kurse'}</span></div></div>
     <div class="lines" style="margin-top:8px">
+      ${vm - v >= Math.max(0.5, 0.01 * vm) ? `<div><span>Kosten beim Schließen ${info('exitval')}</span><b class="dn">−${fmtE(vm - v)} <small class="fg2">(${fmt((vm - v) / Math.max(1e-9, vm) * 100, 1)} % – Spanne und Kursbewegung des Basiswerts)</small></b></div>` : ''}
       <div><span>Basiswert beim Kauf → jetzt</span><b>${S0 ? fmtPx(u, S0) + ' → ' : ''}${fmtPx(u, u.price)}${du !== null ? ` <span class="${sc(du * p.dir)}">(${pctS(du, 1)})</span>` : ''}</b></div>
       ${p.kind === 'ko' ? `<div><span>Knock-out-Schwelle ${info('ko')}</span><b>${fmtPx(u, p.K)}</b></div><div><span>Abstand zum Knock-out</span><b class="${koDist < 0.03 ? 'dn' : koDist < 0.08 ? 'amb' : ''}">${pctS(koDist, 1)}${koDist < 0.08 ? ' – knapp' : ''}</b></div>` : ''}
       ${p.kind === 'opt' ? `<div><span>Basispreis</span><b>${fmtPx(u, p.K)}</b></div><div><span>Verfall</span><b>${fDate(p.exp)} · noch ${Math.max(0, Math.ceil((p.exp - E.M.t) / 864e5))} Tage</b></div>` : ''}
