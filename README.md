@@ -34,6 +34,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Pulse → Deine Calls live: Wirkung jedes offenen Calls seit dem Posten als Balken.
   - Pulse-Calls mit Handelszeitraum (1–20 Tage): gewertet am Ende des Zeitraums oder beim früheren Ausstieg zum Ausstiegskurs; Pump & Dump nur noch im ersten Teil des Zeitraums. Verlauf der Glaubwürdigkeit mit Grund im Profil, Hinweise bei jedem Abzug; Ankündigungen lassen sich auch per Hebelprodukt einlösen.
   - Launch-Tipp: Gründer kündigen ein offenes Release den anderen Startup-Spielern an; wer mitgeht, shortet den Ziel-Rivalen (max. 10 % des Vermögens) und gibt 10–30 % des Gewinns an den Gründer ab. Abrechnung direkt nach dem Launch, vorzeitiges Schließen möglich; das Teilen erhöht den Compliance-Wert.
+  - Tab „Spieler“: öffentliche Kennzahlen aller Mitspieler (Vermögen, Woche, Gesamtrendite, Stufe, Erfolge, Lizenz, Liga-Siege, Startup mit Phase bzw. Börsenkurs, Pulse-Glaubwürdigkeit), sortier- und durchsuchbar; Daten kommen mit der Rangliste, ohne zusätzliche Anfragen.
   - Ventures: Runway-Uhr in der Prognose; mehrere offene Entscheidungen als wischbarer Stapel.
   - Handy: Kaufen/Verkaufen fest im Daumenbereich, in der Detailansicht seitlich zum nächsten Depotwert wischen, kurzes Vibrieren bei Ausführung (wo verfügbar).
   - Sparmodus (Fortschritt → Darstellung): zeichnet nur alle 15 statt 5 Sekunden, ohne Sparklines und Blinker; „Automatisch“ folgt der Datensparen-Einstellung des Browsers.
