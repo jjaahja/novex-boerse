@@ -310,7 +310,12 @@ export class Exchange extends DurableObject {
   board() {
     return [...this.accts.values()].map(A => {
       const T = E.totals(A).total;
-      return { name: A.name, total: T, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A) };
+      // Öffentliche Kennzahlen für den Tab „Spieler“ (kompakt, kommt mit der Rangliste – keine zusätzliche Anfrage)
+      const v = A.venture, P = A.pu, live = v && (v.status === 'private_startup' || v.status === 'public_listed');
+      return { name: A.name, total: T, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
+        tr: E.unitNav(A, T) / 100 - 1, tm: A.tierMax || 0, nt: A.stats.trades || 0, lw: A.stats.leagueWins || 0, cr: A.created || 0,
+        pu: P ? [Math.round(P.cred), Math.round(P.fol || 0), P.hit || 0, P.tot || 0] : null,
+        v: live ? [v.name, v.model, v.stage, v.status === 'public_listed' ? v.listedId || '' : '', (v.rel && v.rel.n) || 0] : null };
     }).sort((a, b) => b.total - a.total);
   }
   economy(A, b) {
