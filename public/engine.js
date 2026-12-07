@@ -453,7 +453,7 @@ function step(dtMs) {
     M.eqMark = mark; const ix = M.inst.WELTIX ? M.inst.WELTIX.price : 0;
     for (const A of ENV.accounts()) {
       const TT = totals(A), T = TT.total; coreTw(A, TT); const cn = coreNav(A, TT); A.eq.push([M.t, r2(T), +unitNav(A, T).toFixed(4), +ix.toFixed(2), cn === null ? 0 : +cn.toFixed(4)]); if (A.eq.length > 1500) A.eq.splice(0, A.eq.length - 1500);
-      run('mark', A, T); ENV.event(A, 'equity');
+      weekMark(A, T); run('mark', A, T); ENV.event(A, 'equity');
     }
   }
 }
@@ -547,7 +547,22 @@ export function pushNf(A, msg, tone, k) {
   if (A.nf.length > 30) A.nf.length = 30;
 }
 export const nfUnread = A => (A.nf || []).filter(n => n.t > (A.nfr || 0)).length;
-export function logHist(A, h) { A.hist.unshift(h); if (A.hist.length > 300) A.hist.length = 300; }
+export function logHist(A, h) { if (!h.spr) delete h.spr; if (!h.imp) delete h.imp; A.hist.unshift(h); if (A.hist.length > 300) A.hist.length = 300; if (h.fee || h.spr || h.imp) tcAdd(A, h.t || M.t, h.fee || 0, h.spr || 0, h.imp || 0); }
+// Handelskosten je Kalendermonat (Gebühr, Spread, Marktwirkung): A.tc = { m, c: [aktueller Monat], pm, p: [Vormonat] } – O(1), kein eigener Speicherzugriff
+const monKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+function tcAdd(A, t, f, sp, im) {
+  const m = monKey(t); let c = A.tc;
+  if (!c || c.m !== m) { const old = c; c = A.tc = { m, c: [0, 0, 0], pm: m - 1, p: old && old.m === m - 1 ? old.c : [0, 0, 0] }; }
+  c.c[0] = r2(c.c[0] + f); c.c[1] = r2(c.c[1] + sp); c.c[2] = r2(c.c[2] + im);
+}
+// Kosten diesen und letzten Monat – nur Daten, die wirklich aus genau diesen Monaten stammen (Monat ohne Trades → 0)
+export function tradeCosts(A, t = M.t) {
+  const m = monKey(t), c = A && A.tc, z = [0, 0, 0];
+  if (!c) return { cur: z, prev: z };
+  return { cur: c.m === m ? c.c : z, prev: c.m === m - 1 ? c.c : c.m === m && c.pm === m - 1 ? c.p : z };
+}
+// Aufteilung der Kosten gegenüber dem fairen Wert: Spread-Anteil (höchstens die Gesamtkosten), Rest = Marktwirkung
+export const costSplit = (total, spr) => { total = Math.max(0, total || 0); const s = Math.min(total, Math.max(0, spr || 0)); return { spr: r2(s), imp: r2(total - s) }; };
 // Geldfluss-Buch: Dividenden, Zinsen, Kupons, Prämien, Gebühren, realisierte Gewinne, Währung, Kreditzinsen
 export function book(A, cat, amt, txt) {
   if (!A.agg) normalizeAccount(A);
@@ -556,6 +571,22 @@ export function book(A, cat, amt, txt) {
   if (cat === 'venture' && amt) coreFlow(A, amt); // Geld zwischen Privatvermögen und Startup/Bank: keine Portfolio-Rendite
 }
 // Anteilswert für zeitgewichtete Rendite (Ein- und Auszahlungen verfälschen die Performance nicht)
+// Wochenliga risikobereinigt: Höchststand (pk) und größter Rückgang (dd) des Anteilswerts seit Montag – O(1) je 15-Minuten-Marke.
+// Basis ist unitNav: Ein-/Auszahlungen und neutrale Flüsse (z. B. Startup-Deals) erzeugen keinen Rückgang.
+export const LEAGUE_DD_MIN = 0.02;
+export function weekMark(A, T) {
+  const w = A.week; if (!w) return; const u = unitNav(A, T); if (!(u > 0)) return;
+  if (!(w.pk > 0)) { // Altstand: aus den Verlaufspunkten dieser Woche nachziehen
+    const t0 = weekStart(M.t); let pk = 0, dd = 0;
+    for (const e of A.eq || []) { if (e[0] < t0 || !(e[2] > 0)) continue; if (e[2] > pk) pk = e[2]; else dd = Math.max(dd, 1 - e[2] / pk); }
+    w.pk = pk || u; w.dd = +dd.toFixed(4);
+  }
+  if (u > w.pk) w.pk = +u.toFixed(4); else { const d = 1 - u / w.pk; if (d > (w.dd || 0)) w.dd = +d.toFixed(4); }
+}
+export const weekPerf = (A, T) => A.week && A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0;
+export function weekDD(A, T) { const w = A.week; if (!w || !(w.pk > 0)) return w && w.dd || 0; const u = unitNav(A, T); return Math.max(w.dd || 0, u > 0 ? 1 - u / w.pk : 0); }
+// Liga-Score: Rendite ÷ größter Rückgang (mind. 2 %). Verluste bleiben als negative Rendite stehen (kein Preisgeld).
+export function leagueScore(A, T) { const r = weekPerf(A, T); return r > 0 ? r / Math.max(weekDD(A, T), LEAGUE_DD_MIN) : r; }
 export const unitNav = (A, T) => { const v = T === undefined ? totals(A).total : typeof T === 'object' ? T.total : T; return A.tw && A.tw.u > 0 && isFinite(v) ? v / A.tw.u : 100; };
 export function extFlow(A, X) { // nach der Buchung aufrufen
   const T = totals(A).total, before = (T - X) / A.tw.u;
@@ -649,7 +680,8 @@ export function estimateExchange(x, side, qty, limitPx, A, noFee) {
   const q = capped || limited ? Math.min(qReq, roundQty(x, Q / uv)) : qReq;
   if (q <= 0) return { q: 0, capped, limited };
   const Qr = q * uv, ratio = avgRatio(x, dir, Qr), px = x.price * ratio, amount = q * settleVal(x, px), f = noFee ? 0 : fee(amount, A);
-  return { q, px, amount, fee: f, total: dir > 0 ? amount + f : amount - f, impact: ratio - 1, after: x.price * permRatio(x, dir, Qr), worst: x.price * marginal(x, dir, Qr), capped, limited, Q: Qr };
+  const midAmt = q * settleVal(x, x.price), sprAmt = q * settleVal(x, x.price * marginal(x, dir, 0)), cs = costSplit(Math.abs(amount - midAmt), Math.abs(sprAmt - midAmt));
+  return { q, px, amount, fee: f, total: dir > 0 ? amount + f : amount - f, impact: ratio - 1, mid: x.price, spr: cs.spr, imp: cs.imp, after: x.price * permRatio(x, dir, Qr), worst: x.price * marginal(x, dir, Qr), capped, limited, Q: Qr };
 }
 export function maxBuyQty(x, budget, limitPx, A, noFee) {
   const lot = lotOf(x), fits = q => { const e = estimateExchange(x, 'buy', q, limitPx, A, noFee); return e.q === 0 || e.total <= budget; };
@@ -669,7 +701,7 @@ export function executeMarket(A, x, side, qty, o = {}) {
   if (dir > 0) { A.cash -= e.total; const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
   else { const p = A.pos[x.id], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[x.id]; }
   if (e.fee) { ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name); }
-  logHist(A, { t: M.t, id: x.id, nm: x.name, side: o.label || (dir > 0 ? 'Kauf' : 'Verkauf'), q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl });
+  logHist(A, { t: M.t, id: x.id, nm: x.name, side: o.label || (dir > 0 ? 'Kauf' : 'Verkauf'), q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl, spr: e.spr, imp: e.imp });
   run('trade', A, x, side, e.q, e.px, e.amount);
   ENV.dirty(A); return e;
 }
@@ -692,7 +724,7 @@ function fillOrder(A, o) {
   else { const p = A.pos[o.iid], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[o.iid]; }
   ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name);
   o.avg = (o.avg * o.filled + e.px * e.q) / (o.filled + e.q); o.filled += e.q; o.status = o.filled >= o.qty ? 'ausgeführt' : 'teilausgeführt';
-  logHist(A, { t: M.t, id: x.id, nm: x.name, side: dir > 0 ? 'Kauf' : 'Verkauf', q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: dir < 0 ? pnl : null });
+  logHist(A, { t: M.t, id: x.id, nm: x.name, side: dir > 0 ? 'Kauf' : 'Verkauf', q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: dir < 0 ? pnl : null, spr: e.spr, imp: e.imp });
   run('trade', A, x, o.side, e.q, e.px, e.amount);
   const mv = x.price / pre - 1;
   if (Math.abs(mv) >= 0.03) addNews(`Großorder bewegt ${x.name}: ${pct(mv, 1)} nach ${dir > 0 ? 'Kauf' : 'Verkauf'} über ${fmtBig(e.amount)} €`, dir, x.id);
@@ -820,6 +852,13 @@ function koIntr(p, S) { return Math.max(0, p.dir * (S - p.K)) * p.r * q2e(I(p.un
 // Volumen auf dem Markt × Dämpfung – beides im selben Verhältnis wie bisher, damit sich ein Turbo nicht durch die eigene Absicherung „hochpumpen“ lässt.
 export const KO_LREF = 50, KO_SLIP = 0.5;
 export const koDamp = (p, S) => { const s0 = p.S0 || S, L = s0 / Math.max(1e-12, Math.abs(s0 - p.K)); return Math.min(1, KO_LREF / L); };
+// Abwicklung beim Knock-out: dieselbe Dämpfung wie beim Kauf (Basis Einstiegskurs S0 – unabhängig vom Kurs-Gap), Volumen höchstens zum Barrierenkurs.
+// Alt-Positionen ohne S0 wurden ungedämpft abgesichert → ungedämpft abwickeln. Ergebnis immer endlich und ≥ 0.
+export function koUnwindQ(p, S, u) {
+  const d = p.S0 > 0 ? koDamp(p, p.S0) : 1, px = Math.min(S, p.K); // Long: S ≤ K → S; Short: S ≥ K → K (Gap nach oben bläht das Volumen nicht auf)
+  const Q = p.n * p.r * Math.max(0, px) * q2e(u) * (isFinite(d) ? Math.max(0, Math.min(1, d)) : 1);
+  return isFinite(Q) ? Q : 0;
+}
 const koSpr = (p, S, u) => KO_SPR * S * koDamp(p, S) * p.r * q2e(u);
 export function koQuote(p, n, side) {
   const u = I(p.und), S = u.price, Q = n * p.r * S * q2e(u), hd = side * p.dir, R = n > 0 ? avgRatio(u, hd, Q) : marginal(u, hd, 0), Se = S * (1 + (R - 1) * Math.pow(koDamp(p, S), KO_SLIP));
@@ -925,10 +964,11 @@ export function openDeriv(A, d) {
     const e = estDeriv(d); if (e.n < 1) return 'Betrag reicht nicht für ein Zertifikat.';
     const q = d.kind === 'ko' ? koQuote(e.p, e.n, 1) : optQuote(e.p, e.n, 1), cost = e.n * q.px;
     if (cost > av + 1e-6) return 'Nicht genug Guthaben.';
+    const S0 = u.price, fair = d.kind === 'ko' ? koIntr(e.p, S0) : optUnit(e.p, S0), cs = costSplit(cost - e.n * fair, e.n * (d.kind === 'ko' ? koSpr(e.p, S0, u) : optUnit(e.p, S0) * 0.01 + 0.0001));
     applyTrade(u, q.hd, q.Q, true); A.cash -= cost;
     const pos = Object.assign({ pid: A.seq++, n: e.n, cost, t: M.t, entryPx: q.px, S0: u.price }, e.p, d.kind === 'opt' ? { hu: q.hu } : {});
     A.derivs.push(pos);
-    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: 'Kauf', q: e.n, px: q.px, amt: cost, fee: 0, pnl: null });
+    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: 'Kauf', q: e.n, px: q.px, amt: cost, fee: 0, pnl: null, spr: cs.spr, imp: cs.imp });
     ENV.note(A, `Gekauft: ${fmt(e.n, 0)} × ${derivName(pos)} zu ${fmtD(q.px)}`, 'up');
   } else if (d.kind === 'fac') {
     if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
@@ -939,10 +979,11 @@ export function openDeriv(A, d) {
     const e = estDeriv(d); if (e.n < 1) return `Ein Faktor-Zertifikat kostet ${fmtE(FAC_PX * (1 + FAC_SPR))}.`;
     if (e.cost > av + 1e-6) return 'Nicht genug Guthaben.';
     const Q = d.fac * e.n * FAC_PX, Se = u.price * avgRatio(u, d.dir, Q);
+    const fcs = costSplit(e.n * FAC_PX * FAC_SPR + e.n * FAC_PX * d.fac * Math.abs(Se / u.price - 1), e.n * FAC_PX * (FAC_SPR + d.fac * Math.abs(marginal(u, d.dir, 0) - 1)));
     applyTrade(u, d.dir, Q, true); A.cash -= e.cost;
     const pos = { pid: A.seq++, kind: 'fac', und: u.id, dir: d.dir, F: d.fac, n: e.n, val: FAC_PX, ref: Se, cost: e.cost, t: M.t, entryPx: e.px, S0: Se };
     A.derivs.push(pos);
-    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: 'Kauf', q: e.n, px: e.px, amt: e.cost, fee: 0, pnl: null });
+    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: 'Kauf', q: e.n, px: e.px, amt: e.cost, fee: 0, pnl: null, spr: fcs.spr, imp: fcs.imp });
     ENV.note(A, `Gekauft: ${fmt(e.n, 0)} × ${derivName(pos)} zu ${fmtD(e.px)}`, 'up');
   } else if (d.kind === 'cfd') {
     if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
@@ -954,11 +995,11 @@ export function openDeriv(A, d) {
     if (sl && (d.dir > 0 ? sl >= u.price : sl <= u.price)) return d.dir > 0 ? 'Stop-Loss muss unter dem Kurs liegen.' : 'Stop-Loss muss über dem Kurs liegen.';
     if (tp && (d.dir > 0 ? tp <= u.price : tp >= u.price)) return d.dir > 0 ? 'Take-Profit muss über dem Kurs liegen.' : 'Take-Profit muss unter dem Kurs liegen.';
     const Q = d.margin * d.cfdLev; if (Q > maxQ(u)) return 'Position übersteigt die gesamte Markttiefe des Basiswerts.';
-    const S = u.price, units = Q / (S * q2e(u)), Se = S * avgRatio(u, d.dir, Q);
+    const S = u.price, units = Q / (S * q2e(u)), Se = S * avgRatio(u, d.dir, Q), ccs = costSplit(units * Math.abs(Se - S) * q2e(u), Q * Math.abs(marginal(u, d.dir, 0) - 1));
     applyTrade(u, d.dir, Q, true); A.cash -= d.margin;
     const pos = { pid: A.seq++, kind: 'cfd', und: u.id, dir: d.dir, units, entry: Se, margin: d.margin, lev: d.cfdLev, sl, tp, fin: 0, t: M.t, cost: d.margin, S0: Se };
     A.derivs.push(pos);
-    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: d.dir > 0 ? 'Long' : 'Short', q: units, px: Se, amt: d.margin, fee: 0, pnl: null });
+    logHist(A, { t: M.t, id: u.id, nm: derivName(pos), side: d.dir > 0 ? 'Long' : 'Short', q: units, px: Se, amt: d.margin, fee: 0, pnl: null, spr: ccs.spr, imp: ccs.imp });
     ENV.note(A, `${derivName(pos)} eröffnet zu ${fmtPx(u, Se)}`, d.dir > 0 ? 'up' : 'dn');
   } else return 'Unbekannter Produkttyp.';
   M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
@@ -967,27 +1008,31 @@ export function closeDeriv(A, pid, frac, reason) {
   if (M.halt && !reason) return HALT_MSG;
   const p = A.derivs.find(p => p.pid === pid); if (!p) return 'Position nicht gefunden.';
   const u = I(p.und); frac = clamp(+frac || 0, 0, 1); if (!(frac > 0)) return 'Ungültiger Anteil.';
-  let payout = 0, costPart = p.cost * frac, px = 0, q = 0;
+  let payout = 0, costPart = p.cost * frac, px = 0, q = 0, cs = null; const S0 = u.price;
   if (p.kind === 'fac') {
     let n = Math.round(p.n * frac); if (n < 1) n = Math.min(1, p.n); frac = n / p.n; costPart = p.cost * frac;
     p.val = facMark(p, u.price); p.ref = u.price;
     const Q = p.F * n * p.val, Se = u.price * avgRatio(u, -p.dir, Q);
     applyTrade(u, -p.dir, Q, true);
-    px = facMark(p, Se) * (1 - FAC_SPR) * (p.iss && DX.value ? DX.value(p, true) : 1); payout = n * px; q = n; p.n -= n;
+    px = facMark(p, Se) * (1 - FAC_SPR) * (p.iss && DX.value ? DX.value(p, true) : 1); payout = n * px; q = n;
+    cs = costSplit(n * facMark(p, S0) - payout, n * (facMark(p, Se) * FAC_SPR + p.val * p.F * Math.abs(marginal(u, -p.dir, 0) - 1))); p.n -= n;
   } else if (p.kind === 'ko' || p.kind === 'opt' || p.kind === 'disc' || p.kind === 'bonus') {
     let n = Math.round(p.n * frac); if (n < 1) n = Math.min(1, p.n); frac = n / p.n; costPart = p.cost * frac;
     const qq = (p.iss || p.kind === 'disc' || p.kind === 'bonus') && DX.quote ? DX.quote(p, n, -1, p.hu ? p.hu * frac : undefined) : p.kind === 'ko' ? koQuote(p, n, -1) : optQuote(p, n, -1, p.hu * frac);
+    const dx = qq.fair !== undefined, fair = dx ? qq.fair : p.kind === 'ko' ? koIntr(p, S0) : p.kind === 'opt' ? optUnit(p, S0) : qq.px;
+    cs = costSplit(n * (fair - qq.px), dx ? n * (fair - qq.px) : n * (p.kind === 'ko' ? koSpr(p, S0, u) : p.kind === 'opt' ? optUnit(p, S0) * 0.01 + 0.0001 : 0));
     applyTrade(u, qq.hd, qq.Q, true); payout = n * qq.px; px = qq.px; q = n; p.n -= n; if (p.kind === 'opt') p.hu -= p.hu * frac;
     if (p.iss && p.iss[0] === 'b' && DX.own && qq.fair !== undefined) DX.own(p, n * Math.max(0, qq.fair - qq.px)); // Spread an die emittierende Spielerbank
   } else {
     const units = p.units * frac, Q = units * u.price * q2e(u), Se = u.price * avgRatio(u, -p.dir, Q);
     applyTrade(u, -p.dir, Q, true);
     payout = Math.max(0, p.margin * frac + p.dir * units * (Se - p.entry) * q2e(u) - p.fin * frac); px = Se; q = units;
+    cs = costSplit(units * Math.abs(S0 - Se) * q2e(u), Q * Math.abs(marginal(u, -p.dir, 0) - 1));
     p.units -= units; p.margin -= p.margin * frac; p.fin -= p.fin * frac;
   }
   p.cost -= costPart; A.cash += payout;
   const pnl = payout - costPart; A.realized += pnl; book(A, 'pnl', pnl, derivName(p));
-  logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: reason || (p.kind === 'cfd' ? 'Schließung' : 'Verkauf'), q, px, amt: payout, fee: 0, pnl });
+  logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: reason || (p.kind === 'cfd' ? 'Schließung' : 'Verkauf'), q, px, amt: payout, fee: 0, pnl, spr: cs ? cs.spr : 0, imp: cs ? cs.imp : 0 });
   if (frac >= 0.999 || (p.kind !== 'cfd' && p.n <= 0) || (p.kind === 'cfd' && p.units <= 1e-12)) A.derivs.splice(A.derivs.indexOf(p), 1);
   else if (p.kind === 'fac') p.ref = u.price; // Restbestand ab jetzt vom Kurs nach dem Verkauf
   ENV.note(A, `${reason || (p.kind === 'cfd' ? 'Schließung' : 'Verkauf')}: ${derivName(p)} · Erlös ${fmtE(payout)} (${pnl >= 0 ? '+' : ''}${fmtE(pnl)})`, pnl >= 0 ? 'up' : 'dn');
@@ -1040,7 +1085,7 @@ function scanDerivs(only) {
         ENV.note(A, `Fälligkeit ${derivName(p)}: Auszahlung ${fmtE(pay)}`, pay >= p.cost ? 'up' : 'dn'); ENV.event(A, 'derivClose', { pnl, cost: p.cost }); ENV.dirty(A); i = 0; continue;
       }
       if (p.kind === 'ko' && p.dir * (S - p.K) <= 0) {
-        A.derivs.splice(i, 1); applyTrade(u, -p.dir, p.n * p.r * S * q2e(u), false);
+        A.derivs.splice(i, 1); applyTrade(u, -p.dir, koUnwindQ(p, S, u), false);
         A.realized -= p.cost; logHist(A, { t: M.t, id: u.id, nm: derivName(p), side: 'Knock-out', q: p.n, px: 0, amt: 0, fee: 0, pnl: -p.cost });
         ENV.note(A, `Knock-out! ${derivName(p)} ist wertlos verfallen (−${fmtE(p.cost)})`, 'dn'); ENV.dirty(A); i = 0; continue;
       }

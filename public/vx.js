@@ -1,11 +1,25 @@
 // NOVEX – Startup-Börse: Spieler kaufen Anteile an den Startups ihrer Mitspieler, wenn der Gründer (oder ein Mitinhaber) sie anbietet.
 // Angebote liegen gemeinsam in M.vx (gehen an alle), Beteiligungen im Cap Table des Startups (v.capt.pl) und als Abbild beim Käufer (A.vh).
 // Der Server hält beides zusammen: bei Kauf, Verwässerung (Runden, Bridge), Börsengang, Exit, Insolvenz und zur Eröffnung.
-import { M, ENV, hook, book, availCash, fmt, fmtE, r2, clamp } from './engine.js';
+import { M, ENV, hook, book, availCash, fmt, fmtE, r2, clamp, totals, extFlow, DAY } from './engine.js';
 import { addTradingDays } from './events.js';
 import { valuation, vstage, runway, vm } from './venture.js';
 
 export const VX = { min: 0.005, max: 0.2, lo: 0.5, hi: 1.5, keep: 0.25, cap: 0.49, open: 3, days: 7 };
+// Fairness zwischen zwei festen Handelspartnern: ab dem 2. Deal in 14 Tagen nur noch 85–115 % der fairen Bewertung, mindestens 24 h Abstand.
+// Admin-Hinweis ab 3 Deals im Fenster oder > 10 % Abweichung. Daten liegen in M.vxp (wird nicht an die Browser gesendet).
+export const VXF = { win: 14 * DAY, n: 1, lo: 0.85, hi: 1.15, cool: DAY, flagN: 3, flagDev: 0.1, keep: 30 };
+const XP = () => M.vxp || (M.vxp = { pr: {}, fl: [] });
+const pkey = (a, b) => String(a) < String(b) ? a + ':' + b : b + ':' + a;
+export function vxPair(a, b) { // [Deals im Fenster, letzter Deal] – veraltete Einträge werden dabei entfernt
+  const P = XP().pr, k = pkey(a, b), e = P[k]; if (e && M.t - e[1] > VXF.win) { delete P[k]; return [0, 0]; } return e || [0, 0]; }
+// Prüft das Paar-Band und den Cooldown (null = erlaubt)
+export function vxPairCheck(a, b, val, V) {
+  const [n, t] = vxPair(a, b); if (n < VXF.n) return null;
+  if (M.t - t < VXF.cool) { const h = Math.ceil((VXF.cool - (M.t - t)) / 3600000); return `Ihr habt gerade erst gehandelt – nächster Deal zwischen euch in ${h} Std. möglich.`; }
+  if (val < V * VXF.lo * 0.99 || val > V * VXF.hi * 1.01) return `Wiederholter Deal zwischen denselben Spielern: Bewertung nur ${fmtE(V * VXF.lo, 0)} bis ${fmtE(V * VXF.hi, 0)} (85–115 % von ${fmtE(V, 0)}).`;
+  return null;
+}
 export const VX_KIND = { new: 'Neue Anteile', own: 'Gründeranteile', res: 'Weiterverkauf' };
 
 const X = () => M.vx || (M.vx = { v: 0, seq: 1, list: [] });
@@ -61,10 +75,15 @@ export function vxBuy(A, b) {
   const drop = msg => { D.list.splice(D.list.indexOf(o), 1); bump(); return msg; };
   if (!v || !S) return drop('Das Startup ist nicht mehr privat – Angebot erloschen.');
   const B = vxBand(v); if (o.val < B.lo * 0.99 || o.val > B.hi * 1.01) return drop('Die Bewertung hat sich zu stark verändert – das Angebot ist erloschen.');
+  const pe = vxPairCheck(A.uid, S.uid, o.val, B.V); if (pe) return pe;
   let q = Number(b.pct); if (!(q > 0)) q = o.pct; q = Math.min(q, o.pct);
   if (q < VX.min - 1e-9 && o.pct - q > 1e-9) return `Mindestens ${fmt(VX.min * 100, 1)} % (oder der Rest des Angebots).`;
   const P = vxPrice(o.kind, q, o.val); if (P > availCash(A, null, true) + 1e-6) return `Nicht genug Guthaben: nötig ${fmtE(P)}.`;
   const L = plOf(v); let h = L.find(x => x.uid === A.uid);
+  // Vorher-Stände aller Betroffenen (Käufer, Verkäufer, Gründer, Mitinhaber): die Bewertungsänderung durch den Deal selbst wird
+  // danach als neutraler Fluss gebucht – Auf-/Abschläge verschieben weder Wochenliga noch Gesamtrendite, und es entsteht kein künstlicher Rückgang.
+  const pt = new Map(); for (const H of [A, S, F, ...L.map(x => acct(x.uid))]) if (H && !pt.has(H)) pt.set(H, totals(H).total);
+  const fair = vxPrice(o.kind, q, B.V);
   if (o.kind === 'new') {
     if (plSum(v) * (1 - q) + q > VX.cap + 1e-9) return drop('Die Grenze für Mitspieler-Anteile ist erreicht.');
     for (const k of ['founder', 'esop']) v.capt[k] *= 1 - q; for (const i of v.capt.inv) i.pct *= 1 - q; for (const i of L) i.pct *= 1 - q;
@@ -83,6 +102,10 @@ export function vxBuy(A, b) {
   A.vh = A.vh || []; let e = A.vh.find(x => x.o === F.uid); if (!e) A.vh.push(e = { o: F.uid, cost: 0, t: M.t }); e.cost = r2(e.cost + P);
   o.pct = +(o.pct - q).toFixed(6); if (o.pct < 1e-4) D.list.splice(D.list.indexOf(o), 1); bump();
   syncH(F, v);
+  for (const [H, T0] of pt) { const d = r2(totals(H).total - T0); if (d) { if (H.week) H.week.flow += d; extFlow(H, d); } }
+  const XX = XP(), k = pkey(A.uid, S.uid), pr = vxPair(A.uid, S.uid), nn = pr[0] + 1; XX.pr[k] = [nn, M.t];
+  const dev = B.V > 0 ? o.val / B.V - 1 : 0;
+  if (nn >= VXF.flagN || Math.abs(dev) > VXF.flagDev) { XX.fl.unshift({ t: M.t, b: A.name, s: S.name, co: v.name, P: Math.round(P), fair: Math.round(fair), dev: +dev.toFixed(3), n: nn }); if (XX.fl.length > VXF.keep) XX.fl.length = VXF.keep; }
   const msg = o.kind === 'new' ? `${A.name} steigt mit ${fmt(q * 100, 2)} % bei ${v.name} ein – ${fmtE(P, 0)} fließen in die Firmenkasse.` : `${A.name} kauft ${fmt(q * 100, 2)} % ${v.name} von dir für ${fmtE(P, 0)}.`;
   ENV.note(S, msg, 'up', 'venture'); if (S !== F) ENV.note(F, `${A.name} übernimmt ${fmt(q * 100, 2)} % ${v.name} von ${S.name}.`, '', 'venture');
   ENV.note(A, `Beteiligung gekauft: ${fmt(q * 100, 2)} % an ${v.name} für ${fmtE(P, 0)}.`, 'up', 'venture');
