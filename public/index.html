@@ -400,6 +400,7 @@ canvas.bars{width:100%;height:180px;display:block}
 /* Order-Sheet */
 .scrim{position:fixed;inset:0;background:var(--scrim);z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;animation:fade .15s ease-out}
 .sheet{background:var(--bg);border-radius:18px;width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;padding:24px;display:flex;flex-direction:column;gap:18px;animation:rise .22s cubic-bezier(.2,.8,.2,1)}
+.sheet>*{flex-shrink:0} /* lange Blätter scrollen, statt Inhalte (z. B. den Wisch-Regler) auf 0 zu stauchen */
 .sheet .top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .sheet .top h3{margin:0;font-size:19px;font-weight:600}
 .pfeed{display:flex;flex-direction:column}
@@ -534,7 +535,7 @@ button.pav{border:0;padding:0;cursor:pointer}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .chart-tip{margin:6px 0 0;font-size:12px}
 @media (hover:none){.chart-tip{display:none}}
-.swipe{position:relative;height:58px;border-radius:999px;background:var(--bg2);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;margin-top:18px;box-shadow:inset 0 0 0 1px var(--line)}
+.swipe{position:relative;height:58px;flex-shrink:0;border-radius:999px;background:var(--bg2);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none;margin-top:18px;box-shadow:inset 0 0 0 1px var(--line)}
 .swipe .sw-fill{position:absolute;inset:0;background:var(--up);opacity:.16;transform-origin:left;transform:scaleX(.1)}
 .swipe.dn .sw-fill{background:var(--dn)}
 .swipe .sw-lab{position:absolute;inset:0;display:grid;place-items:center;padding-left:40px;font-weight:600;font-size:15px;color:var(--fg2);pointer-events:none}
