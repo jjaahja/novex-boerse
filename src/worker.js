@@ -741,6 +741,7 @@ export class Exchange extends DurableObject {
       else if (t === 'corp') err = E.corpAct(A, { o: n(b.o), q: n(b.q) });
       else if (t === 'duel') err = E.duelCreate(A, { to: String(b.to || '').slice(0, 40), s: n(b.s) });
       else if (t === 'duelans') err = E.duelAnswer(A, { id: n(b.id), ok: !!b.ok });
+      else if (t === 'xfer') err = E.xferSend(A, { to: String(b.to || '').slice(0, 40), amt: n(b.amt), memo: String(b.memo || '').slice(0, 200) });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
       else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it, h: n(b.h), q: b.q === undefined || b.q === null ? null : n(b.q) });
       else if (t === 'bfound') err = E.foundBank(A, { nm: String(b.nm || ''), amt: n(b.amt) });
@@ -772,7 +773,7 @@ export class Exchange extends DurableObject {
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
       const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
-      if ((t === 'vxbuy' || t === 'duel' || t === 'duelans') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
+      if ((t === 'vxbuy' || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }
       if (online && trade && !err) this.broadcast(this.tickMsg());
