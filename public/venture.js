@@ -408,7 +408,7 @@ export const SPRINTS = {
   deal: { name: 'Enterprise-Deal-Pitch', days: 4, desc: 'Du pitchst selbst bei einem Konzern. Kostet Vertriebsbudget; Chance und Deal-Größe steigen mit Product-Market Fit und VP Growth.' },
   product: { name: 'Produkt- & Architektur-Sprint', days: 5, desc: 'Ein fokussierter Sprint am Produkt: Qualität und PMF steigen, Stress aus dem Hyperscaling wird abgebaut. Kostet F&E-Budget.' },
   audit: { name: 'Kosten- & Effizienz-Audit', days: 3, desc: 'Alle Verträge und Prozesse auf den Prüfstand: Die Burn Rate sinkt dauerhaft ein Stück, das Wachstum lahmt ein Quartal lang leicht.' },
-  attack: { name: 'Konkurrenten-Attacke', days: 3, desc: 'Gezielter Angriff auf einen gelisteten Rivalen – Preisbrecher, Talent-Abwerbung, Patente oder PR-Blitz.' }
+  attack: { name: 'Konkurrenten-Attacke', days: 0, desc: 'Gezielter Angriff auf einen gelisteten Rivalen – Preisbrecher, Talent-Abwerbung, Patente oder PR-Blitz.' }
 };
 // Kosten, Dauer und Erfolgschance eines Sprints (Browser-Vorschau und Server-Ausführung nutzen dieselbe Rechnung)
 export function sprintQuote(v, k, sub) {
@@ -448,7 +448,7 @@ function sprintDone(A, v, s) {
       if (s.sub === 'pr') { v.fx.push({ k: 'cac', m: 1 - 0.25 * g, until: U, camp: 1 }); v.pr = 0.1 * g; }
       v.target2 = s.r; const C = CAMPAIGNS[s.sub]; if (x) { const j = -0.015 * g; x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Attacke von ${v.name}`, j); recomputeDerived(); } compliance(A, v, true);
       if (x) addNews(`${v.name} ${ok ? 'trifft' : 'attackiert'} ${x.name}: ${C.name}`, 0, [x.id], { cat: 'company', sub: C.desc });
-      chron(v, `${C.name} gegen ${x ? x.name : 'Rivalen'} ${ok ? 'voll erfolgreich' : 'mit halber Wirkung'}.`, ok ? 'up' : '');
+      note(A, `${C.name} gegen ${x ? x.name : 'Rivalen'} ${ok ? 'voll erfolgreich' : 'nur mit halber Wirkung'}${x ? ` – Aktie ${pct(-0.015 * g, 1)}` : ''}.`, ok ? 'up' : '');
     }
   }
 }
@@ -700,7 +700,7 @@ function migrate(v) {
 export function clockAdd(v, c) { c.i = v.seq++; (v.clk = v.clk || []).push(c); if (v.clk.length > 10) v.clk.splice(v.clk.findIndex(x => x.k !== 'node'), 1); return c; } // laufende Projekte nie verdrängen
 // Täglicher Betrieb (im open-Hook, einmal je Handelstag; die Wirtschaft läuft stündlich in Teilschritten): Fokus, Uhren, Patente, Ausfälle, Kurz-Bilanz des Tages
 function daily(A, v, before) {
-  migrate(v);
+  migrate(v); atkFlush(A);
   addFocus(v, focusRegen(v));
   const rdD = v.cur.rd - before.rd, P = v.clk.filter(c => c.k === 'node'), al = rdAlloc(v, rdD, P), sp = nodeSpeed(v);
   P.forEach((c, i) => { c.s = Math.min(c.S, c.s + al[i] * sp); }); // F&E-Budget im Wasserfall auf parallele Projekte
@@ -743,6 +743,11 @@ function clockDone(A, v, c) {
     note(A, `Expansion nach ${R0.name} abgeschlossen: Marktvolumen +${fmt(R0.tam * 100, 0)} %${x ? `, neuer Rivale ${x.name}` : ''}. ${R0.risk}`, 'tier'); }
   else if (c.k === 'atk' || c.k === 'audit') sprintDone(A, v, { k: c.k === 'atk' ? 'attack' : 'audit', sub: c.sub, r: c.r, p: c.p });
 }
+// Attacken wirken sofort: noch laufende Attacke-Uhren (aus älteren Versionen) gleich ausführen. true = etwas ausgeführt
+export function atkFlush(A) {
+  const v = A && A.venture; if (!v || !Array.isArray(v.clk) || v._sim) return false; const L = v.clk.filter(c => c.k === 'atk'); if (!L.length) return false;
+  v.clk = v.clk.filter(c => c.k !== 'atk'); for (const c of L) clockDone(A, v, c); return true;
+}
 // Sofortige taktische Züge mit Fokus-Punkten (eine Aktion, keine Wartezeit)
 export function focusQuote(v, b) {
   const C = FOCUS.cost, op = b.op;
@@ -758,7 +763,7 @@ export function focusQuote(v, b) {
 }
 export const PUSH = 1.5; // Fokus-Push: +1,5 Schritte
 export function vFocus(A, b) {
-  const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v); if (ceoLocked(v)) return ceoLocked(v);
+  const v = live(A); if (!v) return 'Fokus-Züge gibt es nur für ein aktives Unternehmen.'; migrate(v); atkFlush(A); if (ceoLocked(v)) return ceoLocked(v);
   const q = focusQuote(v, b); if (q.err) return q.err;
   if ((v.focus || 0) < q.f) return `Dafür brauchst du ${q.f} Fokus – du hast ${v.focus}. Fokus lädt sich jeden Handelstag auf.`;
   if (q.cost && v.cash < q.cost) return `Das kostet ${fmtE(q.cost, 0)} – in der Firmenkasse sind ${fmtE(v.cash, 0)}.`;
@@ -778,12 +783,13 @@ export function vFocus(A, b) {
     c.s = Math.min(c.S, c.s + PUSH); if (c.s >= c.S - 1e-9) { v.clk.splice(v.clk.indexOf(c), 1); clockDone(A, v, c); } else chron(v, 'Fokus eingesetzt: +1,5 Schritte.', '');
   } else if (op === 'refactor') { v.debt = clamp((v.debt || 0) + q.debt, 0, 1); v.quality = clamp(v.quality + 0.02, 0.3, 1.15); chron(v, `Refactoring: Technische Schuld jetzt ${Math.round(v.debt * 100)} %.`, 'up'); }
   else if (op === 'ab') { const ok = Math.random() < q.p; if (ok) v.fx.push({ k: 'cac', m: 0.95, until: v.qi + 1 }); chron(v, ok ? 'A/B-Test erfolgreich: Kundengewinnung 5 % günstiger bis zum Board-Meeting.' : 'A/B-Test ohne klaren Sieger – nichts gewonnen, nichts verloren.', ok ? 'up' : ''); }
-  else if (op === 'audit' || op === 'attack') {
-    if (v.clk.some(c => c.k === (op === 'attack' ? 'atk' : 'audit'))) return 'Läuft bereits.';
-    if (op === 'attack' && !v.rivals.includes(b.rival)) return 'Bitte einen Rivalen wählen.';
-    if (op === 'attack') watch(A, v, b.rival);
-    clockAdd(v, { k: op === 'attack' ? 'atk' : 'audit', sub: b.sub, r: b.rival, s: 0, S: op === 'attack' ? 3 : 3, p: Math.round(q.p * 100) / 100 });
-    const x = op === 'attack' ? I(b.rival) : null; chron(v, `${op === 'attack' ? `${CAMPAIGNS[b.sub].name} gegen ${x ? x.name : 'Rivalen'}` : 'Kosten-Audit'} gestartet (Chance ~${Math.round(q.p * 100)} %).`, 'up');
+  else if (op === 'attack') { // wirkt sofort (Bestätigung im Browser)
+    if (!v.rivals.includes(b.rival)) return 'Bitte einen Rivalen wählen.';
+    watch(A, v, b.rival); sprintDone(A, v, { k: 'attack', sub: b.sub, r: b.rival, p: Math.round(q.p * 100) / 100 });
+  } else if (op === 'audit') {
+    if (v.clk.some(c => c.k === 'audit')) return 'Läuft bereits.';
+    clockAdd(v, { k: 'audit', sub: b.sub, s: 0, S: 3, p: Math.round(q.p * 100) / 100 });
+    chron(v, `Kosten-Audit gestartet (Chance ~${Math.round(q.p * 100)} %).`, 'up');
   } else if (op === 'repath') {
     const N = q.N; if (!((v.nodes || {})[N.id] || {}).d) return 'Dieses Projekt ist nicht fertig.'; if (!N.x) return 'Nur Projekte an einer Gabelung lassen sich umbauen.';
     for (const id of q.drop) delete v.nodes[id]; treeTouch(v); v.clk = v.clk.filter(c => !(c.k === 'node' && q.drop.includes(`${c.ln || 'p'}:${c.n}`))); v.bl = (v.bl || []).filter(x => !q.drop.includes(`${x.ln}:${x.k}`)); v.debt = clamp((v.debt || 0) + q.debt, 0, 1);
