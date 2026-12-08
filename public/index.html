@@ -921,6 +921,22 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
 .cs-res .cs-ball{width:44px;height:44px;font-size:17px;animation:csspin .9s cubic-bezier(.2,.7,.2,1)}
 @keyframes csspin{from{transform:rotate(-540deg) scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes csin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.cs-res.spin{flex-direction:column;align-items:stretch;gap:8px}.cs-res:not(.spin) .cs-reel{display:none}.cs-out{display:flex;align-items:center;gap:12px}.cs-wait{text-align:center}
+.cs-reel{position:relative;height:40px;overflow:hidden;border-radius:10px;background:#1d5c3a;-webkit-mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent);mask-image:linear-gradient(90deg,transparent,#000 25%,#000 75%,transparent)}
+.cs-reel::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#f2c14e}
+.cs-strip{position:absolute;left:50%;top:5px;margin-left:-15px;display:flex;gap:4px;animation:csreel 1.4s cubic-bezier(.12,.75,.2,1) both}
+.cs-reel .cs-ball{width:30px;height:30px;flex:0 0 30px;font-size:12px;animation:none}
+@keyframes csreel{from{transform:none}to{transform:translateX(var(--to))}}
+.cs-big{font-size:17px;font-weight:700}
+.cs-stake{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cs-amt{display:inline-flex;align-items:center;gap:6px}.cs-amt input{width:9.5em;padding:6px 8px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;font-variant-numeric:tabular-nums}
+.cs-stat{margin:0}.cs-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:0}.cs-dot.r{background:#b3261e}.cs-dot.b{background:#262626;box-shadow:0 0 0 1px var(--line2)}.cs-dot.g{background:#1f7a3f}
+.cs-ban{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg2);font-size:17px;animation:csin .35s ease-out}
+.cs-ban.up{box-shadow:inset 0 0 0 2px var(--up)}.cs-ban.dn{box-shadow:inset 0 0 0 2px var(--dn)}.cs-ban.bj{background:#f2c14e;color:#222}
+.cs-card.flip{animation:csflip .45s ease-out}
+@keyframes csflip{from{transform:rotateY(90deg)}to{transform:none}}
+.cs-keys{display:none}@media (hover:hover) and (pointer:fine){.cs-keys{display:inline}}
+@media (prefers-reduced-motion:reduce){.cs-strip{animation-duration:1ms}.cs-card.flip,.cs-ban{animation:none}}
 .cs-felt{background:#1d5c3a;color:#fff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:14px}
 .cs-felt .label,.cs-felt .fg2,.cs-felt .small{color:rgba(255,255,255,.85)}
 .cs-dealer{display:flex;flex-direction:column;align-items:center;gap:6px}

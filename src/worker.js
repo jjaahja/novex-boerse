@@ -560,6 +560,7 @@ export class Exchange extends DurableObject {
     else if (op === 'watch') { this.casWatch().set(A.uid, { id, t: now }); }
     else if (op === 'leave') { this.casWatch().delete(A.uid); err = E.casLeave(A, id, now); }
     else if (op === 'bet') err = E.casBet(A, id, { key: String(b.key || '').slice(0, 12), a: Number(b.a) }, now);
+    else if (op === 'multi') err = E.casBetMulti(A, id, Array.isArray(b.list) ? b.list.slice(0, 21) : null, now);
     else if (op === 'clear') err = E.casClear(A, id);
     else if (op === 'go') err = E.casGo(A, id, now);
     else if (['hit', 'stand', 'double', 'split'].includes(op)) err = E.casPlay(A, id, op, now);
