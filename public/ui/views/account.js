@@ -44,7 +44,7 @@ function body(t) {
       <p class="note">Ohne Ordergebühr, auch in Bruchstücken. Fehlt Guthaben, wird die Ausführung ausgesetzt.</p>
       <button class="btn" data-a="pladd">Sparplan anlegen</button></section></aside></div>`;
   }
-  if (t === 'flow') return `<div class="grid2"><div class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Bewegungen</h2><div id="fl-list"></div></section></div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Summen seit Start</h2><div class="lines" id="fl-sum"></div></section></aside></div>`;
+  if (t === 'flow') return `<div class="grid2"><div class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Bewegungen</h2><div id="fl-list"></div></section></div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Gezahlte Handelskosten ${info('tcost')}</h2><div id="fl-tc"></div></section><section class="sec"><h2>Summen seit Start</h2><div class="lines" id="fl-sum"></div></section></aside></div>`;
   return `<section class="sec" style="border-top:0;padding-top:0"><h2>Offene Orders ${info('limit')}</h2><div id="or-open"></div></section><section class="sec"><h2>Erledigte Orders</h2><div id="or-done"></div></section>`;
 }
 export function update() {
@@ -68,6 +68,7 @@ export function update() {
   } else if (t === 'plans') {
     $('#pl-list').innerHTML = A.plans.length ? A.plans.map(p => { const x = E.I(p.iid); return `<div class="r noav" style="cursor:default"><span><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${fmtE(p.amt)} ${p.freq === 'w' ? 'wöchentlich' : 'monatlich'} · nächste Ausführung ${fDate(p.next, true).slice(0, 9)} · ${p.runs || 0}× ausgeführt</span></span><span></span><span class="val"><button class="btn sm ghost" data-a="plrm" data-v="${p.id}">${S.confirmPlan === p.id ? 'Wirklich löschen?' : 'Löschen'}</button></span></div>`; }).join('') : '<p class="empty">Noch kein Sparplan. Schon 50 € im Monat in einen breiten ETF bauen über die Jahre ein ordentliches Vermögen auf.</p>';
   } else if (t === 'flow') {
+    { const h = tcHTML(A), el = $('#fl-tc'); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
     $('#fl-sum').innerHTML = Object.keys(CATN).filter(k => A.agg[k]).map(k => `<div><span>${CATN[k]}</span><b class="${k === 'start' ? '' : sc(A.agg[k])}">${signE(A.agg[k])}</b></div>`).join('') || '<p class="empty">Noch keine Bewegungen.</p>';
     $('#fl-list').innerHTML = A.flows.length ? `<div class="tbl"><table><thead><tr><th>Datum</th><th>Art</th><th>Vorgang</th><th>Betrag</th></tr></thead><tbody>${A.flows.slice(0, 80).map(f => `<tr><td>${fDate(f.t).slice(0, 6)} ${fTime(f.t)}</td><td style="text-align:left">${CATN[f.cat] || f.cat}</td><td style="text-align:left;white-space:normal">${esc(f.txt)}</td><td class="${f.cat === 'start' ? '' : sc(f.amt)}">${signE(f.amt)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Bewegungen.</p>';
   } else {
@@ -76,6 +77,16 @@ export function update() {
     $('#or-open').innerHTML = op.length ? `<div class="tbl"><table><thead><tr><th>Zeit</th><th>Wertpapier</th><th>Art</th><th>Typ</th><th>Menge</th><th>Status</th><th></th></tr></thead><tbody>${op.map(o => row(o, true)).join('')}</tbody></table></div>` : '<p class="empty">Keine offenen Orders.</p>';
     $('#or-done').innerHTML = dn.length ? `<div class="tbl"><table><thead><tr><th>Zeit</th><th>Wertpapier</th><th>Art</th><th>Typ</th><th>Menge</th><th>Status</th></tr></thead><tbody>${dn.map(o => row(o, false)).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Orders.</p>';
   }
+}
+// Handelskosten: aktueller und direkter Vormonat (Monat ohne Trades → 0 €), darunter die letzten Trades mit ihren Kosten
+const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+function tcHTML(A) {
+  const { cur, prev } = E.tradeCosts(A, E.M.t), d = new Date(E.M.t), m = d.getUTCMonth(), pm = (m + 11) % 12, sum = a => a[0] + a[1] + a[2];
+  const col = (l, a) => `<div><span>${l}</span><b>${fmtE(sum(a))}</b></div><div class="small fg2" style="padding-left:10px"><span>Gebühren ${fmtE(a[0])} · Spread ${fmtE(a[1])} · Marktwirkung ${fmtE(a[2])}</span></div>`;
+  const tr = A.hist.filter(h => h.fee || h.spr || h.imp).slice(0, 8);
+  return `<div class="lines">${col(MON[m], cur)}${col(MON[pm], prev)}</div>` +
+    (tr.length ? `<div class="lines" style="margin-top:10px">${tr.map(h => `<div><span>${fDate(h.t).slice(0, 6)} · ${esc(h.side)} ${esc(h.nm)}</span><b title="Gebühr ${fmtE(h.fee || 0)} · Spread ${fmtE(h.spr || 0)} · Marktwirkung ${fmtE(h.imp || 0)}">${fmtE((h.fee || 0) + (h.spr || 0) + (h.imp || 0))}</b></div>`).join('')}</div>` : '') +
+    '<p class="note" style="margin-top:8px">Spread und Marktwirkung stecken im Kurs – gemessen am Mittelkurs bzw. fairen Wert beim Handel.</p>';
 }
 function creditView(A, T) {
   const c = E.creditInfo(A), pct = v => fmt(v * 100, 1) + ' %', tone = c.status === 'call' || c.status === 'critical' ? 'crit' : c.status === 'warn' ? 'warn' : 'ok';

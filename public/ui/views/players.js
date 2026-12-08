@@ -5,8 +5,8 @@ import { info } from '../glossary.js';
 const { fmt, fmtE, fmtBig, fDate, TIERS, BIZ_MODELS, VENTURE_STAGES, LUX } = E;
 
 const big = v => Math.abs(v) >= 1e7 ? fmtBig(v) + ' €' : fmtE(v, 0);
-const SORT = [['total', 'Vermögen'], ['perf', 'Woche'], ['tr', 'Gesamtrendite'], ['pp', 'Prestige'], ['cred', 'Glaubwürdigkeit']];
-const key = (p, k) => k === 'cred' ? (p.pu ? p.pu[0] : -1) : p[k] ?? -Infinity;
+const SORT = [['total', 'Vermögen'], ['perf', 'Woche'], ['ls', 'Liga-Score'], ['tr', 'Gesamtrendite'], ['pp', 'Prestige'], ['cred', 'Glaubwürdigkeit']];
+const key = (p, k) => k === 'cred' ? (p.pu ? p.pu[0] : -1) : k === 'ls' ? (p.trades >= 3 && p.perf > 0 ? p.ls : p.perf - 1e3) : p[k] ?? -Infinity;
 
 export function render() {
   return `<div class="stack" style="gap:0">
@@ -31,6 +31,7 @@ function card(p, rank) {
     <div class="plh"><span class="plr">${rank}</span><div class="pln"><b>${esc(p.name)}</b>${mine ? ' <span class="tag">du</span>' : ''}<small class="fg2">${esc(tier.name)} · ${esc(pr.name)}${p.cr ? ` · dabei seit ${fDate(p.cr)}` : ''}</small></div><b class="num plv">${big(p.total)}</b></div>
     <div class="plk">
       <div><span>Woche</span><b class="num ${sc(p.perf)}">${pctS(p.perf)}</b></div>
+      <div><span>Liga-Score ${info('lscore')}</span><b class="num">${p.ls === undefined ? '–' : p.perf > 0 ? fmt(p.ls, 2) : '–'} <small class="fg2">(Rückgang ${(p.dd || 0) > 0.0005 ? '−' : ''}${fmt((p.dd || 0) * 100, 1)} %)</small></b></div>
       <div><span>Gesamtrendite ${info('twr')}</span><b class="num ${p.tr === undefined ? '' : sc(p.tr)}">${p.tr === undefined ? '–' : pctS(p.tr)}</b></div>
       <div><span>Trades</span><b class="num">${fmt(p.nt ?? 0, 0)} <small class="fg2">(${p.trades} diese Woche)</small></b></div>
       <div><span>Erfolge · Prestige</span><b class="num">${p.ach} · ${fmt(p.pp || 0, 0)}</b></div>

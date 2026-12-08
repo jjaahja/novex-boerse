@@ -300,19 +300,20 @@ export class Exchange extends DurableObject {
     }
   }
   settleLeague(weekKey) {
-    const rows = [...this.accts.values()].map(A => { const T = E.totals(A).total; return { A, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, ok: A.week.trades >= 3 }; });
-    const ranked = rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.perf - a.perf).slice(0, 3);
+    // Rangfolge nach Liga-Score (Rendite ÷ größter Wochen-Rückgang, mind. 2 %) – belohnt Ertrag pro eingegangenem Risiko statt reinem Zocken
+    const rows = [...this.accts.values()].map(A => { const T = E.totals(A).total; return { A, perf: E.weekPerf(A, T), dd: E.weekDD(A, T), s: E.leagueScore(A, T), ok: A.week.trades >= 3 }; });
+    const ranked = rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.s - a.s).slice(0, 3);
     const pool = E.r2(this.bank.reserve * this.cfg().leagueShare), share = [0.5, 0.3, 0.2];
-    const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) { r.A.stats.leagueWins = (r.A.stats.leagueWins || (r.A.ach.league ? 1 : 0)) + 1; this.award(r.A, 'league'); } return { name: r.A.name, perf: r.perf, prize }; });
+    const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) { r.A.stats.leagueWins = (r.A.stats.leagueWins || (r.A.ach.league ? 1 : 0)) + 1; this.award(r.A, 'league'); } return { name: r.A.name, perf: r.perf, dd: +r.dd.toFixed(4), s: +r.s.toFixed(3), prize }; });
     if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
-    for (const A of this.accts.values()) { A.week = { k: E.M.week, start: E.r2(E.totals(A).total), flow: 0, trades: 0 }; this.dirty.add(A.uid); }
+    for (const A of this.accts.values()) { const T = E.totals(A).total; A.week = { k: E.M.week, start: E.r2(T), flow: 0, trades: 0, pk: +E.unitNav(A, T).toFixed(4), dd: 0 }; this.dirty.add(A.uid); }
   }
   board() {
     return [...this.accts.values()].map(A => {
       const T = E.totals(A).total;
       // Öffentliche Kennzahlen für den Tab „Spieler“ (kompakt, kommt mit der Rangliste – keine zusätzliche Anfrage)
       const v = A.venture, P = A.pu, live = v && (v.status === 'private_startup' || v.status === 'public_listed');
-      return { name: A.name, total: T, perf: A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0, trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
+      return { name: A.name, total: T, perf: E.weekPerf(A, T), dd: +E.weekDD(A, T).toFixed(4), ls: +E.leagueScore(A, T).toFixed(3), trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
         tr: E.unitNav(A, T) / 100 - 1, tm: A.tierMax || 0, nt: A.stats.trades || 0, lw: A.stats.leagueWins || 0, cr: A.created || 0,
         pu: P ? [Math.round(P.cred), Math.round(P.fol || 0), P.hit || 0, P.tot || 0] : null,
         v: live ? [v.name, v.model, v.stage, v.status === 'public_listed' ? v.listedId || '' : '', (v.rel && v.rel.n) || 0] : null };
@@ -419,7 +420,7 @@ export class Exchange extends DurableObject {
       const names = Object.fromEntries([...this.accts.values()].map(V => [V.uid, V.name]));
       const sizes = [...this.accts.values()].map(V => ({ name: V.name, b: JSON.stringify(V, round9).length })).sort((a, c) => c.b - a.b);
       const inst = {}; for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
-      return json({ usage: this.usageInfo(), sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
+      return json({ usage: this.usageInfo(), sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), vxfl: (M.vxp && M.vxp.fl) || [], lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
     }
     // Einstellungen & Ankündigung
     if (t === 'cfg') {

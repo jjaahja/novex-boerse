@@ -55,7 +55,7 @@ function renderOrder() {
         <div><span>Richtung</span><b>${buy ? 'Kauf' : 'Verkauf'}</b></div>
         <div><span>Ordertyp</span><b>${{ market: 'Market', limit: `Limit ${fmt(s.lim, dig(x))}`, stop: `Stop ${fmt(s.stop, dig(x))}`, stoplimit: `Stop ${fmt(s.stop, dig(x))} / Limit ${fmt(s.lim, dig(x))}` }[o.type]}</b></div>
         <div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>
-        ${e && e.q ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div><div><span>Gebühr ${info('fee')}</span><b>${fmtE(e.fee)}</b></div><div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
+        ${e && e.q ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>${costLines(x, e)}<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
         <div><span>Danach verfügbar</span><b>${fmtE(after)}</b></div>
         ${buy && e && A.cash - e.total < 0 ? `<div><span>Davon auf Kredit ${info('credit')}</span><b class="amb">${fmtE(Math.min(e.total, e.total - Math.max(0, A.cash)))}</b></div>` : ''}
       </div>
@@ -63,6 +63,15 @@ function renderOrder() {
       ${o.type === 'market' ? '<p class="note">Market-Orders werden sofort zum besten verfügbaren Kurs ausgeführt. Der endgültige Kurs kann minimal abweichen.</p>' : ''}
       ${swipeHTML(buy ? 'Zum Kaufen wischen' : 'Zum Verkaufen wischen', 'oconfirm', buy ? 'up' : 'dn')}<div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button></div>`);
   } else frame(doneHTML(o.ok, o.ok ? (buy ? 'Gekauft' : 'Verkauft') : 'Nicht ausgeführt', o.msg));
+}
+// Kostenaufschlüsselung: was der Trade gegenüber dem Mittelkurs kostet (Gebühr + Spread + Marktwirkung)
+function costLines(x, e) {
+  const sum = (e.fee || 0) + (e.spr || 0) + (e.imp || 0), base = e.amount > 0 ? e.amount : 1;
+  return `<div><span>Mittelkurs</span><b>${fmtPx(x, e.mid !== undefined ? e.mid : x.price)}</b></div>` +
+    `<div><span>Spread ${info('spread')}</span><b>${fmtE(e.spr || 0)}</b></div>` +
+    `<div><span>Marktwirkung ${info('impact')}</span><b>${fmtE(e.imp || 0)}${Math.abs(e.impact) > 0.0005 ? ` <small class="fg2">(${pctS(e.impact, 2)})</small>` : ''}</b></div>` +
+    `<div><span>Gebühr ${info('fee')}</span><b>${fmtE(e.fee)}</b></div>` +
+    `<div><span>Handelskosten gesamt ${info('tcost')}</span><b>${fmtE(sum)} <small class="fg2">(${fmt(sum / base * 100, 2)} %)</small></b></div>`;
 }
 export function updateOrder() {
   if (!cur) return;
@@ -77,9 +86,8 @@ export function updateOrder() {
   else if (cur.type === 'stop' || cur.type === 'stoplimit') { html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div><div><span>Wird aktiv ab</span><b>${s.stop > 0 ? fmtPx(x, s.stop) : '–'}</b></div>`; ok = s.stop > 0 && (cur.type === 'stop' || s.lim > 0); }
   else if (!e || !e.q) { html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div><div><span>Sofort ausführbar</span><b>${cur.type === 'limit' ? 'nein – wartet auf dein Limit' : '–'}</b></div>`; ok = cur.type === 'limit' && s.lim > 0; }
   else {
-    html = `<div><span>Menge</span><b>${fmtQty(x, e.q)}</b></div><div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` +
-      (Math.abs(e.impact) > 0.0005 ? `<div><span>Marktwirkung ${info('impact')}</span><b>${pctS(e.impact, 2)}</b></div>` : '') +
-      `<div><span>Gebühr ${info('fee')}</span><b>${fmtE(e.fee)}</b></div><div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` +
+    html = `<div><span>Menge</span><b>${fmtQty(x, e.q)}</b></div><div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) +
+      `<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` +
       `<div><span>${buy ? 'Verfügbar' : 'Im Depot'}</span><b>${buy ? fmtE(av) : fmtQty(x, p ? p.qty : 0)}</b></div>`;
     ok = !buy || e.total <= av + 1e-6;
     if (buy && e.total > av + 1e-6) html += '<p class="warn">Das übersteigt dein verfügbares Guthaben.</p>';
