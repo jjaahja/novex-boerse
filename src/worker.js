@@ -134,7 +134,7 @@ export class Exchange extends DurableObject {
       house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
     });
     for (const A of this.accts.values()) if (A.cas && A.cas.es > 0 && E.casRecover(A)) this.dirty.add(A.uid); // Tische leben nur im Speicher: offene Einsätze nach Neustart erstatten
-    for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
+    for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.venture && E.atkFlush(A)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
     this.advance();
     this.wasOpen = E.M.isOpen;
     this.flush(true, true);

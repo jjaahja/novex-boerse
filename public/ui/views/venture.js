@@ -645,19 +645,26 @@ const RIVC = ['var(--fg2)', 'var(--line2)', 'var(--mute)'];
 function duelUpdate(v, u) {
   const T = E.segTAM(v), riv = v.rivals.map(id => E.I(id)).filter(Boolean), open = S.UI.vRiv;
   const seg = [[`${esc(v.name)}`, u.share, 'var(--up)'], ...riv.map((x, i) => [esc(x.name), (1 - u.share) * (v.w[x.id] || 0) * 0.6, RIVC[i % 3]])], rest = Math.max(0, 1 - seg.reduce((s, r) => s + r[1], 0));
-  const busyAtk = (v.clk || []).some(c => c.k === 'atk'), onceAtk = false, fa = E.FOCUS.cost.attack;
+  const fa = E.FOCUS.cost.attack;
   const rows = riv.map((x, i) => { const pr = E.rivalProfile(x), arc = E.ARCH[E.archetype(pr.k)], sh = (1 - u.share) * (v.w[x.id] || 0) * 0.6, isO = open === x.id;
     return `<button type="button" class="vriv" data-a="vriv" data-v="${x.id}" aria-expanded="${isO}"><span><span class="sw" style="background:${RIVC[i % 3]}"></span>${esc(x.name)} <small class="fg2">· ${esc(arc.name)}</small></span><b>${pctx(sh, 1)}${v.lost[x.id] ? ` <small class="up" style="font-weight:400">−${fmt(v.lost[x.id] * 100, 1)} Pp</small>` : ''}${earnTag(v, x)}</b></button>
       ${isO ? `<div class="vprof"><p class="small" style="margin:0 0 8px"><b>${esc(arc.name)}:</b> ${esc(arc.desc)}${v.sb && v.sb.calm.includes(x.id) ? ' <span class="up">Deine Beteiligung dämpft seine Angriffe.</span>' : ''}</p><div class="lines"><div><span>Aktie</span><b>${fmt(x.price, 2)} € <span class="${sc(E.chg(x))}" style="font-weight:400">${pctS(E.chg(x))}</span></b></div><div><span>Quartalsumsatz</span><b>${fmtBig(x.fin ? x.fin.rev : 0)} €</b></div></div>
-        <div class="vspr" style="margin-top:10px">${Object.entries(CAMPAIGNS).map(([k, C]) => { const q = E.sprintQuote(v, 'attack', k), dis = busyAtk || (v.focus || 0) < fa || v.cash < q.cost;
-          return `<div><b style="font-size:13px;padding-right:22px">${esc(C.name)}</b>${tip(C.name, C.desc, `Läuft ${q.days} Handelstage. Erfolgschance ~${fmt(q.p * 100, 0)} % – bei Misserfolg halbe Wirkung.`)}<span class="num">${fa} Fokus · ${fmtE(q.cost, 0)} · ~${fmt(q.p * 100, 0)} %</span><button class="btn sm ghost" data-a="vatk" data-r="${x.id}" data-v="${k}" data-fc="${fa}" ${dis ? 'disabled' : ''}>${busyAtk ? 'Attacke läuft' : onceAtk ? 'Nächstes Quartal' : 'Angreifen'}</button></div>`; }).join('')}</div>
+        <div class="vspr" style="margin-top:10px">${Object.entries(CAMPAIGNS).map(([k, C]) => { const q = E.sprintQuote(v, 'attack', k), dis = (v.focus || 0) < fa || v.cash < q.cost;
+          return `<div><b style="font-size:13px;padding-right:22px">${esc(C.name)}</b>${tip(C.name, C.desc, `Wirkt sofort nach Bestätigung. Erfolgschance ~${fmt(q.p * 100, 0)} % – bei Misserfolg halbe Wirkung.`)}<span class="num">${fa} Fokus · ${fmtE(q.cost, 0)} · ~${fmt(q.p * 100, 0)} %</span><button class="btn sm ghost" data-a="vatk" data-r="${x.id}" data-v="${k}" data-fc="${fa}" ${dis ? 'disabled' : ''}>Angreifen</button></div>`; }).join('')}</div>
         <button class="btn sm ghost" style="margin-top:10px" data-go="i-${x.id}">Zur Aktie ${esc(x.id)}</button></div>` : ''}`; }).join('');
   $('#v-duel').innerHTML = `<div class="lines"><div><span>Marktsegment (TAM)</span><b class="num">${big(T)}</b></div><div><span><b>${esc(v.name)}</b></span><b class="up num">${pctx(u.share, 2)}</b></div></div>
     <div class="vtam" role="img" aria-label="Marktanteile im Segment">${seg.map(r => `<i style="width:${Math.max(r[1] > 0 ? 0.6 : 0, r[1] * 100).toFixed(2)}%;background:${r[2]}" title="${r[0]}: ${pctx(r[1], 1)}"></i>`).join('')}<i style="width:${(rest * 100).toFixed(2)}%;background:var(--bg2)" title="Übrige Anbieter"></i></div>${rows}
     <p class="small fg2" style="margin:8px 0 0">Tippe auf einen Rivalen für sein Profil und gezielte Attacken. Gewonnene Anteile kosten ihn echten Umsatz in den nächsten Quartalszahlen.</p>`;
 }
 actions.vriv = el => { S.UI.vRiv = S.UI.vRiv === el.dataset.v ? null : el.dataset.v; duelUpdate(S.A.venture, E.unit(S.A.venture)); };
-actions.vatk = el => fact({ op: 'attack', sub: el.dataset.v, rival: el.dataset.r }, el);
+// Angreifen → bestätigen → wirkt sofort
+actions.vatk = el => {
+  const v = S.A.venture, sub = el.dataset.v, rival = el.dataset.r, C = CAMPAIGNS[sub], x = E.I(rival), q = E.sprintQuote(v, 'attack', sub); if (!C || !q) return;
+  openReview({ title: `${C.name} gegen ${x ? x.name : rival}?`, sub: C.desc,
+    lines: [['Fokus', String(E.FOCUS.cost.attack)], ['Erfolgschance', `~${fmt(q.p * 100, 0)} %`], ['Kosten aus der Firmenkasse', fmtE(q.cost, 0)]],
+    warn: 'Wirkt sofort: Die Aktie des Rivalen gibt nach, die Kampagne wirkt rund zwei Quartale. Bei Misserfolg gibt es nur die halbe Wirkung.', confirm: 'Jetzt angreifen', doneTitle: 'Attacke ausgeführt',
+    run: () => act({ type: 'vfocus', op: 'attack', sub, rival }, true) });
+};
 
 /* ---------- Inbox: Optionen mit Erklärbutton und Vorschau, Term-Sheet-Nachverhandlung ---------- */
 function explain(v, it, o) {
