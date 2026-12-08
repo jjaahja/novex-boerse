@@ -1,7 +1,7 @@
 // NOVEX – Wettbewerb: Wochen-Challenges (L3), 1-gegen-1-Duelle (L1) und Saisonpunkte (L2).
 // Alles hängt an bestehenden Takten: Challenges und Duell-Abrechnung am mark-Hook (alle 15 Spielminuten je Konto, nur Feldzugriffe),
 // Saisonwertung im Wochenwechsel (worker settleLeague). Geld fließt nur über die Reserve (Prämien) bzw. als Treuhand zwischen zwei Spielern.
-import { M, ENV, hook, I, book, extFlow, availCash, totals, unitNav, posValue, weekStart, clamp, r2, fmt, fmtE, DAY, MIN, SECTORS, REGIMES } from './engine.js';
+import { M, ENV, hook, I, book, extFlow, availCash, totals, unitNav, posValue, weekStart, dayStart, clamp, r2, fmt, fmtE, DAY, MIN, SECTORS, REGIMES } from './engine.js';
 
 /* ---------- Saisonpunkte ---------- */
 export const SEASON = { weeks: 8, epoch: Date.UTC(2026, 0, 5), league: [10, 8, 6, 5, 4, 3, 2, 1], analyst: 3, chal: 1, duel: 2, hof: 3, share: [1, 0.5, 0.25] };
@@ -92,6 +92,40 @@ export function duelAnswer(A, b) {
     ENV.note(d.a === A.uid ? Y : X, `Duell ${d.a === A.uid ? 'zurückgezogen' : 'abgelehnt'}: ${d.an} gegen ${d.bn}.`, '', 'info');
   }
   ENV.dirty(X); ENV.dirty(Y); return null;
+}
+/* ---------- Überweisungen zwischen Spielern ----------
+   Sofort, nicht rückholbar. Neutrale Flüsse (wie Duelle/Casino): Rendite seit Start, Wochenliga und Duelle bleiben unberührt –
+   Vermögen, Stufe und Rangliste zählen das Geld normal. Je Tag höchstens 5 % des eigenen Vermögens (mind. 1.000 €) und 3 Überweisungen,
+   1 % Gebühr an die Zentralbank, nur aus freiem Guthaben (kein Kredit), erst ab 3 Tagen Kontoalter. Tageszähler A.xf setzt sich beim Lesen zurück. */
+export const XFER = { cap: 0.05, min: 1000, n: 3, fee: 0.01, age: 3, minAmt: 10, memo: 60 };
+const xfDay = A => { const d = dayStart(M.t); if (!A.xf || A.xf.day !== d) A.xf = { day: d, sum: 0, n: 0 }; return A.xf; };
+export function xferCap(A) {
+  const f = A.xf && A.xf.day === dayStart(M.t) ? A.xf : { sum: 0, n: 0 }, cap = r2(Math.max(XFER.min, totals(A).total * XFER.cap));
+  const free = Math.max(0, availCash(A, null, true)) / (1 + XFER.fee), ready = M.t - (A.created || 0) >= XFER.age * DAY;
+  return { cap, used: f.sum, n: f.n, left: Math.max(0, Math.min(cap - f.sum, free)), free, ready, readyAt: (A.created || 0) + XFER.age * DAY };
+}
+export const xferMemo = m => String(m || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, XFER.memo);
+export function xferSend(A, b) {
+  const B = byName(b.to), amt = r2(Number(b.amt)), memo = xferMemo(b.memo);
+  if (!B) return 'Mitspieler nicht gefunden.'; if (B === A) return 'Du kannst dir nicht selbst Geld überweisen.';
+  const c = xferCap(A);
+  if (!c.ready) return `Überweisungen sind erst ${XFER.age} Tage nach der Kontoeröffnung möglich.`;
+  if (A.mc) return 'Während eines Margin Calls sind keine Überweisungen möglich.';
+  if (!(amt >= XFER.minAmt)) return `Mindestens ${fmtE(XFER.minAmt, 0)}.`;
+  if (c.n >= XFER.n) return `Höchstens ${XFER.n} Überweisungen pro Tag.`;
+  if (amt > c.cap - c.used + 1e-6) return `Tageslimit: noch ${fmtE(Math.max(0, c.cap - c.used))} (5 % deines Vermögens, mind. ${fmtE(XFER.min, 0)}).`;
+  const fee = r2(amt * XFER.fee);
+  if (amt + fee > availCash(A, null, true) + 1e-6) return 'Nicht genug freies Guthaben (Überweisungen nur ohne Kredit).';
+  const f = xfDay(A); f.sum = r2(f.sum + amt); f.n++;
+  const why = memo ? ` – „${memo}“` : '';
+  neutral(A, -amt, 'xfer', `Überweisung an ${B.name}${why}`); neutral(A, -fee, 'fee', `Überweisungsgebühr (${fmt(XFER.fee * 100, 0)} %)`);
+  neutral(B, amt, 'xfer', `Überweisung von ${A.name}${why}`);
+  const h = (X, nm, a) => { X.hist.unshift({ t: M.t, id: '', nm, side: 'Überweisung', q: 1, px: Math.abs(a), amt: a, fee: X === A ? fee : 0, pnl: null }); if (X.hist.length > 300) X.hist.length = 300; };
+  h(A, `an ${B.name}`, -amt); h(B, `von ${A.name}`, amt);
+  if (ENV.collect) ENV.collect(fee);
+  ENV.note(A, `${fmtE(amt)} an ${B.name} überwiesen (Gebühr ${fmtE(fee)}).`, '', 'info');
+  ENV.note(B, `${A.name} hat dir ${fmtE(amt)} überwiesen${why}.`, 'up', 'info');
+  ENV.dirty(A); ENV.dirty(B); return null;
 }
 export const duelScore = (d, X, Y) => [unitNav(X) / d.ua - 1, unitNav(Y) / d.ub - 1];
 function duelSettle(d) {

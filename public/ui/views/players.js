@@ -18,6 +18,10 @@ export function render() {
       <div class="pldu"><h2 style="margin:14px 0 6px">Duelle ${info('duel')}</h2><div id="pl-du"></div>
         <div class="row2" style="margin-top:8px"><label class="field"><span>Gegner</span><input class="inp" id="du-to" list="du-names" placeholder="Name" autocomplete="off"></label><label class="field"><span>Einsatz (€)</span><input class="inp" id="du-s" inputmode="decimal" placeholder="z. B. 1.000"></label></div>
         <datalist id="du-names"></datalist><button class="btn sm" data-a="duelgo" style="margin-top:6px">Herausfordern (7 Tage)</button></div>
+      <div class="pldu"><h2 style="margin:14px 0 6px">Überweisen ${info('xfer')}</h2>
+        <div class="row2"><label class="field"><span>Empfänger</span><input class="inp" id="xf-to" list="du-names" placeholder="Name" autocomplete="off"></label><label class="field"><span>Betrag (€)</span><input class="inp" id="xf-amt" inputmode="decimal" placeholder="z. B. 1.000" autocomplete="off"></label></div>
+        <label class="field" style="margin-top:8px"><span>Verwendungszweck (optional)</span><input class="inp" id="xf-memo" maxlength="60" placeholder="z. B. Danke für den Tipp" autocomplete="off"></label>
+        <p class="note" id="xf-info" style="margin:6px 0 0"></p><button class="btn sm" data-a="xfgo" id="xf-go" style="margin-top:6px">Überweisen</button></div>
       <div id="pl-list" class="pllist"></div></section></div>`;
 }
 
@@ -40,7 +44,7 @@ function card(p, rank) {
       <div><span>Erfolge · Prestige</span><b class="num">${p.ach} · ${fmt(p.pp || 0, 0)}</b></div>
       <div><span>Lizenz</span><b>${esc((E.LIC[p.lic || 0] || E.LIC[0]).name)}</b></div>
       <div><span>Wochenliga-Siege</span><b class="num">${p.lw || 0}</b></div>
-      <div><span>Saisonpunkte · Duellsiege</span><b class="num">${p.sp || 0} · ${p.sw || 0}</b>${mine ? '' : `<button class="link small" data-a="duelpick" data-v="${esc(p.name)}">Duell</button>`}</div>
+      <div><span>Saisonpunkte · Duellsiege</span><b class="num">${p.sp || 0} · ${p.sw || 0}</b>${mine ? '' : `<button class="link small" data-a="duelpick" data-v="${esc(p.name)}">Duell</button> <button class="link small" data-a="xfpick" data-v="${esc(p.name)}">Überweisen</button>`}</div>
     </div>
     <div class="plx"><div><span class="label">Startup</span><div>${ven}</div></div><div><span class="label">Pulse</span><div>${pu}</div></div></div>
     ${lux ? `<div class="pll">${lux}</div>` : ''}
@@ -66,6 +70,7 @@ export function update() {
   const h = list.length ? list.map(p => card(p, rank.get(p.name))).join('') : '<p class="empty">Kein Spieler gefunden.</p>';
   const el = $('#pl-list'); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   { const d = duHTML(), b = $('#pl-du'); if (b && b.dataset.h !== d) { b.dataset.h = d; b.innerHTML = d; } }
+  xfInfo();
   { const dl = $('#du-names'), o = L.filter(p => p.name !== S.ME.name).map(p => `<option value="${esc(p.name)}">`).join(''); if (dl && dl.dataset.h !== o) { dl.dataset.h = o; dl.innerHTML = o; } }
 }
 actions.plsort = el => { S.UI.plS = el.dataset.v; document.querySelectorAll('[data-a="plsort"]').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); update(); };
@@ -74,3 +79,23 @@ actions.duelpick = el => { const i = $('#du-to'); if (i) { i.value = el.dataset.
 actions.duelgo = async () => { const to = ($('#du-to') || {}).value, v = parseNum(($('#du-s') || {}).value || '');
   if (!to || !(v > 0)) return toast('Bitte Gegner und Einsatz angeben.', 'dn'); await act({ type: 'duel', to, s: v }); update(); };
 actions.duelans = async el => { el.disabled = true; await act({ type: 'duelans', id: +el.dataset.v, ok: el.dataset.ok === '1' }); update(); };
+
+// Überweisen: Spielraum lokal aus dem eigenen Konto (keine Anfrage), zweistufige Bestätigung
+function xfInfo() {
+  const el = $('#xf-info'); if (!el) return; const c = E.xferCap(S.A), v = parseNum(($('#xf-amt') || {}).value || ''), X = E.XFER;
+  const t = !c.ready ? `Überweisungen sind ab ${fDate(c.readyAt).slice(0, 6)} möglich (${X.age} Tage nach Kontoeröffnung).`
+    : c.n >= X.n ? `Heute schon ${X.n} Überweisungen – morgen geht es weiter.`
+    : `Heute noch ${fmtE(Math.max(0, c.cap - c.used), 0)} möglich (${c.n} von ${X.n} genutzt) · frei verfügbar ${fmtE(c.free, 0)}${v > 0 ? ` · Gebühr ${fmtE(v * X.fee)} (${fmt(X.fee * 100, 0)} %)` : ''}. Nicht rückholbar.`;
+  if (el.textContent !== t) el.textContent = t;
+  const go = $('#xf-go'); if (go) { const to = (($('#xf-to') || {}).value || '').trim(), k = to.toLowerCase() + '|' + v; if (S.xfOk && S.xfOk !== k) S.xfOk = null;
+    const lbl = S.xfOk ? `Wirklich ${fmtE(v)} an ${to} senden?` : 'Überweisen'; if (go.textContent !== lbl) go.textContent = lbl; go.disabled = !c.ready || c.n >= X.n; }
+}
+inputs['xf-amt'] = () => xfInfo(); inputs['xf-to'] = () => xfInfo();
+actions.xfpick = el => { const i = $('#xf-to'); if (i) { i.value = el.dataset.v; i.scrollIntoView({ block: 'center' }); $('#xf-amt').focus(); xfInfo(); } };
+actions.xfgo = async el => {
+  const to = (($('#xf-to') || {}).value || '').trim(), v = parseNum(($('#xf-amt') || {}).value || ''), memo = ($('#xf-memo') || {}).value || '';
+  if (!to || !(v > 0)) return toast('Bitte Empfänger und Betrag angeben.', 'dn');
+  const k = to.toLowerCase() + '|' + v; if (S.xfOk !== k) { S.xfOk = k; xfInfo(); return; }
+  S.xfOk = null; el.disabled = true; const r = await act({ type: 'xfer', to, amt: v, memo }); el.disabled = false;
+  if (r.ok) { $('#xf-amt').value = ''; $('#xf-memo').value = ''; } xfInfo();
+};
