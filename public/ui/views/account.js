@@ -4,7 +4,7 @@ import { info } from '../glossary.js';
 import { openReview } from './order.js';
 const { fmt, fmtE, fmtQty, fmtPx, dig, fDate, fTime, totals, availCash, creditLimit, lombardValue, CCYS, ccyEur, TIERS, DEPOSIT_PREMIUM, CASH_RATE_CAP, depositRate, quoteExchange, nextPlanDate, isOpen, dayStart, DAY } = E;
 const TABS = [['cash', 'Geld & Zinsen'], ['credit', 'Kredit'], ['fx', 'Währungen'], ['plans', 'Sparpläne'], ['flow', 'Geldfluss'], ['risk', 'Stresstest'], ['orders', 'Orders']];
-const CATN = { start: 'Startkapital', div: 'Dividenden', int: 'Zinsen', cpn: 'Kupons', pe: 'Ausschüttungen eigener Firmen', prize: 'Prämien & Boni', pnl: 'Realisierte Gewinne', fee: 'Gebühren', debt: 'Kreditzinsen', fx: 'Währungsgewinne', loan: 'Unternehmenskredit', ma: 'Übernahmen (Eigenanteil)', spend: 'Lizenzen & Luxus', corp: 'Kapitalmaßnahmen', duel: 'Duelle (Treuhand)', casino: 'Casino', lend: 'Leihgebühren', xfer: 'Überweisungen' };
+const CATN = { start: 'Startkapital', div: 'Dividenden', int: 'Zinsen', cpn: 'Kupons', pe: 'Ausschüttungen eigener Firmen', prize: 'Prämien & Boni', pnl: 'Realisierte Gewinne', fee: 'Gebühren', debt: 'Kreditzinsen', fx: 'Währungsgewinne', loan: 'Unternehmenskredit', ma: 'Übernahmen (Eigenanteil)', spend: 'Lizenzen & Luxus', corp: 'Kapitalmaßnahmen', duel: 'Duelle (Treuhand)', casino: 'Casino', lend: 'Leihgebühren', xfer: 'Überweisungen', hold: 'Holdings (Einlagen / Entnahmen)', cap: 'Kapital der Gesellschafter' };
 
 export function render() {
   const t = S.UI.acct;

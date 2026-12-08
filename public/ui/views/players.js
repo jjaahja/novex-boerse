@@ -44,6 +44,7 @@ function card(p, rank) {
       <div><span>Erfolge · Prestige</span><b class="num">${p.ach} · ${fmt(p.pp || 0, 0)}</b></div>
       <div><span>Lizenz</span><b>${esc((E.LIC[p.lic || 0] || E.LIC[0]).name)}</b></div>
       <div><span>Wochenliga-Siege</span><b class="num">${p.lw || 0}</b></div>
+      ${p.ho ? `<div><span>Holdings</span><b class="num">${p.ho}</b></div>` : ''}
       <div><span>Saisonpunkte · Duellsiege</span><b class="num">${p.sp || 0} · ${p.sw || 0}</b>${mine ? '' : `<button class="link small" data-a="duelpick" data-v="${esc(p.name)}">Duell</button> <button class="link small" data-a="xfpick" data-v="${esc(p.name)}">Überweisen</button>`}</div>
     </div>
     <div class="plx"><div><span class="label">Startup</span><div>${ven}</div></div><div><span class="label">Pulse</span><div>${pu}</div></div></div>

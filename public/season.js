@@ -61,7 +61,7 @@ function chalMark(A, T) {
 export const DUEL = { days: 7, wait: 2, min: 100, cap: 0.05, fee: 0.02, open: 2, pair: 14 };
 const DU = () => M.du || (M.du = { seq: 1, list: [], log: [] });
 const acct = uid => { for (const A of ENV.accounts()) if (A.uid === uid) return A; return null; };
-const byName = nm => { const k = String(nm || '').trim().toLowerCase(); for (const A of ENV.accounts()) if (A.name.toLowerCase() === k) return A; return null; };
+const byName = nm => { const k = String(nm || '').trim().toLowerCase(); for (const A of ENV.accounts()) if (A.kind !== 'hold' && A.name.toLowerCase() === k) return A; return null; };
 const neutral = (A, X, cat, txt) => { A.cash += X; book(A, cat, X, txt); if (A.week) A.week.flow += X; extFlow(A, X); };
 export const duelsOf = uid => DU().list.filter(d => d.a === uid || d.b === uid);
 export const duelCap = (A, B) => r2(DUEL.cap * Math.min(totals(A).total, B ? totals(B).total : Infinity));

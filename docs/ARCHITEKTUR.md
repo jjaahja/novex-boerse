@@ -46,9 +46,20 @@
    - Bei Erfolg: Delisting (Index, ETFs und Fonds werden bereinigt, Mitaktionäre und Derivate werden ausgezahlt)
    - „Meine Unternehmen“ mit Quartalsrechnung, Strategien und Börsengang (IPO)
 
+## Holdings (`public/holding.js`)
+
+Umsetzung in Phasen. Phase 1 (fertig): Gründung, Einlage/Entnahme, Auflösung, Handel als Holding, Bewertung, Verwaltungsgebühr. Phase 2: übernommene Firmen, Startup und Bank einbringen, Steuervorteil. Phase 3: Kredite, Insolvenz, Durchgriffshaftung, Admin-Werkzeuge. Phase 4: Mitgesellschafter, Holding in Holding, Börsengang.
+
+- Eine Holding `H` ist ein kontoähnliches Objekt (`newAccount` + `kind: 'hold'`, `own`, `gf`, `fd`, `hs`). Deshalb laufen Orders, Dividenden, Kupons, Zinsen, Squeeze-out und Bezugsrechte ohne Sonderfall.
+- Gespeichert in der SQLite-Tabelle `holdings(id, v)`. `ENV.accounts()` liefert Spieler **und** Holdings; Rangliste, Liga, Saison und `MAX_USERS` sehen nur `this.accts`.
+- Kennung `H.uid = 'h' + id` (Spieler-uids sind Zahlen). `ENV.dirty(H)` → eigene Dirty-Menge, `ENV.note(H)` → Verlauf der Holding und Meldung an den Geschäftsführer, `ENV.event(H)` wird ignoriert (keine Erfolge/Stufen). Der 15-Minuten-`mark`-Hook läuft für Holdings nicht.
+- Bewertung: Plug-in `ENV.holdVal(A)` in `totals()` (Feld `hold`) = Anteil × Eigenkapital (nie negativ). Der Wert zählt zur Kernrendite; Einlagen/Entnahmen sind für den Spieler vermögensneutral (Kategorie `hold`), für die Holding Ein-/Auszahlungen (`extFlow`, Kategorie `cap`).
+- Aktionen: `hfound`, `hdep`, `hwd`, `hclose`, `hname`, `hdrip`. Für `order`, `cancel`, `fund`, `corp`, `watch` wählt das Feld `as` die Holding; der Server prüft Geschäftsführer, Leerverkaufsverbot und Mindest-Eigenkapital (`holdOrderCheck`).
+- Browser: `S.H` (Holdings des Spielers) aus `/api/state`, Aktionsantworten (`holds`) und WebSocket `{ type: 'hold' }`; `ENV.hold` zeigt darauf, damit `totals()` im Browser gleich rechnet.
+
 ## Vermögensmodell
 
-`Nettovermögen = Verrechnungskonto + Depot + Hebelprodukte + Fremdwährung + Festgeld + Beteiligungen (Eigenkapitalwert) + Luxus − Unternehmenskredite`
+`Nettovermögen = Verrechnungskonto + Depot + Hebelprodukte + Fremdwährung + Festgeld + Beteiligungen (Eigenkapitalwert) + Holding-Anteile + Luxus − Unternehmenskredite`
 
 Der Lombardkredit ist ein negatives Verrechnungskonto. Alle Buchungen laufen über den Geldfluss (`book`), neu dazu kommen die Kategorien `pe` und `loan`.
 
