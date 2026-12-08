@@ -1086,6 +1086,7 @@ function ops5(A, v) {
   if (v.mix) v.fat = fatigueStep(v.mix, v.fat);
   // Bauteile: Lieferungen kommen an, Autobestellung bei knappem Lager
   if (needsParts(v)) {
+    for (const o of v.ops.ord) o.at = Math.min(o.at, a + ORDER.lead[v.model]); // ältere Bestellungen (früher 7–9 Tage) auf die neue Lieferzeit kürzen
     for (const o of [...v.ops.ord]) if (a >= o.at) { v.ops.ord.splice(v.ops.ord.indexOf(o), 1); v.ops.inv += o.q; chron(v, `Lieferung eingetroffen: ${fmt(o.q, 0)} Einheiten Bauteile.`, ''); }
     const pipeQ = v.ops.ord.reduce((s, o) => s + o.q, 0);
     if (v.ops.auto && v.ops.inv + pipeQ < weekDemand(v) * 2) order(A, v, Math.ceil(weekDemand(v) * 3), true);
