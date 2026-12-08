@@ -475,6 +475,15 @@ export function nodeDeps(v, N) { const T = treeOf(v), out = [N.id]; let grow = t
   return out.filter(id => (v.nodes || {})[id]); }
 // Börsenreife früher durch Organisation & Kapital (höchstens −20 %)
 export const ipoCut = v => Math.min(0.2, treeFx(v).ipo);
+// ARR-Schwelle für die Börsenreife (Board-Meeting prüft genau diese)
+export const ipoArrNeed = v => (vm(v).ipoArr || VENTURE_STAGES[3].min) * (1 - ipoCut(v));
+// Fortschritt zur nächsten Phase (Anzeige im Startup-Kopf) – gleiche Schwellen wie board()
+export function stageNext(v) {
+  if (!v || v.status !== 'private_startup' || v.stage >= 3) return null;
+  const m = vm(v), k = v.stage + 1, S = VENTURE_STAGES[k], need = k === 3 ? ipoArrNeed(v) : S.min;
+  const alt = k === 3 && m.trial ? 'oder klinische Phase III zu 40 % und Bewertung ab 1 Mrd. €' : null;
+  return { name: S.name, k, need, have: v.arr, p: need > 0 ? Math.min(1, v.arr / need) : 1, q: k === 3 ? { have: v.qi, need: IPO_MIN_QUARTERS } : null, alt, drop: v.stage > 0 && v.stage < 3 && v.arr < VENTURE_STAGES[v.stage].min ? VENTURE_STAGES[v.stage - 1].name : null };
+}
 export const nodeRunning = (v, N) => (v.clk || []).some(c => c.k === 'node' && (c.ln || 'p') === N.ln && c.n === N.k);
 export const nodeRuns = (v, N) => (v.clk || []).filter(c => c.k === 'node' && (c.ln || 'p') === N.ln && c.n === N.k).length;
 export const MASTER_PAR = 2; // Meisterprojekte: bis zu zwei Stufen je Bereich parallel (zwei Teams)
@@ -1077,6 +1086,7 @@ function ops5(A, v) {
   if (v.mix) v.fat = fatigueStep(v.mix, v.fat);
   // Bauteile: Lieferungen kommen an, Autobestellung bei knappem Lager
   if (needsParts(v)) {
+    for (const o of v.ops.ord) o.at = Math.min(o.at, a + ORDER.lead[v.model]); // ältere Bestellungen (früher 7–9 Tage) auf die neue Lieferzeit kürzen
     for (const o of [...v.ops.ord]) if (a >= o.at) { v.ops.ord.splice(v.ops.ord.indexOf(o), 1); v.ops.inv += o.q; chron(v, `Lieferung eingetroffen: ${fmt(o.q, 0)} Einheiten Bauteile.`, ''); }
     const pipeQ = v.ops.ord.reduce((s, o) => s + o.q, 0);
     if (v.ops.auto && v.ops.inv + pipeQ < weekDemand(v) * 2) order(A, v, Math.ceil(weekDemand(v) * 3), true);
@@ -1300,7 +1310,7 @@ function board(A, v) {
   if (v.trial && v.trial.phase < 4 && v.trial.prog >= 1) trialReadout(A, v);
   setBudget(v); // Budget für das neue Quartal
   // Phase
-  const ipoOk = v.qi >= IPO_MIN_QUARTERS && (v.arr >= (m.ipoArr || VENTURE_STAGES[3].min) * (1 - ipoCut(v)) || (m.trial && v.trial && v.trial.phase >= 3 && v.trial.prog >= 0.4 && valuation(v) >= 1e9)); // Biotech darf vor der Zulassung an die Börse
+  const ipoOk = v.qi >= IPO_MIN_QUARTERS && (v.arr >= ipoArrNeed(v) || (m.trial && v.trial && v.trial.phase >= 3 && v.trial.prog >= 0.4 && valuation(v) >= 1e9)); // Biotech darf vor der Zulassung an die Börse
   const ns = ipoOk ? 3 : VENTURE_STAGES.reduce((k, s, i) => (i < 3 && v.arr >= s.min ? i : k), 0);
   if (ns !== v.stage) { const up = ns > v.stage; v.stage = ns; note(A, `${v.name} ${up ? 'erreicht' : 'fällt zurück in'} die Phase „${vstage(v).name}“.`, up ? 'tier' : 'dn'); if (up) addNews(`${v.name} wächst: ${fmtBig(v.arr)} € Jahresumsatz`, 1, [], { cat: 'company', sub: `Das Startup von ${A.name} ist jetzt in der Phase „${vstage(v).name}“.` }); }
   // Erfolge
