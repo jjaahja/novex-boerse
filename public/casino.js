@@ -6,12 +6,13 @@
 import { M, ENV, book, extFlow, totals, availCash, r2, dayStart, fmtE } from './engine.js';
 
 export const CASINO = {
-  min: 10, share: 0.02, loss: 0.1, resv: 0.005, maxBets: 20,
-  cap: [1e3, 5e3, 2e4, 1e5, 5e5, 2e6, 5e6, 1e7, 2e7, 5e7], // Höchsteinsatz je Runde nach Stufe
+  min: 10, share: 0.1, loss: 0.25, resv: 0.02, maxBets: 20, hist: 24,
+  cap: [5e3, 2.5e4, 1e5, 5e5, 2.5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8], // Höchsteinsatz je Runde nach Stufe
   rBet: 15000, rRes: 8000, bBet: 12000, bTurn: 15000, bRes: 8000, decks: 6, idleMax: 3, seats: 5
 };
 export const TABLES = [
   { id: 'R1', k: 'R', nm: 'Roulette', min: 10, tier: 0 },
+  { id: 'R2', k: 'R', nm: 'Roulette High Roller', min: 1000, tier: 3 },
   { id: 'B1', k: 'B', nm: 'Blackjack', min: 10, tier: 0 },
   { id: 'B2', k: 'B', nm: 'Blackjack High Roller', min: 1000, tier: 3 }
 ];
@@ -27,10 +28,12 @@ export function casTable(id) {
 /* ---------- Geld (neutral, gegen das Haus) ---------- */
 function day(A) {
   const d = dayStart(M.t), c = A.cas || (A.cas = { day: 0, net: 0, es: 0, lim: 0 });
-  if (c.day !== d) { c.day = d; c.net = 0; c.lim = r2(Math.max(100, totals(A).total * CASINO.loss)); } return c;
+  if (c.day !== d) { c.day = d; c.net = 0; c.r = 0; c.top = 0; c.lim = r2(Math.max(100, totals(A).total * CASINO.loss)); } return c;
 }
 const flow = (A, X, txt) => { A.cash += X; book(A, 'casino', X, txt); if (A.week) A.week.flow += X; extFlow(A, X); };
 function stake(A, a, txt) { const c = day(A); flow(A, -a, txt); c.es = r2(c.es + a); c.net = r2(c.net - a); if (ENV.house) ENV.house(a); }
+// Bilanz je gespielter Runde: Anzahl und größter Netto-Gewinn des Tages
+function tally(A, net) { const c = day(A); c.r = (c.r || 0) + 1; if (net > (c.top || 0)) c.top = r2(net); }
 function payout(A, p, rel, txt) { const c = day(A); c.es = r2(Math.max(0, c.es - rel)); if (p > 0) { flow(A, p, txt); c.net = r2(c.net + p); if (ENV.house) ENV.house(-p); } if (ENV.dirty) ENV.dirty(A); }
 // Spielraum je Runde: Stufe, Vermögen, Reserve des Hauses, freies Guthaben (kein Kredit) und Tages-Verlustlimit
 export function casLimit(A, T) {
@@ -59,6 +62,8 @@ export function rNums(key) {
   if (m[1] === 's' && m[3] !== undefined) { const [x, y] = a < b ? [a, b] : [b, a];
     if (x === 0 && y >= 1 && y <= 3) return [x, y];
     if (x >= 1 && y <= 36 && (y - x === 3 || (y - x === 1 && Math.ceil(x / 3) === Math.ceil(y / 3)))) return [x, y]; return null; }
+  if (m[1] === 't' && m[3] === undefined && a >= 1 && a <= 34 && a % 3 === 1) return [a, a + 1, a + 2]; // Straße (Querreihe) 11:1
+  if (m[1] === 'l' && m[3] === undefined && a >= 1 && a <= 31 && a % 3 === 1) return rng37(a, a + 5); // Sechserlinie 5:1
   if (m[1] === 'c' && a >= 1 && a <= 32 && a % 3 !== 0) return [a, a + 1, a + 3, a + 4];
   if (m[1] === 'd' && a >= 1 && a <= 3) return rng37(12 * a - 11, 12 * a);
   if (m[1] === 'k' && a >= 1 && a <= 3) return rng37(1, 36).filter(n => (n - a) % 3 === 0);
@@ -102,7 +107,7 @@ function finish(T, now) {
       if (h.st === 'bust') p = 0; else if (dBJ) p = h.st === 'bj' ? h.b : 0; else if (h.st === 'bj') p = h.b * 2.5;
       else if (dv > 21 || pv > dv) p = h.b * 2; else if (pv === dv) p = h.b;
       h.p = r2(p); net += p - h.b; if (A) payout(A, h.p, h.b, `Blackjack: ${p > h.b ? 'Gewinn' : p === h.b && p > 0 ? 'Unentschieden' : 'Verlust'}`); }
-    x.net = r2(net); }
+    x.net = r2(net); if (A) tally(A, net); }
   T.ph = 'res'; T.d = now + CASINO.bRes; T.cur = null;
 }
 function bjAct(A, T, op, now) {
@@ -145,6 +150,21 @@ export function casBet(A, id, b, now) {
   if (T.ph === 'idle') { T.ph = 'bet'; T.d = now + CASINO.bBet; T.dl = []; for (const s of T.s) if (s) { s.h = []; s.net = undefined; } }
   x.go = false; return null;
 }
+// Mehrere Roulette-Wetten in einem Zug („Nochmal“, „Alles verdoppeln“): erst alles prüfen, dann buchen – ganz oder gar nicht
+export function casBetMulti(A, id, list, now) {
+  const T = casTable(id); if (!T || T.k !== 'R') return 'Tisch nicht gefunden.'; if (!Array.isArray(list) || !list.length) return 'Keine Wetten.';
+  if (list.length > CASINO.maxBets) return `Höchstens ${CASINO.maxBets} Wetten je Runde.`;
+  const L = list.map(x => ({ key: String((x && x.key) || '').slice(0, 12), a: r2(Number(x && x.a)) }));
+  if (L.some(x => !rNums(x.key) || !(x.a > 0))) return 'Ungültige Wette.';
+  if (T.ph === 'res') return 'Die Kugel rollt – gleich geht die nächste Runde los.';
+  if (T.ph === 'idle' && CAS.paused) return 'Das Casino pausiert gerade (hohe Serverlast). Bitte später erneut versuchen.';
+  const mine = T.b.filter(x => x.u === A.uid), keys = new Set([...mine.map(x => x.key), ...L.map(x => x.key)]);
+  if (keys.size > CASINO.maxBets) return `Höchstens ${CASINO.maxBets} Wetten je Runde.`;
+  const sofar = mine.reduce((s, x) => s + x.a, 0), sum = r2(L.reduce((s, x) => s + x.a, 0));
+  if (L.some(x => x.a < T.min)) return `Mindesteinsatz je Wette ${fmtE(T.min, 0)}.`;
+  const err = canStake(A, T, sum, sofar); if (err) return err;
+  for (const x of L) { const e = casBet(A, id, x, now); if (e) return e; } return null;
+}
 // „Austeilen“: wer gesetzt hat, kann die Setzphase verkürzen – es geht los, sobald alle Sitzenden gesetzt und bestätigt haben
 export function casGo(A, id, now) {
   const T = casTable(id); if (!T || T.k !== 'B' || T.ph !== 'bet') return 'Gerade nicht möglich.'; const i = seatOf(T, A.uid); if (i < 0 || !(T.s[i].bet > 0)) return 'Erst setzen.';
@@ -172,9 +192,9 @@ export function casStep(now) {
   const ch = [];
   for (const id in CAS.tb) { const T = CAS.tb[id]; if (T.ph === 'idle' || now < T.d) continue; ch.push(id);
     if (T.k === 'R') {
-      if (T.ph === 'bet') { const z = rint(37); T.z = z; T.n.unshift(z); if (T.n.length > 12) T.n.length = 12;
+      if (T.ph === 'bet') { const z = rint(37); T.z = z; T.n.unshift(z); if (T.n.length > CASINO.hist) T.n.length = CASINO.hist;
         const per = new Map(); for (const x of T.b) { x.p = rPay(x.key, x.a, z); const q = per.get(x.u) || { s: 0, p: 0 }; q.s += x.a; q.p += x.p; per.set(x.u, q); }
-        for (const [u, q] of per) { const A = acct(u); if (A) payout(A, r2(q.p), r2(q.s), `Roulette: ${z} ${rColor(z) === 'r' ? 'Rot' : rColor(z) === 'b' ? 'Schwarz' : 'Zero'}`); }
+        for (const [u, q] of per) { const A = acct(u); if (A) { tally(A, q.p - q.s); payout(A, r2(q.p), r2(q.s), `Roulette: ${z} ${rColor(z) === 'r' ? 'Rot' : rColor(z) === 'b' ? 'Schwarz' : 'Zero'}`); } }
         T.ph = 'res'; T.d = now + CASINO.rRes; }
       else { T.ph = 'idle'; T.d = 0; T.b = []; }
     } else {
