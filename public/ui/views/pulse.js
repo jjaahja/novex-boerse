@@ -1,11 +1,11 @@
 // NOVEX Pulse 2.0 – Feed, Fame-Card, Profile, Interaktionen.
 // Rendering: Threads (Post + Antworten) sind DOM-Knoten mit Versionsschlüssel; ein Update ersetzt nur geänderte Threads.
 // Kurs-Ticks ändern ausschließlich die „Seit Call“-Pills. Votes, Folgen, Antworten und Bearbeiten wirken sofort (optimistisch).
-import { S, E, esc, act, actions, inputs, changes, $, toast } from '../store.js';
+import { S, E, esc, sc, pctS, act, actions, inputs, changes, $, toast } from '../store.js';
 import { info } from '../glossary.js';
 const { fmt, fmtE, fmtBig } = E;
 
-const last = { prof: '', prev: '', fame: '', ib: '', calls: '' };
+const last = { prof: '', prev: '', fame: '', ib: '', calls: '', an: '' };
 const pc = () => S.UI.pc || (S.UI.pc = { id: '', s: 0, ver: false, it: false, h: 5, tx: '', q: null });
 const tg = d => `${d} ${d > 1 ? 'Tage' : 'Tag'}`, tgD = d => `${fmt(d, d % 1 ? 1 : 0)} ${d === 1 ? 'Tag' : 'Tagen'}`; // Nominativ / Dativ
 const U = () => S.UI.pu2 || (S.UI.pu2 = { f: 'all', sort: 'new', exp: {}, rep: null, rs: 0, ed: null, es: 0, menu: null, n: 40 });
@@ -245,12 +245,21 @@ export function render() {
   </div><aside class="stack side-sticky"><section class="sec" style="border-top:0;padding-top:0"><h2>Interaktionen <span class="sp"></span><button class="link small" data-a="pibread">Alle gelesen</button></h2><div id="p-ib"></div></section>
     <section class="sec"><h2>Dein Profil</h2><div id="p-prof"></div></section>
     <section class="sec"><h2>Deine Calls live</h2><div id="p-calls"></div></section>
+    <section class="sec"><h2>Analyst der Woche</h2><div id="p-an"></div></section>
     <section class="sec"><h2>So funktioniert Pulse</h2><p class="note">Follower wachsen mit treffsicheren Calls, Engagement und Startup-Erfolgen – Fehl-Calls, Ratios und Pump & Dump kosten sie. Mehr Follower verstärken deine Kurswirkung, senken Kundenkosten im Startup und bringen ab „Market Voice“ Creator-Einkommen.</p></section></aside></div>`;
+}
+// Prognose-Liga: Rangliste der Woche aus der Rangliste (pu: [.., Calls, Treffer, Summe]) – keine eigene Anfrage
+function analystHTML() {
+  const L = (S.BOARD || []).filter(p => p.pu && p.pu[4] >= 1).sort((a, b) => (b.pu[4] >= 3) - (a.pu[4] >= 3) || b.pu[6] - a.pu[6]).slice(0, 5);
+  const last = ((S.BANK && S.BANK.league) || []).find(l => l.an);
+  return (L.length ? `<div class="lines">${L.map((p, i) => `<div><span>${i + 1}. ${esc(p.name)}${p.name === S.ME.name ? ' <span class="tag">du</span>' : ''} <small class="fg2">${p.pu[5]}/${p.pu[4]} Treffer${p.pu[4] < 3 ? ' · noch nicht gewertet' : ''}</small></span><b class="${sc(p.pu[6])}">${pctS(p.pu[6], 1)}</b></div>`).join('')}</div>` : '<p class="note" style="margin:0">Diese Woche wurde noch kein Call gewertet.</p>') +
+    `<p class="note" style="margin-top:8px">Summe der Richtungsrenditen deiner gewerteten Calls (je Call höchstens ±15 %), mindestens 3 Calls. Montags gibt es für den Besten 20 % des Ligatopfs extra, +${E.ANALYST.cred} Glaubwürdigkeit und neue Follower.${last ? ` Zuletzt: <b>${esc(last.an.name)}</b> (${pctS(last.an.s, 1)}, ${last.an.h}/${last.an.n} Treffer).` : ''}</p>`;
 }
 export function update() {
   const fe = $('#p-fame'); if (fe) { const h = fameHTML(); if (h !== last.fame) { fe.innerHTML = h; last.fame = h; } }
   const pr = $('#p-prof'); if (pr) { const h = profileHTML(); if (h !== last.prof) { pr.innerHTML = h; last.prof = h; } }
   const cl = $('#p-calls'); if (cl) { const h = callsHTML(); if (h !== last.calls) { cl.innerHTML = h; last.calls = h; } }
+  const an = $('#p-an'); if (an) { const h = analystHTML(); if (h !== last.an) { an.innerHTML = h; last.an = h; } }
   const ib = $('#p-ib'); if (ib) { const h = inboxHTML(); if (h !== last.ib) { ib.innerHTML = h; last.ib = h; } }
   renderFeed($('#p-feed'), U().f, null); preview();
 }

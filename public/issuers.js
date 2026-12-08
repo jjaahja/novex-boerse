@@ -1,7 +1,7 @@
 // NOVEX – verbriefte Derivate von Emittenten (NPC-Investmentbanken, später die eigene Bank).
 // Katalog M.dx.prod (≤ 36 aktive Produkte), Bewertung nur bei Bedarf (priceDerivative), Bonität je Emittent,
 // Delta-Hedging über das Orderbuch, Gamma-Rückkopplung als gebündeltes Nachsichern im Tages-Hook.
-import { M, hook, ENV, DX, I, byCls, clamp, pick, fmt, fmtE, fmtPx, fDate, r2, DAY, MIN, YR, FUND_CUT, q2e, bs, ncdf, undVol, undR, undQ, optIV, ratioFor, sig, strikeList, facMark, FAC_PX, FAC_SPR, applyTrade, avgRatio, marginal, maxQ, isUnd, logHist, dayStart, addNews } from './engine.js';
+import { M, hook, ENV, DX, I, byCls, clamp, pick, fmt, fmtE, fmtPx, fDate, r2, DAY, MIN, YR, FUND_CUT, q2e, bs, ncdf, undVol, undR, undQ, optIV, eventIV, ratioFor, sig, strikeList, facMark, FAC_PX, FAC_SPR, applyTrade, avgRatio, marginal, maxQ, isUnd, logHist, dayStart, addNews } from './engine.js';
 
 /**
  * @typedef {{ id:string, nm:string, base:number, cet1:number, spr:number, fin:number, levs:number[], kinds:string[], own?:string }} DerivativeIssuer
@@ -31,7 +31,7 @@ export const productById = id => dx().prod.find(p => p.id === id) || null;
 export const productsOf = und => dx().prod.filter(p => p.und === und);
 
 /* ---------- Bewertung (rein, nur bei Bedarf) ---------- */
-const volOf = (p, u) => p.kind === 'opt' ? optIV(u, p.K) : Math.max(0.05, undVol(u) * Math.sqrt(Math.exp(M.lv || 0)));
+const volOf = (p, u) => p.kind === 'opt' ? optIV(u, p.K, p.exp) : eventIV(Math.max(0.05, undVol(u) * Math.sqrt(Math.exp(M.lv || 0))), u, p.exp); // inkl. Aufschlag vor Quartalszahlen
 // Wahrscheinlichkeit, die Barriere bis zur Fälligkeit zu berühren (Spiegelungsprinzip, driftfrei)
 const touch = (S, H, v, T) => T > 0 && v > 0 ? clamp(2 * ncdf(Math.log(H / S) / (v * Math.sqrt(T))), 0, 1) : S <= H ? 1 : 0;
 /** Fairer Wert je Zertifikat in € – Knock-Out (innerer Wert), Optionsschein (Black-Scholes), Discount (S − Call auf Cap), Bonus (Discount + Put auf Bonuslevel × Überlebenswahrscheinlichkeit), Faktor (täglich neu gehebelt). */

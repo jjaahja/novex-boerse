@@ -1,5 +1,6 @@
 // Benachrichtigungen: Glocke mit Verlauf, Zusammenfassung nach der Abwesenheit, Systembenachrichtigungen im Hintergrund-Tab
-import { S, E, $, esc, act, actions, toast } from './store.js';
+import { S, E, $, esc, sc, pctS, act, actions, toast } from './store.js';
+import { upcoming } from './parts.js';
 
 const KEY = 'novex-nf'; // 'off' | 'risk' | 'all'
 export function pref() { try { return localStorage.getItem(KEY) || 'off'; } catch { return 'off'; } }
@@ -22,7 +23,8 @@ export function syncTitle() {
   if (!baseTitle) baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, '');
   const n = unread(); document.title = (n ? `(${n > 9 ? '9+' : n}) ` : '') + baseTitle;
   const L = S.A && S.A.nf || [], sig = L.length + ':' + (L[0] ? L[0].t : 0);
-  if (isOpen && sig !== lastSig) render(); lastSig = sig;
+  if (isOpen && sig !== lastSig && $('#nf-t')) render(); lastSig = sig;
+  if (!isOpen && S.A && wlChecked && wlChecked !== E.weekStart(E.M.t)) weekLetter();
 }
 
 /* ---------- Verlauf ---------- */
@@ -86,10 +88,50 @@ export function onNotes(notes) {
   for (const n of notes || []) if (p !== 'off' && away && n.nf && (p === 'all' || n.k === 'risk')) sysNotify(n);
   syncTitle();
 }
+/* ---------- Wochenbrief: montags (bzw. beim ersten Besuch der Woche) einmal – nur im Browser aus vorhandenen Daten ---------- */
+const WL = 'novex-wl';
+let wlChecked = 0;
+export function weekLetterData(A, wk) {
+  const W = 7 * E.DAY, from = wk - W, eq = (A.eq || []).filter(e => e[0] >= from - 15 * 60e3 && e[0] < wk && e[2] > 0);
+  if (eq.length < 2) return null;
+  const a = eq[0], b = eq[eq.length - 1], r = b[2] / a[2] - 1, ix = a[3] > 0 && b[3] > 0 ? b[3] / a[3] - 1 : null;
+  let pk = 0, dd = 0; for (const e of eq) { if (e[2] > pk) pk = e[2]; else dd = Math.max(dd, 1 - e[2] / pk); }
+  const tr = (A.hist || []).filter(h => h.t >= from && h.t < wk), pnl = tr.reduce((s, h) => s + (h.pnl || 0), 0), cost = tr.reduce((s, h) => s + (h.fee || 0) + (h.spr || 0) + (h.imp || 0), 0);
+  const best = tr.filter(h => h.pnl > 0).sort((x, y) => y.pnl - x.pnl)[0], worst = tr.filter(h => h.pnl < 0).sort((x, y) => x.pnl - y.pnl)[0];
+  return { r, ix, dd, val: b[1], n: tr.length, pnl, cost, best, worst };
+}
+export function weekLetter(force) {
+  const A = S.A; if (!A || S.spy) return; const wk = E.weekStart(E.M.t), key = WL + (S.ME && S.ME.uid ? '-' + S.ME.uid : '');
+  if (!force) { if (wlChecked === wk) return; wlChecked = wk; let last = 0; try { last = +localStorage.getItem(key) || 0; } catch { }
+    if (last >= wk) return; if (!last) { try { localStorage.setItem(key, String(wk)); } catch { } return; } } // erster Besuch überhaupt: kein Brief, nur merken
+  try { localStorage.setItem(key, String(wk)); } catch { }
+  const d = weekLetterData(A, wk); if (!d) return;
+  const L = (S.BANK && S.BANK.league || []).find(l => l.week === wk - 7 * E.DAY || l.week === E.weekStart(wk - E.DAY)), me = S.ME && S.ME.name, pl = L ? L.results.findIndex(x => x.name === me) : -1;
+  const up = upcoming(7, true).slice(0, 5), fE = v => E.fmtE(v, 0);
+  host().innerHTML = `<div class="scrim" data-a="nfbg"><div class="sheet nfs" role="dialog" aria-modal="true" aria-labelledby="wl-t">
+    <div class="top"><div><h3 id="wl-t">Dein Wochenbrief</h3><span class="small fg2">Woche ab ${E.fDate(wk - 7 * E.DAY).slice(0, 6)}</span></div><button class="x" data-a="nfx" aria-label="Schließen">×</button></div>
+    <div class="lines">
+      <div><span>Deine Rendite</span><b class="${sc(d.r)}">${pctS(d.r, 2)}</b></div>
+      ${d.ix !== null ? `<div><span>WELTIX zum Vergleich</span><b class="${sc(d.ix)}">${pctS(d.ix, 2)}</b></div>` : ''}
+      <div><span>Größter Rückgang</span><b>${d.dd > 0.00005 ? '−' : ''}${E.fmt(d.dd * 100, 2)} %</b></div>
+      <div><span>Vermögen zum Wochenschluss</span><b>${fE(d.val)}</b></div>
+      <div><span>Trades · realisiert</span><b>${d.n} · <span class="${sc(d.pnl)}">${fE(d.pnl)}</span></b></div>
+      <div><span>Handelskosten</span><b>${fE(d.cost)}</b></div>
+      ${d.best ? `<div><span>Bester Abschluss</span><b class="up">${esc(d.best.nm)} +${fE(d.best.pnl)}</b></div>` : ''}
+      ${d.worst ? `<div><span>Schwächster Abschluss</span><b class="dn">${esc(d.worst.nm)} ${fE(d.worst.pnl)}</b></div>` : ''}
+      ${L ? `<div><span>Wochenliga</span><b>${pl >= 0 ? `Platz ${pl + 1} · +${fE(L.results[pl].prize)}` : L.results.length ? `Sieg: ${esc(L.results[0].name)}` : 'kein Gewinner'}</b></div>` : ''}
+    </div>
+    ${up.length ? `<p class="label" style="margin:14px 0 4px">Diese Woche wichtig für dich</p><div class="lines">${up.map(e => `<div><span>${E.fDate(e.t, true).slice(0, 9)} · ${esc(e.kind)}</span><b style="font-weight:500;text-align:right">${esc(e.txt)}</b></div>`).join('')}</div>` : ''}
+    <p class="small fg2" style="margin:12px 0 0">${d.r > (d.ix ?? 0) ? 'Stark – du hast den Markt geschlagen.' : d.ix !== null ? 'Der Markt war diese Woche besser. Ein Blick auf Kosten und Rückgang lohnt sich.' : ''}</p>
+  </div></div>`;
+  isOpen = true; document.body.style.overflow = 'hidden';
+}
+actions.wlopen = () => weekLetter(true);
 // Nach dem Login: Was ist passiert, während du weg warst?
 export function catchUp() {
   registerSW(); syncTitle();
   const n = unread(), r = unreadRisk();
-  if (r) openNf();
-  else if (n && (S.A.nf || []).some(x => x.t > (S.A.nfr || 0) && E.M.t - x.t > 120e3)) toast(`Während du weg warst: ${n} neue Benachrichtigung${n > 1 ? 'en' : ''} – siehe Glocke oben.`, '');
+  if (r) { openNf(); return; }
+  if (n && (S.A.nf || []).some(x => x.t > (S.A.nfr || 0) && E.M.t - x.t > 120e3)) toast(`Während du weg warst: ${n} neue Benachrichtigung${n > 1 ? 'en' : ''} – siehe Glocke oben.`, '');
+  setTimeout(() => { if (!isOpen) weekLetter(); }, 1500);
 }

@@ -17,6 +17,12 @@ actions.watch = async el => { const id = el.dataset.v, on = !watched(id); el.dis
   const r = await act({ type: 'watch', id, on }, true); el.disabled = false;
   if (!r.ok) { toast(r.error || 'Das hat nicht geklappt.', 'dn'); return; }
   el.outerHTML = starBtn(id); toast(on ? 'Zur Merkliste hinzugefügt.' : 'Von der Merkliste entfernt.', on ? 'up' : ''); };
+// Quartalszahlen als Marker im Chart (Q, Farbe = Kursreaktion) und der nächste Termin am rechten Rand
+function evsOf(x) {
+  const f = x.fin; if (!f) return {};
+  const evs = (f.hist || []).filter(h => h.date).map(h => ({ t: h.date + 8 * 3600000, l: 'Q', tone: h.move > 0.005 ? 'up' : h.move < -0.005 ? 'dn' : '' }));
+  return { evs, evNext: f.next ? { t: f.next, label: `Zahlen ${fDate(f.next).slice(0, 6)}` } : null };
+}
 export function render(id) {
   const x = E.I(id), U = S.UI; if (!x) return '<p class="empty">Nicht gefunden.</p>';
   { const held = S.A.pos[id] && S.A.pos[id].t0; if (!U.rangeSet) U.range = held ? 'Kauf' : '1T'; else if (U.range === 'Kauf' && !held) U.range = '1T'; } // Depotwerte starten mit „Seit Kauf“
@@ -87,7 +93,7 @@ export function update(id) {
     for (const o of (A.auto || []).filter(o => o.tg === 'pos' && o.ref === x.id)) { const v = E.trigOf(o); lines.push({ v, label: `${o.k === 'tp' ? 'TP' : o.k === 'tr' ? 'Trailing' : 'SL'} ${fmt(v, dig(x))}`, tone: o.k === 'tp' ? 'up' : 'dn' }); }
     for (const h of A.hist) if (h.id === x.id && h.px > 0 && /Kauf|Verkauf|Sparplan|Wiederanlage|Stop|Take|Trailing|Zwangs/.test(h.side)) marks.push({ t: h.t, px: h.px, buy: /Kauf|Sparplan|Wiederanlage/.test(h.side) && !/Verkauf/.test(h.side) });
   }
-  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks, pins: U.pins === false ? null : pinsOf(x) });
+  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks, pins: U.pins === false ? null : pinsOf(x), ...evsOf(x) });
   $('#d-me').innerHTML = meHTML(x);
   autoSec(x);
   const act = $('#d-act'), ah = actionsHTML(x); if (act.dataset.h !== ah) { act.innerHTML = ah; act.dataset.h = ah; }

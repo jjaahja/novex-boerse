@@ -69,6 +69,14 @@ export function upcoming(days = 21, onlyMine = false) {
   for (const b of (M.ma && M.ma.bids) || []) { const x = M.inst[b.id]; if (x) out.push({ t: b.until, kind: 'Übernahme', id: b.id, txt: `Annahmefrist: Angebot für ${x.name}`, sub: `${E.fmt(b.P, 2)} € je Aktie von ${b.name}`, mine: mine.has(b.id) || b.uid === S.ME.uid }); }
   for (const co of A.pe || []) if (co.next <= until) out.push({ t: co.next + 8 * 60 * 60000, kind: 'Quartal', txt: `${co.name}: Quartalsabschluss`, sub: 'Dein Unternehmen', mine: true });
   for (const d of A.deps || []) if (d.end <= until) out.push({ t: d.end, kind: 'Festgeld', txt: `Festgeld über ${E.fmtE(d.amt)} wird fällig`, sub: '', mine: true });
+  // Termine der eigenen Positionen: Dividende zu den Zahlen, Kupons und Tilgung, Fälligkeit von Optionsscheinen/Zertifikaten, Sparpläne
+  for (const e of out) if (e.kind === 'Zahlen' && A.pos[e.id]) { const x = M.inst[e.id], dps = x.dy > 0 ? x.dy * (x.gov && x.gov.pay === 'div' ? 1.8 : x.gov && x.gov.pay === 're' ? 0.3 : 1) * x.price / 4 : 0; if (dps > 0) e.sub += ` · Dividende ca. ${fmt(dps, 2)} € je Aktie (${E.fmtE(dps * A.pos[e.id].qty, 0)} für dich)`; }
+  for (const e of out) if (e.kind === 'Zahlen' && A.derivs.some(p => p.und === e.id && p.exp > e.t)) e.sub += ' · Deine Optionen/Zertifikate enthalten einen Zahlen-Aufschlag, der danach wegfällt';
+  for (const id in A.pos) { const x = M.inst[id]; if (!x || x.cls !== 'bond' || x.matured) continue;
+    const nc = (x.cds || []).find(c => c > now); if (nc && nc <= until && nc < x.mat) out.push({ t: nc, kind: 'Kupon', id, txt: `Kupon ${x.name}`, sub: `${fmt(x.cpn, 2)} % auf ${E.fmtE(A.pos[id].qty, 0)} Nennwert`, mine: true, pos: 1 });
+    if (x.mat <= until) out.push({ t: x.mat, kind: 'Tilgung', id, txt: `${x.name} wird zurückgezahlt`, sub: `${E.fmtE(A.pos[id].qty, 0)} zu 100 %`, mine: true, pos: 1 }); }
+  for (const p of A.derivs) if (p.exp && p.exp > now && p.exp <= until) out.push({ t: p.exp, kind: 'Fälligkeit', id: p.und, txt: `${E.derivName(p)} wird fällig`, sub: p.kind === 'opt' ? 'Optionsschein: wertlos, wenn der Basispreis nicht erreicht ist' : 'Zertifikat wird ausgezahlt', mine: true, pos: 1 });
+  for (const pl of A.plans || []) if (pl.next > now && pl.next <= until) { const x = M.inst[pl.iid]; if (x) out.push({ t: pl.next, kind: 'Sparplan', id: pl.iid, txt: `Sparplan ${x.name}`, sub: `${E.fmtE(pl.amt)} werden angelegt`, mine: true, pos: 1 }); }
   out.sort((a, b) => a.t - b.t);
   return onlyMine ? out.filter(e => e.mine) : out;
 }

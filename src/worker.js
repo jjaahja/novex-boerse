@@ -305,7 +305,10 @@ export class Exchange extends DurableObject {
     const ranked = rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.s - a.s).slice(0, 3);
     const pool = E.r2(this.bank.reserve * this.cfg().leagueShare), share = [0.5, 0.3, 0.2];
     const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) { r.A.stats.leagueWins = (r.A.stats.leagueWins || (r.A.ach.league ? 1 : 0)) + 1; this.award(r.A, 'league'); } return { name: r.A.name, perf: r.perf, dd: +r.dd.toFixed(4), s: +r.s.toFixed(3), prize }; });
-    if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
+    // Prognose-Liga: bester Pulse-Analyst der Woche (mind. 3 gewertete Calls, positive Summe) – 20 % des Ligatopfs extra aus der Reserve
+    let an = null; for (const A of this.accts.values()) { const a = E.analystOf(A, weekKey); if (a && a.s > 0 && (!an || a.s > an.a.s || (a.s === an.a.s && a.h > an.a.h))) an = { A, a }; }
+    if (an) { const prize = this.credit(an.A, pool * E.ANALYST.share, 'Analyst der Woche'); E.analystWin(an.A); an = { name: an.A.name, n: an.a.n, h: an.a.h, s: an.a.s, prize }; }
+    if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results, an }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
     for (const A of this.accts.values()) { const T = E.totals(A).total; A.week = { k: E.M.week, start: E.r2(T), flow: 0, trades: 0, pk: +E.unitNav(A, T).toFixed(4), dd: 0 }; this.dirty.add(A.uid); }
   }
   board() {
@@ -315,7 +318,7 @@ export class Exchange extends DurableObject {
       const v = A.venture, P = A.pu, live = v && (v.status === 'private_startup' || v.status === 'public_listed');
       return { name: A.name, total: T, perf: E.weekPerf(A, T), dd: +E.weekDD(A, T).toFixed(4), ls: +E.leagueScore(A, T).toFixed(3), trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
         tr: E.unitNav(A, T) / 100 - 1, tm: A.tierMax || 0, nt: A.stats.trades || 0, lw: A.stats.leagueWins || 0, cr: A.created || 0,
-        pu: P ? [Math.round(P.cred), Math.round(P.fol || 0), P.hit || 0, P.tot || 0] : null,
+        pu: P ? [Math.round(P.cred), Math.round(P.fol || 0), P.hit || 0, P.tot || 0, ...(P.aw && P.aw.k === E.M.week ? [P.aw.n, P.aw.h, P.aw.s] : [0, 0, 0])] : null,
         v: live ? [v.name, v.model, v.stage, v.status === 'public_listed' ? v.listedId || '' : '', (v.rel && v.rel.n) || 0] : null };
     }).sort((a, b) => b.total - a.total);
   }

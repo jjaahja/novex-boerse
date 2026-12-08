@@ -864,10 +864,14 @@ export function koQuote(p, n, side) {
   const u = I(p.und), S = u.price, Q = n * p.r * S * q2e(u), hd = side * p.dir, R = n > 0 ? avgRatio(u, hd, Q) : marginal(u, hd, 0), Se = S * (1 + (R - 1) * Math.pow(koDamp(p, S), KO_SLIP));
   return { px: Math.max(0, koIntr(p, Se) + side * koSpr(p, S, u)), Se, Q: Q * koDamp(p, S), hd }; // Q: Volumen, das wirklich auf den Markt geht (gedämpft wie die Kursbewegung)
 }
-export function optIV(u, K) { const m = Math.log(K / u.price); return clamp(undVol(u) * Math.sqrt(Math.exp(M.lv)) * (1 + 0.35 * Math.abs(m) + (m < 0 ? 0.5 * -m : 0)), 0.04, 3); }
+// Quartalszahlen vor Laufzeitende: erwarteter Kurssprung (≈ 22 % der Jahresvola, wie in events.js report) kommt als Zusatzvarianz in die IV.
+// Nach den Zahlen ist fin.next auf das nächste Quartal gerückt → der Aufschlag fällt weg (IV-Crush). Nur aktiv bis zum Berichtstag einschließlich.
+export function evVol(u, exp) { const n = u && u.cls === 'stock' && u.fin && u.fin.next; return n && exp && n >= dayStart(M.t) && exp >= n ? clamp(0.22 * u.vol, 0.02, 0.2) : 0; }
+export function eventIV(base, u, exp) { const e = evVol(u, exp); if (!e) return base; const T = Math.max((exp - M.t) / YR, 1 / 365); return clamp(Math.sqrt(base * base + e * e / T), 0.04, 3); }
+export function optIV(u, K, exp) { const m = Math.log(K / u.price), b = clamp(undVol(u) * Math.sqrt(Math.exp(M.lv)) * (1 + 0.35 * Math.abs(m) + (m < 0 ? 0.5 * -m : 0)), 0.04, 3); return exp ? eventIV(b, u, exp) : b; }
 export const optT = p => Math.max(0, (p.exp - M.t) / YR);
-function optUnit(p, S) { const u = I(p.und); return bs(p.cp, S, p.K, optT(p), undR(u), undQ(u), optIV(u, p.K)) * p.r * q2e(u); }
-export function optDelta(p) { const u = I(p.und); return bsDelta(p.cp, u.price, p.K, optT(p), undR(u), undQ(u), optIV(u, p.K)); }
+function optUnit(p, S) { const u = I(p.und); return bs(p.cp, S, p.K, optT(p), undR(u), undQ(u), optIV(u, p.K, p.exp)) * p.r * q2e(u); }
+export function optDelta(p) { const u = I(p.und); return bsDelta(p.cp, u.price, p.K, optT(p), undR(u), undQ(u), optIV(u, p.K, p.exp)); }
 export function optQuote(p, n, side, hedgeUnits) {
   const u = I(p.und), S = u.price, hu = hedgeUnits !== undefined ? hedgeUnits : Math.abs(optDelta(p)) * n * p.r;
   const hd = side * (p.cp === 'C' ? 1 : -1), Q = hu * S * q2e(u), Se = S * (Q > 0 ? avgRatio(u, hd, Q) : marginal(u, hd, 0)), v = optUnit(p, Se);
@@ -932,7 +936,7 @@ export function estDeriv(d) {
   if (d.kind === 'opt') {
     const p = optSpec(d.und, d.cp, d.K, d.exp), dl = Math.abs(optDelta(p)) || 1e-9, cap = maxQ(u) / (dl * p.r * S * fx);
     const n = maxN(n => optQuote(p, n, 1), d.budget, cap), q = optQuote(p, Math.max(1, n), 1), v = optUnit(p, S);
-    return { p, n, px: q.px, cost: n * q.px, delta: optDelta(p), iv: optIV(u, p.K), omega: v > 0 ? dl * S * p.r * fx / v : 0, be: p.cp === 'C' ? p.K + q.px / (p.r * fx) : p.K - q.px / (p.r * fx), move: n ? permRatio(u, q.hd, n * dl * p.r * S * fx) - 1 : 0 };
+    return { p, n, px: q.px, cost: n * q.px, delta: optDelta(p), iv: optIV(u, p.K, p.exp), iv0: optIV(u, p.K), evd: evVol(u, p.exp) ? u.fin.next : 0, omega: v > 0 ? dl * S * p.r * fx / v : 0, be: p.cp === 'C' ? p.K + q.px / (p.r * fx) : p.K - q.px / (p.r * fx), move: n ? permRatio(u, q.hd, n * dl * p.r * S * fx) - 1 : 0 };
   }
   if (d.kind === 'fac') {
     const unit = FAC_PX * (1 + FAC_SPR), cap = Math.floor(maxQ(u) / (d.fac * FAC_PX)), n = Math.max(0, Math.min(cap, Math.floor(d.budget / unit + 1e-9)));

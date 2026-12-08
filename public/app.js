@@ -126,7 +126,7 @@ function connectWS() {
     else if (m.type === 'ann') { S.ann = m.ann; update(); }
     else if (m.type === 'news' && E.M) { const i = E.M.news.findIndex(x => x.n === m.n); if (i >= 0) { if (m.item) E.M.news[i] = m.item; else E.M.news.splice(i, 1); } update(); } // Admin hat eine Meldung bearbeitet oder gelöscht
     else if (m.type === 'acct') { if (S.spy) { S.ownA = E.normalizeAccount(m.acct); return; } S.A = E.normalizeAccount(m.acct); if (m.ins) S.ins = m.ins; for (const n of m.notes || []) toast(n.msg, n.tone); update(); Notify.onNotes(m.notes); }
-    else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt' || S.UI.route === 'spieler') updateView(); }
+    else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt' || S.UI.route === 'spieler' || S.UI.route === 'pulse') updateView(); }
   };
   ws.onclose = ev => {
     if (WS !== ws) return; S.wsOk = false; if (S.booted) updateStatus();
