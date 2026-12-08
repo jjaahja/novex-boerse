@@ -64,7 +64,7 @@ function renderOrder() {
         <div><span>Richtung</span><b>${E.SIDE_LBL[sd]}</b></div>
         <div><span>Ordertyp</span><b>${{ market: 'Market', limit: `Limit ${fmt(s.lim, dig(x))}`, stop: `Stop ${fmt(s.stop, dig(x))}`, stoplimit: `Stop ${fmt(s.stop, dig(x))} / Limit ${fmt(s.lim, dig(x))}` }[o.type]}</b></div>
         <div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>
-        ${e && e.q ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>${costLines(x, e)}<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>${sd === 'short' ? `<div><span>Gesperrt als Sicherheit ${info('short')}</span><b>${fmtE(tot * (1 + mr))}</b></div><div><span>Leihgebühr</span><b>${fmt(E.lendRate(x) * 100, 2)} % p. a.</b></div>` : ''}${sd === 'cover' && A.shorts && A.shorts[x.id] ? `<div><span>Ergebnis</span><b class="${sc(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}">${fmtE(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}</b></div>` : ''}` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
+        ${e && e.q ? `${kursCa(x, e)}${costLines(x, e)}<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>${sd === 'short' ? `<div><span>Gesperrt als Sicherheit ${info('short')}</span><b>${fmtE(tot * (1 + mr))}</b></div><div><span>Leihgebühr</span><b>${fmt(E.lendRate(x) * 100, 2)} % p. a.</b></div>` : ''}${sd === 'cover' && A.shorts && A.shorts[x.id] ? `<div><span>Ergebnis</span><b class="${sc(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}">${fmtE(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}</b></div>` : ''}` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
         <div><span>Danach verfügbar</span><b>${fmtE(after)}</b></div>
         ${sd === 'buy' && e && A.cash - e.total < 0 ? `<div><span>Davon auf Kredit ${info('credit')}</span><b class="amb">${fmtE(Math.min(e.total, e.total - Math.max(0, A.cash)))}</b></div>` : ''}
       </div>
@@ -75,11 +75,13 @@ function renderOrder() {
   } else frame(doneHTML(o.ok, o.ok ? DONE[sd] : 'Nicht ausgeführt', o.msg));
 }
 // Kostenaufschlüsselung: was der Trade gegenüber dem Mittelkurs kostet (Gebühr + Spread + Marktwirkung)
+// Ausführungskurs mit Abstand zum Mittelkurs (Spread + Marktwirkung zusammen)
+const kursCa = (x, e) => `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}${Math.abs(e.impact || 0) > 0.0005 ? ` <small class="fg2">(${pctS(e.impact, 2)} zum Mittel)</small>` : ''}</b></div>`;
 function costLines(x, e) {
   const sum = (e.fee || 0) + (e.spr || 0) + (e.imp || 0), base = e.amount > 0 ? e.amount : 1;
   return `<div><span>Mittelkurs</span><b>${fmtPx(x, e.mid !== undefined ? e.mid : x.price)}</b></div>` +
     `<div><span>Spread ${info('spread')}</span><b>${fmtE(e.spr || 0)}</b></div>` +
-    `<div><span>Marktwirkung ${info('impact')}</span><b>${fmtE(e.imp || 0)}${Math.abs(e.impact) > 0.0005 ? ` <small class="fg2">(${pctS(e.impact, 2)})</small>` : ''}</b></div>` +
+    `<div><span>Marktwirkung ${info('impact')}</span><b>${fmtE(e.imp || 0)}${(e.imp || 0) / base > 0.0005 ? ` <small class="fg2">(${fmt((e.imp || 0) / base * 100, 2)} %)</small>` : ''}</b></div>` +
     `<div><span>Gebühr ${info('fee')}</span><b>${fmtE(e.fee)}</b></div>` +
     `<div><span>Handelskosten gesamt ${info('tcost')}</span><b>${fmtE(sum)} <small class="fg2">(${fmt(sum / base * 100, 2)} %)</small></b></div>`;
 }
@@ -97,7 +99,7 @@ export function updateOrder() {
   else if (cur.type === 'stop' || cur.type === 'stoplimit') { html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div><div><span>Wird aktiv ab</span><b>${s.stop > 0 ? fmtPx(x, s.stop) : '–'}</b></div>`; ok = s.stop > 0 && (cur.type === 'stop' || s.lim > 0); }
   else if (!e || !e.q) { html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div><div><span>Sofort ausführbar</span><b>${cur.type === 'limit' ? 'nein – wartet auf dein Limit' : '–'}</b></div>`; ok = cur.type === 'limit' && s.lim > 0; }
   else {
-    html = `<div><span>Menge</span><b>${fmtQty(x, e.q)}</b></div><div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) +
+    html = `<div><span>Menge</span><b>${fmtQty(x, e.q)}</b></div>${kursCa(x, e)}` + costLines(x, e) +
       `<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` +
       `<div><span>${buy ? 'Verfügbar' : 'Im Depot'}</span><b>${buy ? fmtE(av) : fmtQty(x, p ? p.qty : 0)}</b></div>`;
     ok = !buy || e.total <= av + 1e-6;
@@ -119,7 +121,7 @@ function shortPrev(s, e, x, A, av) {
     if (err) html += `<p class="warn">${esc(err)}</p>`;
     else if (!(s.qty > 0)) html += `<div><span>Freies Guthaben</span><b>${fmtE(av)}</b></div><div><span>Höchstens leerverkaufbar ca.</span><b>${fmtQty(x, maxShortQ(A, x))}</b></div>`;
     else { const px = e && e.q && !stop ? e.px : (cur.type === 'limit' ? s.lim : s.stop) || x.price, amt = s.qty * settleVal(x, px), need = E.shortNeed(x, amt), buf = Math.max(0, av - amt * mr + E.lombardValue(A) * 0);
-      html += `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) + `<div class="tot"><span>Erlös (bleibt gesperrt)</span><b>${fmtE(e.total)}</b></div>` : ''}
+      html += `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `${kursCa(x, e)}` + costLines(x, e) + `<div class="tot"><span>Erlös (bleibt gesperrt)</span><b>${fmtE(e.total)}</b></div>` : ''}
         <div><span>Benötigtes freies Guthaben</span><b>${fmtE(need)}</b></div><div><span>Leihgebühr je Handelstag ca.</span><b>${fmtE(amt * rate / 252)}</b></div><div><span>Zwangseindeckung etwa ab</span><b>${fmtPx(x, px * (1 + buf / (amt * (1 + mr))))}</b></div>`;
       ok = need <= av + 1e-6 && s.qty <= left + 1e-9 && (!stop || s.stop > 0) && (cur.type !== 'limit' || s.lim > 0);
       if (need > av + 1e-6) html += '<p class="warn">Dafür reichen deine Sicherheiten nicht.</p>'; if (s.qty > left + 1e-9) html += `<p class="warn">Im Leihpool sind nur noch ${fmtQty(x, roundQty(x, left))} verfügbar.</p>`; }
@@ -127,7 +129,7 @@ function shortPrev(s, e, x, A, av) {
     const have = shortQ(A, x.id);
     if (!(s.qty > 0)) html = `<div><span>Offen leerverkauft</span><b>${fmtQty(x, Math.max(0, have))}</b></div>`;
     else { const c = sh ? sh.c * s.qty / sh.q : 0;
-      html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) + `<div class="tot"><span>Rückkauf</span><b>${fmtE(e.total)}</b></div><div><span>Ergebnis</span><b class="${sc(c - e.total)}">${fmtE(c - e.total)}</b></div>` : `<div><span>Wird aktiv ab</span><b>${s.stop > 0 ? fmtPx(x, s.stop) : '–'}</b></div>`}`;
+      html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `${kursCa(x, e)}` + costLines(x, e) + `<div class="tot"><span>Rückkauf</span><b>${fmtE(e.total)}</b></div><div><span>Ergebnis</span><b class="${sc(c - e.total)}">${fmtE(c - e.total)}</b></div>` : `<div><span>Wird aktiv ab</span><b>${s.stop > 0 ? fmtPx(x, s.stop) : '–'}</b></div>`}`;
       ok = s.qty <= have + 1e-9 && (!stop || s.stop > 0); if (s.qty > have + 1e-9) html += '<p class="warn">So viel ist nicht leerverkauft.</p>'; }
   }
   const closed = !E.M.isOpen && cur.type === 'market' ? '<p class="warn">Die Börse ist geschlossen. Wähle unter „Ordertyp“ eine Limit-Order oder handle ab 08:00 Uhr.</p>' : '';
