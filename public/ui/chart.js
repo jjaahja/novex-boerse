@@ -77,6 +77,13 @@ export function drawChart(cv, bars, o = {}) {
     g.strokeStyle = C.line2; g.lineWidth = 1; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(Math.round(x) + 0.5, padT + 8 + r); g.lineTo(Math.round(x) + 0.5, y); g.stroke(); g.setLineDash([]);
     g.beginPath(); g.arc(x, padT + 6, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.strokeStyle = C.bg; g.lineWidth = 1.5; g.stroke();
   }
+  // Termine auf der Zeitachse: vergangene Quartalszahlen als kleines „Q“ (Farbe = Kursreaktion), nächster Termin als Hinweis am rechten Rand
+  if (o.evs && !cmp && n > 1) { g.font = `600 9px ${C.f}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const ev of o.evs) { if (ev.t < bars[0][0] || ev.t > bars[n - 1][0]) continue; let i = 0; while (i < n - 1 && bars[i + 1][0] <= ev.t) i++;
+      const x = X(i), y = padT + ph - 7, c = ev.tone === 'up' ? C.up : ev.tone === 'dn' ? C.dn : C.fg2;
+      g.fillStyle = C.bg; g.strokeStyle = c; g.lineWidth = 1; g.fillRect(x - 6, y - 6, 12, 12); g.strokeRect(x - 5.5, y - 5.5, 11, 11); g.fillStyle = c; g.fillText(ev.l, x, y + 0.5); }
+    if (o.evNext && o.evNext.t > bars[n - 1][0]) { g.font = `600 10px ${C.f}`; g.textAlign = 'right'; g.fillStyle = C.fg2; g.fillText(o.evNext.label + ' →', pw - 2, padT + ph - 7); }
+    g.textAlign = 'left'; g.font = `12px ${C.f}`; }
   // Achse: Anfang und Ende
   g.fillStyle = C.mute; g.textBaseline = 'alphabetic';
   const tl = t => o.daily ? fDate(t).slice(0, 6) + fDate(t).slice(8) : o.hourly ? fDate(t).slice(0, 6) + ' ' + fTime(t) : fTime(t);

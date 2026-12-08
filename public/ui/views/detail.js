@@ -17,6 +17,12 @@ actions.watch = async el => { const id = el.dataset.v, on = !watched(id); el.dis
   const r = await act({ type: 'watch', id, on }, true); el.disabled = false;
   if (!r.ok) { toast(r.error || 'Das hat nicht geklappt.', 'dn'); return; }
   el.outerHTML = starBtn(id); toast(on ? 'Zur Merkliste hinzugefügt.' : 'Von der Merkliste entfernt.', on ? 'up' : ''); };
+// Quartalszahlen als Marker im Chart (Q, Farbe = Kursreaktion) und der nächste Termin am rechten Rand
+function evsOf(x) {
+  const f = x.fin; if (!f) return {};
+  const evs = (f.hist || []).filter(h => h.date).map(h => ({ t: h.date + 8 * 3600000, l: 'Q', tone: h.move > 0.005 ? 'up' : h.move < -0.005 ? 'dn' : '' }));
+  return { evs, evNext: f.next ? { t: f.next, label: `Zahlen ${fDate(f.next).slice(0, 6)}` } : null };
+}
 export function render(id) {
   const x = E.I(id), U = S.UI; if (!x) return '<p class="empty">Nicht gefunden.</p>';
   { const held = S.A.pos[id] && S.A.pos[id].t0; if (!U.rangeSet) U.range = held ? 'Kauf' : '1T'; else if (U.range === 'Kauf' && !held) U.range = '1T'; } // Depotwerte starten mit „Seit Kauf“
@@ -28,7 +34,7 @@ export function render(id) {
     <div class="chart-wrap"><canvas id="d-chart" class="chart" aria-label="Kursverlauf"></canvas></div><p class="note chart-tip">Gedrückt halten und ziehen: Veränderung zwischen zwei Zeitpunkten messen.</p>
     <div class="ranges">${S.A.pos[id] && S.A.pos[id].t0 ? `<button data-a="drange" data-v="Kauf" class="${U.range === 'Kauf' ? 'on' : ''}">Seit Kauf</button>` : ''}${RANGES.map(r => `<button data-a="drange" data-v="${r[0]}" class="${U.range === r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}<span class="sp"></span><button data-a="dmarks" id="d-mk" class="${U.marks !== false ? 'on' : ''}" aria-pressed="${U.marks !== false}" hidden>Meine Marker</button><button data-a="dcandle" class="${U.candle ? 'on' : ''}" aria-pressed="${U.candle}">Kerzen</button></div>
     <div class="btns" style="margin:22px 0 8px" id="d-act">${actionsHTML(x)}</div>
-    ${E.isTradable(x) || x.cls === 'fund' ? `<div class="thumbbar" aria-label="Schnell handeln"><button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${S.A.pos[x.id] ? `<button class="btn dnf" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}</div><div class="thumbpad" aria-hidden="true"></div>` : ''}
+    ${E.isTradable(x) || x.cls === 'fund' ? `<div class="thumbbar" aria-label="Schnell handeln">${S.A.shorts && S.A.shorts[x.id] ? `<button class="btn" data-a="dcover" data-v="${x.id}">Eindecken</button>` : `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>`}${S.A.pos[x.id] ? `<button class="btn dnf" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}</div><div class="thumbpad" aria-hidden="true"></div>` : ''}
     <section class="sec" id="d-auto-sec" hidden><h2>Absicherung & Auto-Orders ${info('autosl')}</h2><div id="d-auto"></div></section>
     <div id="d-hint"></div>
     ${x.cls === 'stock' ? `<section class="sec" id="d-own-sec" style="margin-top:16px"><h2>Beteiligung & Übernahme ${info('owner')}</h2><div id="d-own"></div></section>` : ''}
@@ -58,7 +64,8 @@ document.addEventListener('pointerup', ev => {
 }, { passive: true });
 function actionsHTML(x) {
   const p = S.A.pos[x.id], lever = (x.cls === 'stock' || x.cls === 'index' || x.cls === 'cmd' || x.cls === 'fx') ? `<button class="btn ghost" data-a="dlever" data-v="${x.id}">Mit Hebel handeln</button>` : '';
-  if (E.isTradable(x) || x.cls === 'fund') return `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${p ? `<button class="btn ghost" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}${p && !E.autoBlocked(x) ? `<button class="btn ghost" data-a="dauto" data-v="${x.id}">Absichern</button>` : ''}${x.cls !== 'bond' ? `<button class="btn ghost" data-a="dplan" data-v="${x.id}">Sparplan</button>` : ''}${x.cls === 'stock' ? lever : ''}`;
+  const sh = S.A.shorts && S.A.shorts[x.id], shortBtn = sh ? `<button class="btn ghost" data-a="dcover" data-v="${x.id}">Eindecken</button>` : !p && (x.cls === 'stock' || x.cls === 'etf') && (S.A.lic || 0) >= E.SHORT.lic && !(x.player && x.player === S.A.uid) ? `<button class="btn ghost" data-a="dshort" data-v="${x.id}">Leerverkauf</button>` : '';
+  if (E.isTradable(x) || x.cls === 'fund') return `${sh ? '' : `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>`}${p ? `<button class="btn ghost" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}${shortBtn}${p && !E.autoBlocked(x) ? `<button class="btn ghost" data-a="dauto" data-v="${x.id}">Absichern</button>` : ''}${x.cls !== 'bond' ? `<button class="btn ghost" data-a="dplan" data-v="${x.id}">Sparplan</button>` : ''}${x.cls === 'stock' ? lever : ''}`;
   if (x.cls === 'cmd') { const etc = E.byCls('etf').find(e => e.comp.length === 1 && e.comp[0].id === x.id); return (etc ? `<button class="btn" data-go="i-${etc.id}">${esc(x.name)}-ETC kaufen</button>` : `<button class="btn" data-go="i-CMDX">Rohstoff-ETF kaufen</button>`) + lever; }
   if (x.cls === 'index') return `<button class="btn" data-go="i-WLTX">WELTIX-ETF kaufen</button>${lever}`;
   if (x.cls === 'fx') return `<button class="btn" data-a="dfx">Währung tauschen</button>${lever}`;
@@ -77,7 +84,8 @@ export function update(id) {
   const x = E.I(id), A = S.A, U = S.UI; if (!x || x.delisted) return;
   const c = chg(x); flap($('#d-px'), fmtPx(x, x.price)); // Fallblatt: nur geänderte Ziffern klappen um
   { const d = x.price - x.pc, abs = x.cls === 'bond' ? fmt(Math.abs(d), 2) + ' Pkt.' : fmtPx(x, Math.abs(d)); $('#d-ch').innerHTML = `<span class="${sc(c)}">${d > 0 ? '+' : d < 0 ? '−' : ''}${abs} (${pctS(c)})</span> <span class="fg2">heute ${info('today')}</span>`; }
-  $('#d-why').innerHTML = `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
+  const co = (E.M.co ? E.M.co.list : []).find(o => o.x === x.id), coT = co ? (co.k === 'r' ? `<b>Kapitalerhöhung ${info('corp')}</b><span>1 neue Aktie je ${co.n} alte zu ${fmtE(co.S)} · Bezug bis ${fDate(co.exp).slice(0, 6)}${(S.A.co || []).some(c => c.o === co.id) ? ' · deine Rechte: Übersicht → Kapitalmaßnahmen' : ''}</span><br>` : `<b>Aktienrückkauf ${info('corp')}</b><span>Angebot zu ${fmtE(co.Pt)} je Aktie bis ${fDate(co.exp).slice(0, 6)}${(S.A.co || []).some(c => c.o === co.id) ? ' · annehmen unter Übersicht → Kapitalmaßnahmen' : ''}</span><br>`) : '';
+  $('#d-why').innerHTML = coT + (E.isHalted(x) ? `<b class="amb">Volatilitätsunterbrechung ${info('vu')}</b><span>Handel ruht bis ${fTime(x.halt)} Uhr, danach Eröffnungsauktion. Limit-Orders werden dann zum Auktionskurs geprüft.</span><br>` : '') + `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
   if (S.ensureHist) S.ensureHist(x.id);
   const sb = U.range === 'Kauf' && A.pos[x.id] && A.pos[x.id].t0 ? sinceBars(x, A.pos[x.id].t0, null) : null, b = sb ? sb.bars : bars(x, U.range), hourly = sb ? sb.gran === 'hour' : U.range === '1W' && b.length && b.length > 7, p = A.pos[x.id], showMk = p && U.marks !== false;
   const mk = $('#d-mk'); if (mk) mk.hidden = !p;
@@ -87,7 +95,7 @@ export function update(id) {
     for (const o of (A.auto || []).filter(o => o.tg === 'pos' && o.ref === x.id)) { const v = E.trigOf(o); lines.push({ v, label: `${o.k === 'tp' ? 'TP' : o.k === 'tr' ? 'Trailing' : 'SL'} ${fmt(v, dig(x))}`, tone: o.k === 'tp' ? 'up' : 'dn' }); }
     for (const h of A.hist) if (h.id === x.id && h.px > 0 && /Kauf|Verkauf|Sparplan|Wiederanlage|Stop|Take|Trailing|Zwangs/.test(h.side)) marks.push({ t: h.t, px: h.px, buy: /Kauf|Sparplan|Wiederanlage/.test(h.side) && !/Verkauf/.test(h.side) });
   }
-  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks, pins: U.pins === false ? null : pinsOf(x) });
+  drawChart($('#d-chart'), b, { candle: U.candle, digits: dig(x), daily: sb ? sb.gran === 'day' : U.range !== '1T' && !hourly, hourly, ref: U.range === '1T' ? x.pc : undefined, fmtV: v => fmtPx(x, v), lines, marks, pins: U.pins === false ? null : pinsOf(x), ...evsOf(x) });
   $('#d-me').innerHTML = meHTML(x);
   autoSec(x);
   const act = $('#d-act'), ah = actionsHTML(x); if (act.dataset.h !== ah) { act.innerHTML = ah; act.dataset.h = ah; }
@@ -235,6 +243,8 @@ actions.adel = async el => { const id = +el.dataset.id; if (S.confirmAuto !== id
 const pinsOf = x => E.M.news.filter(n => n.eff !== null && n.eff !== undefined && Math.abs(n.eff) >= 0.008 && (n.id === x.id || (n.ids && n.ids.includes(x.id)))).slice(0, 40).map(n => ({ t: n.t, eff: n.eff, txt: n.txt }));
 actions.dmarks = el => { S.UI.marks = S.UI.marks === false; el.classList.toggle('on', S.UI.marks !== false); el.setAttribute('aria-pressed', S.UI.marks !== false); S.redraw(); };
 actions.dsell = el => openOrder(el.dataset.v, 'sell');
+actions.dshort = el => openOrder(el.dataset.v, 'short');
+actions.dcover = el => openOrder(el.dataset.v, 'cover');
 actions.dlever = el => { S.UI.dv.und = el.dataset.v; S.UI.mkt = 'lever'; S.go('markt'); };
 actions.dplan = el => { S.UI.acct = 'plans'; S.planPre = el.dataset.v; S.go('konto'); };
 actions.dfx = () => { S.UI.acct = 'fx'; S.go('konto'); };

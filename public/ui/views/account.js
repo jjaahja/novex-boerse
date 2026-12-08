@@ -3,8 +3,8 @@ import { S, E, esc, sc, pctS, signE, parseNum, act, actions, inputs, changes, $ 
 import { info } from '../glossary.js';
 import { openReview } from './order.js';
 const { fmt, fmtE, fmtQty, fmtPx, dig, fDate, fTime, totals, availCash, creditLimit, lombardValue, CCYS, ccyEur, TIERS, DEPOSIT_PREMIUM, CASH_RATE_CAP, depositRate, quoteExchange, nextPlanDate, isOpen, dayStart, DAY } = E;
-const TABS = [['cash', 'Geld & Zinsen'], ['credit', 'Kredit'], ['fx', 'Währungen'], ['plans', 'Sparpläne'], ['flow', 'Geldfluss'], ['orders', 'Orders']];
-const CATN = { start: 'Startkapital', div: 'Dividenden', int: 'Zinsen', cpn: 'Kupons', pe: 'Ausschüttungen eigener Firmen', prize: 'Prämien & Boni', pnl: 'Realisierte Gewinne', fee: 'Gebühren', debt: 'Kreditzinsen', fx: 'Währungsgewinne', loan: 'Unternehmenskredit', ma: 'Übernahmen (Eigenanteil)', spend: 'Lizenzen & Luxus' };
+const TABS = [['cash', 'Geld & Zinsen'], ['credit', 'Kredit'], ['fx', 'Währungen'], ['plans', 'Sparpläne'], ['flow', 'Geldfluss'], ['risk', 'Stresstest'], ['orders', 'Orders']];
+const CATN = { start: 'Startkapital', div: 'Dividenden', int: 'Zinsen', cpn: 'Kupons', pe: 'Ausschüttungen eigener Firmen', prize: 'Prämien & Boni', pnl: 'Realisierte Gewinne', fee: 'Gebühren', debt: 'Kreditzinsen', fx: 'Währungsgewinne', loan: 'Unternehmenskredit', ma: 'Übernahmen (Eigenanteil)', spend: 'Lizenzen & Luxus', corp: 'Kapitalmaßnahmen', duel: 'Duelle (Treuhand)', casino: 'Casino', lend: 'Leihgebühren' };
 
 export function render() {
   const t = S.UI.acct;
@@ -45,6 +45,7 @@ function body(t) {
       <button class="btn" data-a="pladd">Sparplan anlegen</button></section></aside></div>`;
   }
   if (t === 'flow') return `<div class="grid2"><div class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Bewegungen</h2><div id="fl-list"></div></section></div><aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Gezahlte Handelskosten ${info('tcost')}</h2><div id="fl-tc"></div></section><section class="sec"><h2>Summen seit Start</h2><div class="lines" id="fl-sum"></div></section></aside></div>`;
+  if (t === 'risk') return `<section class="sec" style="border-top:0;padding-top:0"><h2>Stresstest für dein Depot ${info('stress')}</h2><p class="note" style="margin:0 0 10px">Was wäre, wenn …? Alle Szenarien wirken sofort und gleichzeitig auf Aktien, ETFs, Anleihen, Rohstoffe, Währungen und Hebelprodukte. Gerechnet wird nur in deinem Browser – nichts wird gehandelt.</p><div id="st-list"></div></section>`;
   return `<section class="sec" style="border-top:0;padding-top:0"><h2>Offene Orders ${info('limit')}</h2><div id="or-open"></div></section><section class="sec"><h2>Erledigte Orders</h2><div id="or-done"></div></section>`;
 }
 export function update() {
@@ -67,12 +68,13 @@ export function update() {
     fxPrev();
   } else if (t === 'plans') {
     $('#pl-list').innerHTML = A.plans.length ? A.plans.map(p => { const x = E.I(p.iid); return `<div class="r noav" style="cursor:default"><span><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${fmtE(p.amt)} ${p.freq === 'w' ? 'wöchentlich' : 'monatlich'} · nächste Ausführung ${fDate(p.next, true).slice(0, 9)} · ${p.runs || 0}× ausgeführt</span></span><span></span><span class="val"><button class="btn sm ghost" data-a="plrm" data-v="${p.id}">${S.confirmPlan === p.id ? 'Wirklich löschen?' : 'Löschen'}</button></span></div>`; }).join('') : '<p class="empty">Noch kein Sparplan. Schon 50 € im Monat in einen breiten ETF bauen über die Jahre ein ordentliches Vermögen auf.</p>';
+  } else if (t === 'risk') { const h = stressHTML(A, T), el = $('#st-list'); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   } else if (t === 'flow') {
     { const h = tcHTML(A), el = $('#fl-tc'); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
     $('#fl-sum').innerHTML = Object.keys(CATN).filter(k => A.agg[k]).map(k => `<div><span>${CATN[k]}</span><b class="${k === 'start' ? '' : sc(A.agg[k])}">${signE(A.agg[k])}</b></div>`).join('') || '<p class="empty">Noch keine Bewegungen.</p>';
     $('#fl-list').innerHTML = A.flows.length ? `<div class="tbl"><table><thead><tr><th>Datum</th><th>Art</th><th>Vorgang</th><th>Betrag</th></tr></thead><tbody>${A.flows.slice(0, 80).map(f => `<tr><td>${fDate(f.t).slice(0, 6)} ${fTime(f.t)}</td><td style="text-align:left">${CATN[f.cat] || f.cat}</td><td style="text-align:left;white-space:normal">${esc(f.txt)}</td><td class="${f.cat === 'start' ? '' : sc(f.amt)}">${signE(f.amt)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Bewegungen.</p>';
   } else {
-    const row = (o, open) => { const x = E.I(o.iid); return `<tr><td>${fDate(o.t).slice(0, 6)} ${fTime(o.t)}</td><td style="text-align:left">${esc(x.name)}<br><span class="small fg2">${esc(o.note || '')}</span></td><td class="${o.side === 'buy' ? '' : ''}">${o.side === 'buy' ? 'Kauf' : 'Verkauf'}</td><td>${{ market: 'Market', limit: 'Limit', stop: 'Stop', stoplimit: 'Stop-Limit', fund: 'Fonds' }[o.otype] || o.otype}${o.limit ? ' ' + fmt(o.limit, dig(x)) : ''}${o.stop ? ' / S ' + fmt(o.stop, dig(x)) : ''}</td><td>${o.type === 'fund' && o.side === 'buy' && o.status !== 'ausgeführt' ? fmtE(o.amount) : fmtQty(x, o.qty)}</td><td>${o.status}</td>${open ? `<td><button class="btn sm ghost" data-a="ocancel" data-v="${o.id}">Löschen</button></td>` : ''}</tr>`; };
+    const row = (o, open) => { const x = E.I(o.iid); return `<tr><td>${fDate(o.t).slice(0, 6)} ${fTime(o.t)}</td><td style="text-align:left">${esc(x.name)}<br><span class="small fg2">${esc(o.note || '')}</span></td><td class="${o.side === 'buy' ? '' : ''}">${E.SIDE_LBL[o.side] || o.side}</td><td>${{ market: 'Market', limit: 'Limit', stop: 'Stop', stoplimit: 'Stop-Limit', fund: 'Fonds' }[o.otype] || o.otype}${o.limit ? ' ' + fmt(o.limit, dig(x)) : ''}${o.stop ? ' / S ' + fmt(o.stop, dig(x)) : ''}</td><td>${o.type === 'fund' && o.side === 'buy' && o.status !== 'ausgeführt' ? fmtE(o.amount) : fmtQty(x, o.qty)}</td><td>${o.status}</td>${open ? `<td><button class="btn sm ghost" data-a="ocancel" data-v="${o.id}">Löschen</button></td>` : ''}</tr>`; };
     const op = A.orders.filter(isOpen), dn = A.orders.filter(o => !isOpen(o)).slice(0, 60);
     $('#or-open').innerHTML = op.length ? `<div class="tbl"><table><thead><tr><th>Zeit</th><th>Wertpapier</th><th>Art</th><th>Typ</th><th>Menge</th><th>Status</th><th></th></tr></thead><tbody>${op.map(o => row(o, true)).join('')}</tbody></table></div>` : '<p class="empty">Keine offenen Orders.</p>';
     $('#or-done').innerHTML = dn.length ? `<div class="tbl"><table><thead><tr><th>Zeit</th><th>Wertpapier</th><th>Art</th><th>Typ</th><th>Menge</th><th>Status</th></tr></thead><tbody>${dn.map(o => row(o, false)).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Orders.</p>';
@@ -88,6 +90,40 @@ function tcHTML(A) {
     (tr.length ? `<div class="lines" style="margin-top:10px">${tr.map(h => `<div><span>${fDate(h.t).slice(0, 6)} · ${esc(h.side)} ${esc(h.nm)}</span><b title="Gebühr ${fmtE(h.fee || 0)} · Spread ${fmtE(h.spr || 0)} · Marktwirkung ${fmtE(h.imp || 0)}">${fmtE((h.fee || 0) + (h.spr || 0) + (h.imp || 0))}</b></div>`).join('')}</div>` : '') +
     '<p class="note" style="margin-top:8px">Spread und Marktwirkung stecken im Kurs – gemessen am Mittelkurs bzw. fairen Wert beim Handel.</p>';
 }
+/* ---------- Stresstest (nur Browser): Kurse kurz schocken, Depot neu bewerten, alles zurücksetzen ---------- */
+const SENS = E.SECTOR_SENS || {};
+export const STRESS = [
+  { id: 'crash', nm: 'Börsencrash', d: 'Aktien −20 % (je nach Beta), Rohstoffe −12 %, Gold +5 %, Flucht in Anleihen (Zinsen −0,5 Pkt.)', st: x => -0.2 * (x.beta || 1), cmd: x => x.sector === 'prec' ? 0.05 : -0.12, dy: -0.005 },
+  { id: 'rate', nm: 'Zinsschock', d: 'Zinsen +2 Prozentpunkte, zinsempfindliche Branchen fallen stärker', st: x => -0.05 * ((SENS[x.sector] || {}).rate ?? 0.7), cmd: x => x.sector === 'prec' ? -0.06 : -0.03, dy: 0.02 },
+  { id: 'tech', nm: 'Tech-Einbruch', d: 'Software und Halbleiter −30 %, übrige Aktien −5 %', st: x => x.sector === 'tech' || x.sector === 'semi' ? -0.3 : -0.05 * (x.beta || 1), cmd: () => 0, dy: -0.002 },
+  { id: 'cmd', nm: 'Rohstoff-Crash', d: 'Rohstoffe −25 % (Gold −10 %), Energieaktien −15 %, Chemie +3 %', st: x => x.sector === 'energy' ? -0.15 : x.sector === 'chem' ? 0.03 : 0, cmd: x => x.sector === 'prec' ? -0.1 : -0.25, dy: 0 },
+  { id: 'eur', nm: 'Euro +10 %', d: 'Der Euro wertet gegen alle Währungen um 10 % auf – Fremdwährung, Rohstoffe und Devisen verlieren in Euro', st: () => 0, cmd: () => 0, dy: 0, eur: 0.1 }
+];
+export function stressRun(A, sc) {
+  const M = E.M, saved = [], U = { ...M.U }, f = new Map(), set = (x, k) => { saved.push([x, x.price, x.tri]); x.price *= k; if (x.tri) x.tri *= k; };
+  try {
+    const all = Object.values(M.inst), w = new Map();
+    for (const x of all) if (x.comp && !x.matured) w.set(x, E.members(x)); // Gewichte vor dem Schock
+    for (const x of all) { if (x.matured) continue;
+      if (x.cls === 'stock') f.set(x, Math.max(0.02, 1 + sc.st(x)));
+      else if (x.cls === 'cmd') f.set(x, Math.max(0.02, 1 + sc.cmd(x)));
+      else if (x.cls === 'bond' && x.price > 0) f.set(x, Math.max(0.02, 1 - (x.mdur || 0) * sc.dy * (x.price + (x.acc || 0)) / x.price)); }
+    for (const [x, ms] of w) { let k = 0, sw = 0; for (const { m, w: ww } of ms) { k += ww * (f.get(m) || 1); sw += ww; } f.set(x, sw > 0 ? k / sw : 1); }
+    for (const [x, k] of f) if (k !== 1) set(x, k);
+    if (sc.eur) { M.U.EUR *= 1 + sc.eur; for (const x of E.byCls('fx')) { saved.push([x, x.price, x.tri]); x.price = M.U[x.base] / M.U[x.quote]; } }
+    const T = totals(A), ko = A.derivs.filter(p => p.kind === 'ko' && p.dir * (E.I(p.und).price - p.K) <= 0).length, debt = Math.max(0, -A.cash), lv = lombardValue(A);
+    let worst = null; for (const id in A.pos) { const x = E.I(id), d = E.posValue(id, A.pos[id]) * (1 - 1 / (f.get(x) || 1)); if (!worst || d < worst[1]) worst = [x, d]; }
+    return { T, ko, mc: debt > 0 && debt > lv, worst: worst && worst[1] < 0 ? worst : null };
+  } finally { for (let i = saved.length - 1; i >= 0; i--) { const [x, p, tr] = saved[i]; x.price = p; if (tr !== undefined) x.tri = tr; } Object.assign(M.U, U); }
+}
+function stressHTML(A, T0) {
+  const base = T0.total; if (!(base > 0)) return '<p class="empty">Kein Vermögen zum Durchrechnen.</p>';
+  return `<div class="tbl"><table><thead><tr><th style="text-align:left">Szenario</th><th>Vermögen danach</th><th>Veränderung</th><th style="text-align:left">Folgen</th></tr></thead><tbody>${STRESS.map(z => {
+    let r; try { r = stressRun(A, z); } catch { return ''; }
+    const d = r.T.total - base, warn = [r.ko ? `${r.ko} Turbo${r.ko === 1 ? '' : 's'} ausgeknockt` : '', r.mc ? '<b class="dn">Margin Call</b>' : '', r.worst ? `größter Verlust: ${esc(r.worst[0].name)} ${fmtE(r.worst[1], 0)}` : ''].filter(Boolean).join(' · ') || '<span class="fg2">keine besonderen Folgen</span>';
+    return `<tr><td style="text-align:left;white-space:normal"><b>${z.nm}</b><br><span class="small fg2">${z.d}</span></td><td>${fmtE(r.T.total, 0)}</td><td class="${sc(d)}">${fmtE(d, 0)}<br><small>${pctS(d / base, 1)}</small></td><td style="text-align:left;white-space:normal" class="small">${warn}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="note" style="margin-top:8px">Vereinfachte Momentaufnahme: Startups, eigene Firmen, Festgeld und Luxusgüter bleiben unverändert, Orderbuch-Effekte beim Verkaufen sind nicht eingerechnet.</p>`;
+}
 function creditView(A, T) {
   const c = E.creditInfo(A), pct = v => fmt(v * 100, 1) + ' %', tone = c.status === 'call' || c.status === 'critical' ? 'crit' : c.status === 'warn' ? 'warn' : 'ok';
   $('#cr-tog').innerHTML = `<button class="toggle ${A.credit ? 'on' : ''}" data-a="credit" aria-pressed="${A.credit}" aria-label="Wertpapierkredit ${A.credit ? 'ausschalten' : 'einschalten'}"></button>`;
@@ -101,7 +137,7 @@ function creditView(A, T) {
     <div style="margin:16px 0 6px"><div class="meter big"><i class="${tone}" style="width:${w.toFixed(1)}%"></i><span class="mark" style="left:75%"></span><span class="mark" style="left:calc(100% - 2px)"></span></div>
     <div class="small fg2" style="display:flex;justify-content:space-between;margin-top:4px"><span>0 %</span><span>75 % Warnung</span><span>100 % Margin Call</span></div></div>
     <div class="lines"><div><span>Puffer bis zum Margin Call ${info('buffer')}</span><b>${c.debt > 0 ? `${pct(c.buffer)} Kursrückgang · ${fmtE(c.bufferEur)}` : '–'}</b></div>
-      <div><span>Kreditzinsen pro Jahr</span><b>${fmtE(c.debt * c.rate)}</b></div></div>
+      <div><span>Kreditzinsen pro Jahr</span><b>${fmtE(c.debt * c.rate)}</b></div>${c.lock > 0 ? `<div><span>Gesperrt für Leerverkäufe ${info('short')}</span><b>${fmtE(c.lock)}</b></div>` : ''}</div>
     <p class="note" style="margin-top:8px">${A.credit ? 'Kaufst du mehr, als du Guthaben hast, nutzt du automatisch den Kredit. Getilgt wird mit jedem Euro, der aufs Verrechnungskonto fließt.' : 'Schalte den Kredit ein, um dein Depot zu beleihen – zum Beispiel für ein Übernahmeangebot.'}</p>`;
   const rows = E.collateralRows(A);
   $('#cr-col').innerHTML = rows.length ? `<div class="lines">${rows.map(r => `<div><span style="display:block">${r.id ? `<button class="link" data-go="i-${r.id}">${esc(r.name)}</button>` : esc(r.name)}<small class="fg2" style="display:block">${fmtE(r.v, r.v >= 1e5 ? 0 : 2)} × ${fmt(r.q * 100, 0)} %${r.q === 0 ? ' – zu riskant als Sicherheit' : ''}</small></span><b>${fmtE(r.lv, r.lv >= 1e5 ? 0 : 2)}</b></div>`).join('')}<div class="tot"><span>Beleihungswert gesamt</span><b>${fmtE(rows.reduce((a, r) => a + r.lv, 0), 0)}</b></div></div>

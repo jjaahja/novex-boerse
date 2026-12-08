@@ -1,5 +1,7 @@
 // NOVEX Börse – Kredite: Wertpapierkredit (Lombard) mit Live-Monitor und Margin Call, Unternehmenskredit nach Bonität.
-import { M, hook, ENV, I, CCYS, ccyEur, totals, book, executeMarket, roundQty, posValue, isTradable, lombardValue, ltvOf, availCash, creditRate, applyTrade, avgRatio, fmtE, fmt, r2, MIN, YR, LTV_FX, LTV_DEP, coEbit } from './engine.js';
+import { M, hook, ENV, I, CCYS, ccyEur, totals, book, executeMarket, roundQty, posValue, isTradable, lombardValue, ltvOf, availCash, creditRate, applyTrade, avgRatio, fmtE, fmt, r2, MIN, YR, LTV_FX, LTV_DEP, coEbit, shortLock, shortMR, isHalted } from './engine.js';
+// Effektive Schuld: Kredit plus die Sicherheitssperre offener Leerverkäufe (Erlös + Marge), abzüglich Guthaben
+export const effDebt = A => (A.shorts ? shortLock(A) : 0) - A.cash;
 import { TIERS } from './data.js';
 import { FX_PAIR } from './wealth.js';
 
@@ -11,11 +13,11 @@ export const MC_MINUTES = 240;   // Reaktionsfrist in Handelsminuten
 
 /* ---------- Monitor ---------- */
 export function creditInfo(A) {
-  const lv = lombardValue(A), debt = Math.max(0, -A.cash), use = lv > 0 ? debt / lv : debt > 0 ? Infinity : 0;
+  const lv = lombardValue(A), debt = Math.max(0, effDebt(A)), lock = A.shorts ? shortLock(A) : 0, use = lv > 0 ? debt / lv : debt > 0 ? Infinity : 0;
   // Puffer: um wie viel % darf der beliehene Bestand fallen, bevor der Kredit den Beleihungswert übersteigt?
   const buffer = debt > 0 && lv > 0 ? Math.max(0, 1 - debt / lv) : 1;
   const status = !(debt > 0) ? 'none' : use >= MC_AT ? 'call' : use >= 0.9 ? 'critical' : use >= MC_WARN ? 'warn' : 'ok';
-  return { lv, debt, use, buffer, bufferEur: Math.max(0, lv - debt), rate: creditRate(A), status, mc: A.mc, on: !!A.credit, avail: A.credit ? Math.max(0, lv - debt) : 0 };
+  return { lv, debt, lock, use, buffer, bufferEur: Math.max(0, lv - debt), rate: creditRate(A), status, mc: A.mc, on: !!A.credit, avail: A.credit ? Math.max(0, lv - debt) : 0 };
 }
 // Zeilen für die Tabelle: Wert, Quote, Beleihungswert je Position
 export function collateralRows(A) {
@@ -30,14 +32,14 @@ export function collateralRows(A) {
 hook('step', dtMs => {
   for (const A of ENV.accounts()) {
     if (!A.agg) continue;
-    const debt = -A.cash;
+    const debt = effDebt(A);
     if (!(debt > 0.5)) { A.mcw = undefined; if (A.mc) { A.mc = null; ENV.note(A, 'Margin Call erledigt: Dein Kredit ist getilgt.', 'up'); ENV.dirty(A); } continue; }
     const lv = lombardValue(A), use = lv > 0 ? debt / lv : Infinity;
     if (use >= 0.9 && use < MC_AT && !A.mcw) { A.mcw = 1; ENV.note(A, `Warnung: Dein Kredit nutzt ${fmt(use * 100, 0)} % des Beleihungswerts. Ab 100 % folgt ein Margin Call – Kredit tilgen, Geld einlegen oder Risiko reduzieren.`, 'dn', 'risk'); ENV.dirty(A); }
     else if (use < 0.8 && A.mcw) { A.mcw = undefined; ENV.dirty(A); }
-    if (use >= MC_HARD) { liquidate(A, 'Notverkauf: Kredit lag über 125 % des Beleihungswerts'); A.mc = null; ENV.dirty(A); continue; }
+    if (use >= MC_HARD) { liquidate(A, A.shorts ? 'Zwangseindeckung: Sicherheiten deutlich unterschritten' : 'Notverkauf: Kredit lag über 125 % des Beleihungswerts'); A.mc = null; ENV.dirty(A); continue; }
     if (use >= MC_AT) {
-      if (!A.mc) { A.mc = { t: M.t, left: MC_MINUTES, need: r2(debt - lv) }; ENV.note(A, `Margin Call! Dein Kredit (${fmtE(debt)}) übersteigt den Beleihungswert (${fmtE(lv)}). Bring ${fmtE(debt - lv)} auf oder verkaufe Positionen – sonst verkauft die Bank in ${MC_MINUTES / 60} Handelsstunden.`, 'dn'); ENV.event(A, 'margincall'); ENV.dirty(A); }
+      if (!A.mc) { A.mc = { t: M.t, left: MC_MINUTES, need: r2(debt - lv) }; ENV.note(A, A.shorts ? `Margin Call! Deine Sicherheiten decken Leerverkäufe und Kredit nicht mehr (Fehlbetrag ${fmtE(debt - lv)}). Decke ein, verkaufe Positionen oder zahle ein – sonst deckt die Bank in ${MC_MINUTES / 60} Handelsstunden zwangsweise ein.` : `Margin Call! Dein Kredit (${fmtE(debt)}) übersteigt den Beleihungswert (${fmtE(lv)}). Bring ${fmtE(debt - lv)} auf oder verkaufe Positionen – sonst verkauft die Bank in ${MC_MINUTES / 60} Handelsstunden.`, 'dn'); ENV.event(A, 'margincall'); ENV.dirty(A); }
       else { A.mc.left -= dtMs / MIN; A.mc.need = r2(debt - lv); if (A.mc.left <= 60 && !A.mc.w) { A.mc.w = 1; ENV.note(A, `Margin Call: Noch etwa 1 Handelsstunde – danach verkauft die Bank Positionen. Fehlbetrag ${fmtE(debt - lv)}.`, 'dn', 'risk'); } if (A.mc.left <= 0) { liquidate(A, 'Frist des Margin Calls abgelaufen'); A.mc = null; } ENV.dirty(A); }
     } else if (A.mc) { A.mc = null; ENV.note(A, 'Margin Call aufgehoben: Der Kredit ist wieder gedeckt.', 'up'); ENV.dirty(A); }
   }
@@ -46,7 +48,11 @@ hook('step', dtMs => {
 export function liquidate(A, reason) {
   let guard = 0, sold = 0;
   while (guard++ < 25) {
-    const debt = -A.cash, lv = lombardValue(A); if (!(debt > 0) || debt <= MC_TARGET * lv + 0.5) break;
+    const debt = effDebt(A), lv = lombardValue(A); if (!(debt > 0) || debt <= MC_TARGET * lv + 0.5) break;
+    // Zuerst Leerverkäufe eindecken: Sie sind das offene (unbegrenzte) Risiko. Eindecken gibt je Euro Kurswert die Marge frei.
+    const sid = A.shorts && Object.keys(A.shorts).filter(id => { const y = I(id); return y && !isHalted(y); }).sort((a, b) => A.shorts[b].q * I(b).price - A.shorts[a].q * I(a).price)[0];
+    if (sid) { const y = I(sid), s = A.shorts[sid], need = (debt - MC_TARGET * lv) / Math.max(0.05, shortMR(y) * 0.8), q = Math.min(s.q, roundQty(y, need / y.price * 1.05) || s.q);
+      const e = executeMarket(A, y, 'cover', q, { label: 'Zwangseindeckung' }); if (e) { sold += e.total; ENV.note(A, `${reason}: ${y.name} für ${fmtE(e.total)} zwangsweise eingedeckt`, 'dn'); continue; } }
     const cand = Object.keys(A.pos).map(id => I(id)).filter(x => x && isTradable(x) && A.pos[x.id].qty > 0).sort((a, b) => ltvOf(a) - ltvOf(b) || posValue(b.id, A.pos[b.id]) - posValue(a.id, A.pos[a.id]))[0];
     if (!cand) { if (!sellFx(A)) break; continue; }
     const L = ltvOf(cand), need = (debt - MC_TARGET * lv) / Math.max(0.15, 1 - MC_TARGET * L), unit = posValue(cand.id, { qty: 1 });

@@ -187,6 +187,7 @@ export function payDividend(x, dps, q) {
     }
     ENV.dirty(A);
   }
+  if (ENV.shortDiv) ENV.shortDiv(x, dps, q); // Leerverkäufer zahlen die Dividende (short.js)
   recomputeDerived();
 }
 

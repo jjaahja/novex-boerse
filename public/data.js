@@ -447,9 +447,15 @@ export const TIERS = [
   { name: 'Aktiver Trader', min: 25000, credit: 1, acq: 0, margin: 0.025, terms: [3, 6, 12], hint: false, feeRate: 0.0005, perks: ['Wertpapierkredit zu Leitzins + 2,5 %', 'Festgeld über 6 und 12 Monate', 'Erweiterte Risikoanalyse (Beta, Volatilität)'] },
   { name: 'Fondsmanager', min: 250000, credit: 1, acq: 0.25, margin: 0.020, terms: [3, 6, 12], hint: false, phase: true, feeRate: 0.0004, perks: ['Unternehmenskredit bis 25 % des Vermögens', 'Wertpapierkredit zu Leitzins + 2,0 %', 'Marktphasen-Radar, Ordergebühr 0,04 %'] },
   { name: 'Investor', min: 2500000, credit: 1, acq: 0.5, margin: 0.015, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0003, perks: ['Unternehmenskredit bis 50 % des Vermögens', 'Analystentendenz vor jeder Quartalsbilanz', 'Wertpapierkredit zu Leitzins + 1,5 %'] },
-  { name: 'Finanz-Tycoon', min: 25000000, credit: 1, acq: 1, margin: 0.010, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0002, perks: ['Unternehmenskredit bis 100 % des Vermögens', 'Wertpapierkredit zu Leitzins + 1,0 %', 'Ordergebühr 0,02 %'] }
+  { name: 'Finanz-Tycoon', min: 25000000, credit: 1, acq: 1, margin: 0.010, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0002, perks: ['Unternehmenskredit bis 100 % des Vermögens', 'Wertpapierkredit zu Leitzins + 1,0 %', 'Ordergebühr 0,02 %'] },
+  // Ab hier zählt nicht nur Vermögen: jede Stufe verlangt zusätzlich einen Meilenstein (req: Text; Prüfung in wealth.js tierReq)
+  { name: 'Mogul', min: 100e6, credit: 1, acq: 1.25, margin: 0.009, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00018, req: '15 Erfolge', perks: ['Unternehmenskredit bis 125 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,9 %', 'Ordergebühr 0,018 %'] },
+  { name: 'Magnat', min: 250e6, credit: 1, acq: 1.5, margin: 0.008, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00016, req: 'eigenes Startup an der Börse oder eigene Bank', perks: ['Unternehmenskredit bis 150 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,8 %', 'Ordergebühr 0,016 %'] },
+  { name: 'Börsenlegende', min: 500e6, credit: 1, acq: 1.75, margin: 0.007, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00014, req: '3 Wochenliga-Siege und Pulse-Glaubwürdigkeit ab 60', perks: ['Unternehmenskredit bis 175 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,7 %', 'Ordergebühr 0,014 %'] },
+  { name: 'Dynastie', min: 1e9, credit: 1, acq: 2, margin: 0.006, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00012, req: 'Saisonsieg oder 10 gewonnene Duelle', perks: ['Unternehmenskredit bis 200 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,6 %', 'Ordergebühr 0,012 %'] },
+  { name: 'Weltfinanz-Ikone', min: 5e9, credit: 1, acq: 2.5, margin: 0.005, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0001, req: 'börsennotiertes Startup und eigene Bank, 10 Wochenliga-Siege', perks: ['Unternehmenskredit bis 250 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,5 %', 'Ordergebühr 0,01 %'] }
 ];
-export const TIER_REWARD = [0, 1000, 5000, 20000, 50000];
+export const TIER_REWARD = [0, 1000, 5000, 20000, 50000, 100000, 200000, 400000, 800000, 1500000];
 // Beleihungswerte für den Wertpapierkredit
 export const LOMBARD = { stock: 0.5, etf: 0.6, fund: 0.5, bond: 0.8 }; // Grobwerte (für Altdaten); genaue Quoten je Wert in credit.js
 // Großaktionärs-Schwellen (Anteil an allen Aktien)

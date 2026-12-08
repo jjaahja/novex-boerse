@@ -21,15 +21,16 @@ import * as Pulse from './ui/views/pulse.js';
 import * as Bank from './ui/views/bank.js';
 import * as Admin from './ui/views/admin.js';
 import * as Players from './ui/views/players.js';
+import * as Casino from './ui/views/casino.js';
 import './ui/minigame.js'; // Deep Work: registriert actions.mgopen
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
 S.toast = toast; S.berlin = berlinNow;
 const More = {
-  render: () => `<div class="stack" style="gap:16px"><h1 class="h1">Mehr</h1><div class="rows">${[['pulse', 'Pulse', 'Thesen, Calls und Whale-Moves – der Social Feed der Börse'], ['ventures', 'Ventures', 'Dein eigenes Startup – von der Garage bis zur Börse'], ['bank', 'Meine Bank', 'Geschäftsbank, Research, eigene ETFs und Zertifikate, Investment Banking'], ['makro', 'Makro', 'Konjunktur, Inflation, Zinsen, Zölle und Politik'], ['firmen', 'Unternehmen', 'Beteiligungen, Übernahmen und eigene Firmen'], ['spieler', 'Spieler', 'Kennzahlen der Mitspieler: Vermögen, Rendite, Startups, Pulse'], ['fortschritt', 'Fortschritt', 'Stufen, Erfolge, Rangliste, Lizenzen'], ...(Admin.showAdmin() ? [['admin', 'Admin-Konsole', 'Spieler, Startups, Banken, Markt, Monitoring, Einstellungen']] : [])].map(([k, l, d]) => `<button class="r noav" data-go="${k}"><span><span class="nm" style="display:block">${l}</span><span class="sub" style="display:block">${d}</span></span><span></span><span class="val">›</span></button>`).join('')}</div></div>`,
+  render: () => `<div class="stack" style="gap:16px"><h1 class="h1">Mehr</h1><div class="rows">${[['pulse', 'Pulse', 'Thesen, Calls und Whale-Moves – der Social Feed der Börse'], ['ventures', 'Ventures', 'Dein eigenes Startup – von der Garage bis zur Börse'], ['bank', 'Meine Bank', 'Geschäftsbank, Research, eigene ETFs und Zertifikate, Investment Banking'], ['makro', 'Makro', 'Konjunktur, Inflation, Zinsen, Zölle und Politik'], ['firmen', 'Unternehmen', 'Beteiligungen, Übernahmen und eigene Firmen'], ['spieler', 'Spieler', 'Kennzahlen der Mitspieler: Vermögen, Rendite, Startups, Pulse'], ['fortschritt', 'Fortschritt', 'Stufen, Erfolge, Rangliste, Lizenzen'], ['casino', 'Casino', 'Roulette und Blackjack mit Mitspielern – zählt nicht in Liga und Rendite'], ...(Admin.showAdmin() ? [['admin', 'Admin-Konsole', 'Spieler, Startups, Banken, Markt, Monitoring, Einstellungen']] : [])].map(([k, l, d]) => `<button class="r noav" data-go="${k}"><span><span class="nm" style="display:block">${l}</span><span class="sub" style="display:block">${d}</span></span><span></span><span class="val">›</span></button>`).join('')}</div></div>`,
   update() { }
 };
-const VIEWS = { home: Home, markt: Markets, ventures: Venture, makro: Macro, news: News, pulse: Pulse, bank: Bank, admin: Admin, konto: Account, firmen: Companies, fortschritt: Progress, spieler: Players, mehr: More };
+const VIEWS = { home: Home, markt: Markets, ventures: Venture, makro: Macro, news: News, pulse: Pulse, bank: Bank, admin: Admin, konto: Account, firmen: Companies, fortschritt: Progress, spieler: Players, casino: Casino, mehr: More };
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
   markt: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
@@ -38,7 +39,7 @@ const ICON = {
   fortschritt: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
   mehr: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
-const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['admin', 'Admin']];
+const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['casino', 'Casino'], ['admin', 'Admin']];
 const SYS = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse' }; // Kennfarbe je Spielsystem (Punkt in der Navigation)
 const BNAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['news', 'News'], ['konto', 'Konto'], ['mehr', 'Mehr']];
 let WS = null, wsRetry = 1000, hideTimer = null, loading = false;
@@ -52,6 +53,7 @@ export function go(route) {
   const from = S.UI.route; (S.scrollPos || (S.scrollPos = {}))[from] = window.scrollY; // Scroll-Position merken
   if (!isDetail(route) && route !== S.UI.route) S.UI.back = route;
   if (isDetail(route) && !isDetail(S.UI.route)) S.UI.back = S.UI.route;
+  if (from === 'casino' && route !== 'casino') Casino.casinoLeave(); // Tisch verlassen (laufende Hand: automatisch Stand)
   S.UI.route = route; hover.id = null; hover.a = null; hidePop(); S.qa = null;
   // Detailansichten bekommen einen eigenen Verlaufseintrag: „Zurück“ im Browser oder am Handy führt zur Liste zurück
   try { if (location.hash.slice(1) !== route) { if (isDetail(route) && !isDetail(from)) history.pushState(null, '', '#' + route); else history.replaceState(null, '', '#' + route); } } catch { }
@@ -62,12 +64,12 @@ export function go(route) {
 S.go = go;
 function navHTML(bottom) {
   const r = S.UI.route, act0 = isDetail(r) ? S.UI.back : r, badge = S.A && S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A);
-  const active = bottom && ['ventures', 'makro', 'firmen', 'spieler', 'fortschritt', 'bank', 'admin'].includes(act0) ? 'mehr' : bottom && act0 === 'pulse' ? 'news' : act0;
+  const active = bottom && ['ventures', 'makro', 'firmen', 'spieler', 'fortschritt', 'casino', 'bank', 'admin'].includes(act0) ? 'mehr' : bottom && act0 === 'pulse' ? 'news' : act0;
   return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${!bottom && SYS[k] ? `data-sys="${SYS[k]}" ` : ''}${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
 }
 function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
 // Zone je Spielsystem (Broker Plus): tönt Kopfband, aktiven Reiter und Umschalter; Fortschritt bekommt den Spielbrett-Stil
-const ZONE = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse', firmen: 'ven', fortschritt: 'game', spieler: 'game' };
+const ZONE = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse', firmen: 'ven', fortschritt: 'game', spieler: 'game', casino: 'game' };
 const zoneOf = r => r.startsWith('i-') || r.startsWith('p-') ? 'mkt' : ZONE[r] || '';
 function buildView() {
   buildNav(); const r = S.UI.route, v = $('#view'), z = zoneOf(r), de = document.documentElement;
@@ -126,7 +128,8 @@ function connectWS() {
     else if (m.type === 'ann') { S.ann = m.ann; update(); }
     else if (m.type === 'news' && E.M) { const i = E.M.news.findIndex(x => x.n === m.n); if (i >= 0) { if (m.item) E.M.news[i] = m.item; else E.M.news.splice(i, 1); } update(); } // Admin hat eine Meldung bearbeitet oder gelöscht
     else if (m.type === 'acct') { if (S.spy) { S.ownA = E.normalizeAccount(m.acct); return; } S.A = E.normalizeAccount(m.acct); if (m.ins) S.ins = m.ins; for (const n of m.notes || []) toast(n.msg, n.tone); update(); Notify.onNotes(m.notes); }
-    else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt' || S.UI.route === 'spieler') updateView(); }
+    else if (m.type === 'cas') Casino.onMsg(m);
+    else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt' || S.UI.route === 'spieler' || S.UI.route === 'pulse') updateView(); }
   };
   ws.onclose = ev => {
     if (WS !== ws) return; S.wsOk = false; if (S.booted) updateStatus();
@@ -163,7 +166,8 @@ async function applyTickInner(m) {
   S.seq = m.seq;
   Object.assign(M, { t: m.t, isOpen: m.isOpen, lv: m.lv, r: m.r, slope: m.slope, U: m.U, week: m.week, lastClose: m.lastClose, eqMark: m.eqMark });
   if (m.idsV !== undefined && M.idsV !== undefined && m.idsV !== M.idsV) { await loadState(); update(); return; } // Börsengang oder Delisting
-  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'halt']) if (m[k] !== undefined) M[k] = m[k];
+  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'halt', 'ch', 'sl']) if (m[k] !== undefined) M[k] = m[k];
+  if (m.du !== undefined) M.du = Object.assign(M.du || { seq: 0, log: [] }, { list: m.du }); if (m.co !== undefined) M.co = Object.assign(M.co || { seq: 0 }, { list: m.co });
   if (m.mac) M.mac = m.mac.h ? m.mac : Object.assign({}, m.mac, { h: (M.mac && M.mac.h) || [] });
   if (m.bank) S.BANK = m.bank;
   for (const id in m.d) {
@@ -171,7 +175,7 @@ async function applyTickInner(m) {
     const p = a[0]; x.price = p; x.lc = p; x.dv = a[1]; x.dt = a[2];
     const ex = m.x[id], k = a.length > 3 ? [m.kb, a[3], a[4], a[5], p, a[6]] : ex && ex.k;
     if (ex) {
-      for (const key of ['do', 'pc', 'hi', 'lo', 'why', 'eps', 'fin', 'comp', 'ts', 'dirty', 'acc', 'mdur', 'ytm', 'tri', 'spr', 'idio', 'matured', 'ci', 'nav', 'prem', 'ff']) if (key in ex) x[key] = ex[key];
+      for (const key of ['do', 'pc', 'hi', 'lo', 'halt', 'why', 'eps', 'fin', 'comp', 'ts', 'dirty', 'acc', 'mdur', 'ytm', 'tri', 'spr', 'idio', 'matured', 'ci', 'nav', 'prem', 'ff']) if (key in ex) x[key] = ex[key];
       if (ex.tn) { x.ts = ex.tn.concat(x.ts || []).slice(0, 8); }
       if ('lq' in ex) x.liq = ex.lq;
       if (ex.k0) { putCandle(x.c1, ex.k0, 900); feedHour(x, ex.k0); }

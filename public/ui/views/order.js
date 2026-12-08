@@ -5,6 +5,10 @@ import { swipeHTML, bindSwipe, buzz } from '../fx.js';
 const { fmt, fmtE, fmtPx, fmtQty, dig, availCash, estimateExchange, maxBuyQty, roundQty, settleVal, reservedUnits, avgRatio, fDate } = E;
 
 let cur = null; // { kind: 'order'|'fund'|'review', ... }
+const SIDE = { buy: 'Kaufen', sell: 'Verkaufen', short: 'Leerverkauf', cover: 'Eindecken' }, DONE = { buy: 'Gekauft', sell: 'Verkauft', short: 'Leerverkauft', cover: 'Eingedeckt' };
+const upSide = s => s === 'buy' || s === 'cover'; // Richtung „zahlen“ (Brief) – Kauf und Eindecken
+const shortQ = (A, id) => A.shorts && A.shorts[id] ? A.shorts[id].q - E.reservedCover(A, id) : 0;
+const maxShortQ = (A, x) => roundQty(x, Math.min(E.lendLeft(x), Math.max(0, availCash(A)) / E.shortNeed(x, settleVal(x, x.price) * 1.003)));
 const host = () => $('#sheet');
 export const isOpenSheet = () => !!cur;
 export function close() { cur = null; host().innerHTML = ''; document.body.style.overflow = ''; if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus(); }
@@ -18,6 +22,7 @@ export function openOrder(id, side, pre) { // pre: { qty } – z. B. aus der Bef
   S.lastFocus = document.activeElement;
   if (x.cls === 'fund') { cur = { kind: 'fund', id, side: side || 'buy', step: 'form', val: '' }; renderFund(); return; }
   cur = { kind: 'order', id, side: side || 'buy', mode: x.cls === 'bond' ? 'qty' : 'amt', type: E.M.isOpen ? 'market' : 'limit', val: '', limit: '', stop: '', gtc: false, step: 'form' };
+  if (side === 'cover') cur.mode = 'qty';
   if (pre && pre.qty > 0) { cur.mode = 'qty'; cur.val = String(pre.qty); }
   renderOrder(); setTimeout(() => { const i = $('#o-amt'); if (i) i.focus(); }, 30);
 }
@@ -27,20 +32,23 @@ function orderSpec() {
   if (v > 0) {
     if (o.mode === 'qty') qty = roundQty(x, v);
     else if (o.side === 'buy') qty = maxBuyQty(x, v, o.type === 'limit' && lim > 0 ? lim : 0, A);
+    else if (o.side === 'cover') qty = Math.min(shortQ(A, x.id), roundQty(x, v / settleVal(x, x.price)));
     else qty = roundQty(x, v / settleVal(x, x.price));
   }
   const e = qty > 0 ? estimateExchange(x, o.side, qty, o.type === 'limit' && lim > 0 ? lim : 0, A) : null;
   return { x, qty, e, lim, stop: parseNum(o.stop) };
 }
 function renderOrder() {
-  const o = cur, x = E.I(o.id), buy = o.side === 'buy';
+  const o = cur, x = E.I(o.id), buy = upSide(o.side), sd = o.side;
   if (o.step === 'form') {
-    const unit = o.mode === 'amt' ? '€' : x.cls === 'bond' ? '€ nom.' : 'Stk.', p = S.A.pos[x.id];
-    frame(`${top(buy ? 'Kaufen' : 'Verkaufen', `${esc(x.name)} · ${fmtPx(x, x.price)}`)}
-      <div class="seg" role="group"><button data-a="oside" data-v="buy" class="${buy ? 'on' : ''}">Kaufen</button><button data-a="oside" data-v="sell" class="${!buy ? 'on' : ''}" ${p ? '' : 'disabled'}>Verkaufen</button></div>
+    const unit = o.mode === 'amt' ? '€' : x.cls === 'bond' ? '€ nom.' : 'Stk.', p = S.A.pos[x.id], shq = shortQ(S.A, x.id), canShort = (x.cls === 'stock' || x.cls === 'etf') && !p;
+    const sides = [['buy', !(S.A.shorts && S.A.shorts[x.id])], ['sell', !!p], ...(canShort ? [['short', true]] : []), ...(S.A.shorts && S.A.shorts[x.id] ? [['cover', true]] : [])];
+    frame(`${top(SIDE[sd], `${esc(x.name)} · ${fmtPx(x, x.price)}`)}
+      <div class="seg" role="group">${sides.map(([k, en]) => `<button data-a="oside" data-v="${k}" class="${sd === k ? 'on' : ''}" aria-pressed="${sd === k}" ${en ? '' : 'disabled'}>${SIDE[k]}</button>`).join('')}</div>
+      ${sd === 'short' ? `<p class="note" style="margin:0">Leerverkauf ${info('short')}: Du leihst dir die Aktien, verkaufst sie jetzt und kaufst sie später zurück. Du gewinnst, wenn der Kurs fällt – steigt er, wächst der Verlust ohne Obergrenze.</p>` : ''}
       <div><div class="amount-wrap"><input class="amount" id="o-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(o.val)}" aria-label="${o.mode === 'amt' ? 'Betrag in Euro' : 'Stückzahl'}"><span class="unit">${unit}</span></div>
       ${x.cls !== 'bond' ? `<div class="chips" style="margin-top:10px"><button class="chip ${o.mode === 'amt' ? 'on' : ''}" data-a="omode" data-v="amt">Betrag</button><button class="chip ${o.mode === 'qty' ? 'on' : ''}" data-a="omode" data-v="qty">Stück</button></div>` : ''}</div>
-      <div class="chips">${(buy ? (o.mode === 'amt' ? [['50', '50 €'], ['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €'], ['max', 'Max']] : [['1', '1'], ['5', '5'], ['10', '10'], ['max', 'Max']]) : [['0.25', '25 %'], ['0.5', '50 %'], ['1', 'Alles']]).map(c => `<button class="chip" data-a="oquick" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
+      <div class="chips">${(sd === 'buy' || sd === 'short' ? (o.mode === 'amt' ? [['50', '50 €'], ['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €'], ['max', 'Max']] : [['1', '1'], ['5', '5'], ['10', '10'], ['max', 'Max']]) : [['0.25', '25 %'], ['0.5', '50 %'], ['1', 'Alles']]).map(c => `<button class="chip" data-a="oquick" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
       <details class="more" ${o.type !== 'market' ? 'open' : ''}><summary>Ordertyp: ${{ market: 'Market (sofort)', limit: 'Limit', stop: 'Stop', stoplimit: 'Stop-Limit' }[o.type]}</summary>
         <div class="stack" style="padding-bottom:12px"><label class="field"><span>Ordertyp ${info('limit')}</span><select class="inp" id="o-type">${[['market', 'Market – sofort zum besten Kurs'], ['limit', 'Limit – nur zu meinem Kurs oder besser'], ['stop', 'Stop – auslösen ab Kurs'], ['stoplimit', 'Stop-Limit']].map(t => `<option value="${t[0]}" ${o.type === t[0] ? 'selected' : ''}>${t[1]}</option>`).join('')}</select></label>
         ${o.type !== 'market' ? `<div class="row2">${o.type !== 'limit' ? `<label class="field"><span>Stoppkurs</span><input class="inp" id="o-stop" inputmode="decimal" value="${esc(o.stop)}"></label>` : ''}${o.type !== 'stop' ? `<label class="field"><span>Limit</span><input class="inp" id="o-lim" inputmode="decimal" value="${esc(o.limit)}"></label>` : ''}</div>
@@ -49,20 +57,22 @@ function renderOrder() {
       <button class="btn full" id="o-go" data-a="oreview">Order prüfen</button>`);
     updateOrder();
   } else if (o.step === 'review') {
-    const s = orderSpec(), e = s.e, A = S.A, after = buy ? availCash(A) - (e ? e.total : 0) : availCash(A) + (e ? e.total : 0);
+    const s = orderSpec(), e = s.e, A = S.A, mr = E.shortMR(x), tot = e ? e.total : 0;
+    const after = sd === 'buy' ? availCash(A) - tot : sd === 'sell' ? availCash(A) + tot : sd === 'short' ? availCash(A) - tot * mr : availCash(A) + (s.qty * x.price * (1 + mr) - tot);
     frame(`${top('Order prüfen', esc(x.name))}
       <div class="lines">
-        <div><span>Richtung</span><b>${buy ? 'Kauf' : 'Verkauf'}</b></div>
+        <div><span>Richtung</span><b>${E.SIDE_LBL[sd]}</b></div>
         <div><span>Ordertyp</span><b>${{ market: 'Market', limit: `Limit ${fmt(s.lim, dig(x))}`, stop: `Stop ${fmt(s.stop, dig(x))}`, stoplimit: `Stop ${fmt(s.stop, dig(x))} / Limit ${fmt(s.lim, dig(x))}` }[o.type]}</b></div>
         <div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>
-        ${e && e.q ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>${costLines(x, e)}<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
+        ${e && e.q ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>${costLines(x, e)}<div class="tot"><span>${buy ? 'Gesamt' : 'Erlös'}</span><b>${fmtE(e.total)}</b></div>${sd === 'short' ? `<div><span>Gesperrt als Sicherheit ${info('short')}</span><b>${fmtE(tot * (1 + mr))}</b></div><div><span>Leihgebühr</span><b>${fmt(E.lendRate(x) * 100, 2)} % p. a.</b></div>` : ''}${sd === 'cover' && A.shorts && A.shorts[x.id] ? `<div><span>Ergebnis</span><b class="${sc(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}">${fmtE(A.shorts[x.id].c * s.qty / A.shorts[x.id].q - tot)}</b></div>` : ''}` : '<div><span>Ausführung</span><b>sobald der Kurs erreicht ist</b></div>'}
         <div><span>Danach verfügbar</span><b>${fmtE(after)}</b></div>
-        ${buy && e && A.cash - e.total < 0 ? `<div><span>Davon auf Kredit ${info('credit')}</span><b class="amb">${fmtE(Math.min(e.total, e.total - Math.max(0, A.cash)))}</b></div>` : ''}
+        ${sd === 'buy' && e && A.cash - e.total < 0 ? `<div><span>Davon auf Kredit ${info('credit')}</span><b class="amb">${fmtE(Math.min(e.total, e.total - Math.max(0, A.cash)))}</b></div>` : ''}
       </div>
-      ${buy && e && A.cash - e.total < 0 ? (() => { const debt = e.total - A.cash, lv = E.lombardValue(A) + e.total * E.ltvOf(x), u = lv > 0 ? debt / lv : 9; return `<p class="note">${u >= 0.75 ? '<b class="amb">Achtung:</b> ' : ''}Kredit-Auslastung danach etwa ${fmt(u * 100, 0)} %. ${u >= 0.75 ? 'Schon ein kleiner Kursrückgang kann einen Margin Call auslösen.' : 'Zinsen: Leitzins + Bankmarge.'}</p>`; })() : ''}
+      ${sd === 'buy' && e && A.cash - e.total < 0 ? (() => { const debt = e.total - A.cash, lv = E.lombardValue(A) + e.total * E.ltvOf(x), u = lv > 0 ? debt / lv : 9; return `<p class="note">${u >= 0.75 ? '<b class="amb">Achtung:</b> ' : ''}Kredit-Auslastung danach etwa ${fmt(u * 100, 0)} %. ${u >= 0.75 ? 'Schon ein kleiner Kursrückgang kann einen Margin Call auslösen.' : 'Zinsen: Leitzins + Bankmarge.'}</p>`; })() : ''}
       ${o.type === 'market' ? '<p class="note">Market-Orders werden sofort zum besten verfügbaren Kurs ausgeführt. Der endgültige Kurs kann minimal abweichen.</p>' : ''}
-      ${swipeHTML(buy ? 'Zum Kaufen wischen' : 'Zum Verkaufen wischen', 'oconfirm', buy ? 'up' : 'dn')}<div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button></div>`);
-  } else frame(doneHTML(o.ok, o.ok ? (buy ? 'Gekauft' : 'Verkauft') : 'Nicht ausgeführt', o.msg));
+      ${sd === 'short' ? `<p class="note"><b class="amb">Risiko:</b> Steigt ${esc(x.name)} um ${fmt(mr * 100, 0)} %, ist deine Sicherheit aufgebraucht und die Bank deckt zwangsweise ein. Dividenden zahlst du an den Verleiher, die Leihgebühr täglich.</p>` : ''}
+      ${swipeHTML({ buy: 'Zum Kaufen wischen', sell: 'Zum Verkaufen wischen', short: 'Zum Leerverkaufen wischen', cover: 'Zum Eindecken wischen' }[sd], 'oconfirm', buy ? 'up' : 'dn')}<div class="btns"><button class="btn ghost" data-a="sheetback">Zurück</button></div>`);
+  } else frame(doneHTML(o.ok, o.ok ? DONE[sd] : 'Nicht ausgeführt', o.msg));
 }
 // Kostenaufschlüsselung: was der Trade gegenüber dem Mittelkurs kostet (Gebühr + Spread + Marktwirkung)
 function costLines(x, e) {
@@ -80,6 +90,7 @@ export function updateOrder() {
   if (cur.kind !== 'order' || cur.step !== 'form') return;
   const box = $('#o-prev'); if (!box) return;
   const s = orderSpec(), e = s.e, x = s.x, A = S.A, buy = cur.side === 'buy', av = availCash(A), p = A.pos[x.id];
+  if (cur.side === 'short' || cur.side === 'cover') { shortPrev(s, e, x, A, av); return; }
   const closed = !E.M.isOpen && cur.type === 'market' ? '<p class="warn">Die Börse ist geschlossen. Wähle unter „Ordertyp“ eine Limit-Order oder handle ab 08:00 Uhr.</p>' : '';
   let html = '', ok = false;
   if (!(s.qty > 0)) html = `<div><span>${buy ? 'Verfügbar' : 'Im Depot'}</span><b>${buy ? fmtE(av) : p ? fmtQty(x, p.qty - reservedUnits(A, x.id)) : '–'}</b></div>`;
@@ -96,6 +107,32 @@ export function updateOrder() {
   if (!buy && p && s.qty > p.qty - reservedUnits(A, x.id) + 1e-9) { html += '<p class="warn">So viele hast du nicht im Depot.</p>'; ok = false; }
   box.innerHTML = html + closed;
   const bk = $('#o-book'); if (bk) bk.innerHTML = bookHTML(x, buy, cur.type === 'limit' || cur.type === 'stoplimit' ? s.lim : 0, s.qty);
+  const go = $('#o-go'); if (go) go.disabled = !ok || (!E.M.isOpen && cur.type === 'market');
+}
+// Vorschau für Leerverkauf und Eindecken: Sicherheiten, Leihgebühr, Ergebnis
+function shortPrev(s, e, x, A, av) {
+  const sd = cur.side, box = $('#o-prev'), mr = E.shortMR(x), sh = A.shorts && A.shorts[x.id], stop = cur.type === 'stop' || cur.type === 'stoplimit';
+  let html = '', ok = false;
+  if (sd === 'short') {
+    const err = E.shortable(A, x), left = E.lendLeft(x), rate = E.lendRate(x);
+    html = `<div><span>Leihgebühr ${info('short')}</span><b>${fmt(rate * 100, 2)} % p. a.${E.lendUtil(x) > 0.5 ? ' <small class="amb">(Leihe knapp)</small>' : ''}</b></div><div><span>Sicherheitsmarge</span><b>${fmt(mr * 100, 0)} % (+ ${fmt(E.SHORT.im * 100, 0)} % beim Eröffnen)</b></div>`;
+    if (err) html += `<p class="warn">${esc(err)}</p>`;
+    else if (!(s.qty > 0)) html += `<div><span>Freies Guthaben</span><b>${fmtE(av)}</b></div><div><span>Höchstens leerverkaufbar ca.</span><b>${fmtQty(x, maxShortQ(A, x))}</b></div>`;
+    else { const px = e && e.q && !stop ? e.px : (cur.type === 'limit' ? s.lim : s.stop) || x.price, amt = s.qty * settleVal(x, px), need = E.shortNeed(x, amt), buf = Math.max(0, av - amt * mr + E.lombardValue(A) * 0);
+      html += `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) + `<div class="tot"><span>Erlös (bleibt gesperrt)</span><b>${fmtE(e.total)}</b></div>` : ''}
+        <div><span>Benötigtes freies Guthaben</span><b>${fmtE(need)}</b></div><div><span>Leihgebühr je Handelstag ca.</span><b>${fmtE(amt * rate / 252)}</b></div><div><span>Zwangseindeckung etwa ab</span><b>${fmtPx(x, px * (1 + buf / (amt * (1 + mr))))}</b></div>`;
+      ok = need <= av + 1e-6 && s.qty <= left + 1e-9 && (!stop || s.stop > 0) && (cur.type !== 'limit' || s.lim > 0);
+      if (need > av + 1e-6) html += '<p class="warn">Dafür reichen deine Sicherheiten nicht.</p>'; if (s.qty > left + 1e-9) html += `<p class="warn">Im Leihpool sind nur noch ${fmtQty(x, roundQty(x, left))} verfügbar.</p>`; }
+  } else {
+    const have = shortQ(A, x.id);
+    if (!(s.qty > 0)) html = `<div><span>Offen leerverkauft</span><b>${fmtQty(x, Math.max(0, have))}</b></div>`;
+    else { const c = sh ? sh.c * s.qty / sh.q : 0;
+      html = `<div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>${e && e.q && !stop ? `<div><span>Kurs ca.</span><b>${fmtPx(x, e.px)}</b></div>` + costLines(x, e) + `<div class="tot"><span>Rückkauf</span><b>${fmtE(e.total)}</b></div><div><span>Ergebnis</span><b class="${sc(c - e.total)}">${fmtE(c - e.total)}</b></div>` : `<div><span>Wird aktiv ab</span><b>${s.stop > 0 ? fmtPx(x, s.stop) : '–'}</b></div>`}`;
+      ok = s.qty <= have + 1e-9 && (!stop || s.stop > 0); if (s.qty > have + 1e-9) html += '<p class="warn">So viel ist nicht leerverkauft.</p>'; }
+  }
+  const closed = !E.M.isOpen && cur.type === 'market' ? '<p class="warn">Die Börse ist geschlossen. Wähle unter „Ordertyp“ eine Limit-Order oder handle ab 08:00 Uhr.</p>' : '';
+  box.innerHTML = html + closed;
+  const bk = $('#o-book'); if (bk) bk.innerHTML = bookHTML(x, sd === 'cover', cur.type === 'limit' || cur.type === 'stoplimit' ? s.lim : 0, s.qty);
   const go = $('#o-go'); if (go) go.disabled = !ok || (!E.M.isOpen && cur.type === 'market');
 }
 // Orderbuch: Tiefe aus der Preisfunktion des Spiels (marginal = Grenzkurs für die n-te Einheit). Kein Server-Zugriff.
@@ -174,13 +211,15 @@ function renderReview() {
 actions.sheetx = () => close();
 actions.sheetbg = (el, ev) => { if (ev.target === el) close(); };
 actions.sheetback = () => { if (!cur) return; if (cur.kind === 'review') { close(); return; } cur.step = 'form'; cur.kind === 'fund' ? renderFund() : cur.kind === 'auto' ? renderAuto() : renderOrder(); };
-actions.oside = el => { cur.side = el.dataset.v; cur.val = ''; cur.kind === 'fund' ? renderFund() : renderOrder(); };
+actions.oside = el => { cur.side = el.dataset.v; cur.val = ''; if (cur.kind === 'order' && cur.side === 'cover') cur.mode = 'qty'; cur.kind === 'fund' ? renderFund() : renderOrder(); };
 actions.omode = el => { cur.mode = el.dataset.v; cur.val = ''; renderOrder(); };
 actions.ogtc = el => { cur.gtc = !cur.gtc; el.classList.toggle('on', cur.gtc); el.setAttribute('aria-pressed', cur.gtc); };
 actions.oquick = el => {
   const x = E.I(cur.id), A = S.A, v = el.dataset.v, p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0;
   if (cur.kind === 'fund') cur.val = cur.side === 'buy' ? v : String(+(have * +v).toFixed(6)).replace('.', ',');
   else if (cur.side === 'sell') { cur.mode = 'qty'; cur.val = String(roundQty(x, have * +v)).replace('.', ','); renderOrder(); return; }
+  else if (cur.side === 'cover') { const h = shortQ(A, x.id); cur.mode = 'qty'; cur.val = String(+v >= 1 ? h : roundQty(x, h * +v)).replace('.', ','); renderOrder(); return; }
+  else if (cur.side === 'short' && v === 'max') { const q = maxShortQ(A, x); cur.val = String(cur.mode === 'amt' ? Math.floor(q * x.price) : q).replace('.', ','); }
   else if (v === 'max') { cur.val = cur.mode === 'amt' ? String(Math.floor(Math.max(0, availCash(A)) * 100) / 100).replace('.', ',') : String(maxBuyQty(x, Math.max(0, availCash(A)), 0, A)).replace('.', ','); }
   else cur.val = v;
   const i = $('#o-amt'); if (i) i.value = cur.val; updateOrder();
@@ -199,7 +238,7 @@ inputs['o-stop'] = el => { cur.stop = el.value; updateOrder(); };
 changes['o-type'] = el => {
   const x = E.I(cur.id); cur.type = el.value;
   if ((cur.type === 'limit' || cur.type === 'stoplimit') && !cur.limit) cur.limit = fmt(x.price, dig(x)).replace(/\./g, '');
-  if ((cur.type === 'stop' || cur.type === 'stoplimit') && !cur.stop) cur.stop = fmt(x.price * (cur.side === 'buy' ? 1.03 : 0.97), dig(x)).replace(/\./g, '');
+  if ((cur.type === 'stop' || cur.type === 'stoplimit') && !cur.stop) cur.stop = fmt(x.price * (upSide(cur.side) ? 1.03 : 0.97), dig(x)).replace(/\./g, '');
   renderOrder();
 };
 

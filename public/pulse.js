@@ -156,6 +156,8 @@ function evalCall(A, c, x, px, exit) {
   if (r > bar.hit) { P.hit++; c.res = 1; credAdj(A, 4 + (held && !c.dump ? 2 : 0), `Call zu ${x.name} lag richtig (${how})${held && !c.dump ? ', Position gehalten' : ''}`); addFol(A, Math.round((100 + 0.07 * P.fol) * (1 + c0) * vir)); }
   else if (r < bar.miss) { c.res = -1; credAdj(A, -6, `Call zu ${x.name} lag daneben (${how})`); addFol(A, -Math.round(P.fol * 0.1), 'Fehl-Call'); }
   else { c.res = 0; ENV.note(A, `Pulse: Call zu ${x.name} neutral gewertet (${how}; Treffer ab +${fmt(bar.hit * 100, 1)} %).`, '', 'info'); }
+  // Prognose-Liga „Analyst der Woche“: Summe der Richtungsrenditen gewerteter Calls dieser Woche (je Call auf ±15 % begrenzt, Pump & Dump zählt nicht)
+  if (!c.dump) { const wk = weekStart(M.t); if (!P.aw || P.aw.k !== wk) P.aw = { k: wk, n: 0, h: 0, s: 0 }; P.aw.n++; if (c.res === 1) P.aw.h++; P.aw.s = Math.round((P.aw.s + clamp(r, -0.15, 0.15)) * 1e4) / 1e4; }
   if (c.ver && Math.abs(r) >= 0.15 && P.vir <= M.t) { P.vir = M.t + 3 * DAY; const p = S.byId[c.n]; if (p) { p.vir = P.vir; bump(p); } ENV.note(A, `Pulse: Dein ${r > 0 ? 'Gewinner' : 'Verlust'}-Call zu ${x.name} geht viral – drei Tage lang dreifache Reichweite.`, 'tier', 'info'); }
 }
 // Absicht per Hebelprodukt/Derivat eingelöst? (neue Position auf den Basiswert in angekündigter Richtung seit dem Post)
@@ -183,6 +185,10 @@ export function pulseComp(A) {
   if (tot > 0) credAdj(A, tot, `Nachträglich nach den neuen Call-Regeln (${[...names].slice(0, 3).join(', ')}): richtige Calls mit Ausstieg bzw. eingelöster Ankündigung`);
   return true;
 }
+export const ANALYST = { min: 3, share: 0.2, cred: 5 };
+// Wertung der Prognose-Liga für die Woche wk (null, wenn zu wenige Calls)
+export const analystOf = (A, wk) => { const a = A.pu && A.pu.aw; return a && a.k === wk && a.n >= ANALYST.min ? a : null; };
+export function analystWin(A) { credAdj(A, ANALYST.cred, 'Analyst der Woche'); addFol(A, Math.round(200 + 0.05 * pu(A).fol), 'Analyst der Woche'); }
 export const credLabel = c => c >= 75 ? ['hoch', 'up'] : c >= 45 ? ['solide', ''] : c >= 25 ? ['angeschlagen', 'amb'] : ['verbrannt', 'dn'];
 export const secLabel = s => s >= 70 ? ['im Visier der Aufsicht', 'dn'] : s >= 35 ? ['erhöht', 'amb'] : ['unauffällig', 'up'];
 export const winRate = o => o.tot ? o.hit / o.tot : null;

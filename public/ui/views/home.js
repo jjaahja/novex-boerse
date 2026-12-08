@@ -1,5 +1,5 @@
 // Übersicht: Vermögen, Verlauf, Depot, Termine, Analyse
-import { S, E, esc, sc, pctS, signE, actions, $ } from '../store.js';
+import { S, E, esc, sc, pctS, signE, actions, $, act } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
 import { row, upcoming, av } from '../parts.js';
@@ -37,7 +37,7 @@ function eqSeries(range) {
 export function render() {
   const U = S.UI;
   return `<div class="grid2"><div class="stack">
-    <div id="h-mc"></div><div id="h-cele"></div>
+    <div id="h-mc"></div><div id="h-co"></div><div id="h-cele"></div>
     <section class="hero" aria-live="polite">
       <span class="label" id="h-lbl">Nettovermögen ${info('networth')}</span><span id="h-mode"></span>
       <span class="big" id="h-total">–</span>
@@ -47,6 +47,7 @@ export function render() {
     <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
     <div class="figs" id="h-figs" style="margin-top:18px"></div>
     <section class="sec" style="margin-top:8px"><h2>Depot <span class="sp"></span></h2><div class="rows" id="h-pos"></div></section>
+    <div id="h-sh"></div>
     <section class="sec" id="h-der-sec" hidden><h2>Hebelprodukte ${info('lever')}</h2><div class="rows" id="h-der"></div></section>
   </div>
   <aside class="stack">
@@ -68,6 +69,8 @@ export function update() {
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
+  const co = coHTML(A), hco = $('#h-co'); if (hco.dataset.k !== co) { hco.dataset.k = co; hco.innerHTML = co; }
+  const sh = shHTML(A), hsh = $('#h-sh'); if (hsh.dataset.k !== sh) { hsh.dataset.k = sh; hsh.innerHTML = sh; }
   const td = todayDelta(A), nav = unitNav(A, T), cd = core ? coreToday(A) : null;
   if (core) $('#h-delta').innerHTML = cd ? `<span class="${sc(cd.abs)}">${signE(cd.abs)} (${pctS(cd.rel)})</span> <span class="fg2">heute</span> &nbsp;·&nbsp; <span class="${sc(cd.since)}">${pctS(cd.since)}</span> <span class="fg2">${A.tw2 && A.tw2.t0 ? 'seit ' + fDate(A.tw2.t0).slice(0, 6) : 'seit Start'} ${info('twr')}</span>` : '<span class="fg2">Die Messung startet mit dem nächsten Verlaufspunkt (spätestens in 15 Minuten).</span>';
   else $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${signE(td.abs)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
@@ -96,7 +99,7 @@ export function update() {
   if (claim) { const b = S.BANK, streak = A.bonus.day === dayStart(S.berlin()) - DAY ? A.bonus.streak + 1 : 1, amt = Math.min(b.reserve, b.bonusBase * (1 + 0.15 * (Math.min(streak, 7) - 1))); $('#h-bonus').innerHTML = `<h2>Tagesbonus</h2><div class="setting" style="border:0;padding:0"><div class="t"><b>+${fmtE(amt)} abholen</b><small>Tag ${streak} deiner Serie – je länger, desto mehr.</small></div><button class="btn sm" data-a="bonus">Abholen</button></div>`; }
   const wl = (A.watch || []).map(id => E.I(id)).filter(Boolean);
   $('#h-watch').innerHTML = wl.length ? wl.slice(0, 8).map(x => row(x, { noSpark: true })).join('') + (wl.length > 8 ? `<p class="small fg2" style="margin:6px 0 0">+ ${wl.length - 8} weitere unter Markt → Merkliste</p>` : '') : '<p class="note" style="margin:0">Noch leer. Tippe bei einem Wertpapier auf ☆ „Merken“, um es hier zu verfolgen.</p>';
-  const up = upcoming(14).slice(0, 6);
+  const ua = upcoming(14), up = [...ua.filter(e => e.mine), ...ua.filter(e => !e.mine)].slice(0, 6).sort((a, b) => a.t - b.t); // eigene Termine zuerst
   $('#h-up').innerHTML = up.length ? up.map(e => `<div class="cal-item" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="k">${dayStart(e.t) === dayStart(M.t) ? 'Heute ' + fTime(e.t) : fDate(e.t, true).slice(0, 9)}</span><span style="flex:1;min-width:0">${e.id ? `<button class="link" data-go="i-${e.id}">${esc(e.txt)}</button>` : esc(e.txt)}${e.sub ? `<br><span class="small fg2">${esc(e.sub)}</span>` : ''}</span>${e.mine && e.id ? '<span class="tag">im Depot</span>' : ''}</div>`).join('') : '<p class="empty">Keine Termine in den nächsten zwei Wochen.</p>';
   const an = E.analyze(A), adv = (A.tierMax || 0) >= 1;
   $('#h-an').innerHTML = allocBar(an.alloc.slice(0, 7)) + `<div class="lines" style="margin-top:12px">${an.verdicts.map(v => `<div><span style="color:var(--fg)">${esc(v)}</span></div>`).join('')}</div>` +
@@ -110,6 +113,28 @@ export function update() {
     <div><span>EUR/USD</span><b>${fmt(M.inst.EURUSD.price, 4)} <span class="${sc(chg(M.inst.EURUSD))}">${pctS(chg(M.inst.EURUSD))}</span></b></div></div>
     <p class="note" style="margin-top:8px">${esc(R.desc)}</p>`;
 }
+// Kapitalmaßnahmen: offene Bezugsrechte und Rückkaufangebote (nur sichtbar, wenn vorhanden)
+function coHTML(A) {
+  const L = E.corpOf(A); if (!L.length) return '';
+  return `<section class="sec" style="margin-bottom:16px"><h2>Kapitalmaßnahmen ${info('corp')}</h2><div class="lines">${L.map(c => {
+    const x = E.I(c.x), o = E.offerOf(c.o); if (!x || !o) return '';
+    const bis = fDate(c.exp).slice(0, 6);
+    if (c.k === 'r') { const val = Math.max(0, x.price - c.S) * c.q, pay = c.S * c.q;
+      return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><b style="color:var(--fg)">${esc(x.name)}</b><br><span class="small" style="display:inline">Bezugsrecht 1 : ${o.n} · ${fmt(c.q, 2)} neue Aktien zu ${fmtE(c.S)} · Wert ${fmtE(val)} · bis ${bis}</span></span><b style="flex:none"><button class="btn sm" data-a="corp" data-v="${c.o}">Ausüben (${fmtE(pay, 0)})</button></b></div>`; }
+    return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><b style="color:var(--fg)">${esc(x.name)}</b><br><span class="small" style="display:inline">Rückkauf bis ${fmt(c.q, 2)} Aktien zu ${fmtE(c.Pt)} (<span class="${sc(c.Pt - x.price)}" style="display:inline">${pctS(c.Pt / x.price - 1, 1)}</span> zum Kurs) · bis ${bis}</span></span><b style="flex:none"><button class="btn sm" data-a="corp" data-v="${c.o}">Annehmen (${fmtE(c.Pt * c.q, 0)})</button></b></div>`;
+  }).join('')}</div><p class="note" style="margin:6px 0 0">Nicht ausgeübte Bezugsrechte verkauft die Bank zum Fristende automatisch (3 % Abschlag).</p></section>`;
+}
+// Leerverkäufe: offene Short-Positionen mit Ergebnis und Leihgebühr (nur sichtbar, wenn vorhanden)
+function shHTML(A) {
+  const ids = A.shorts ? Object.keys(A.shorts) : []; if (!ids.length) return '';
+  const lock = E.shortLock(A);
+  return `<section class="sec"><h2>Leerverkäufe ${info('short')}</h2><div class="lines">${ids.map(id => {
+    const x = E.I(id), h = A.shorts[id]; if (!x) return '';
+    const val = h.q * E.settleVal(x, x.price), pl = h.c - val;
+    return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><button class="link" data-go="i-${x.id}"><b style="color:var(--fg)">${esc(x.name)}</b></button><br><span class="small" style="display:inline">${fmtQty(x, h.q)} · Einstieg ${fmtPx(x, h.c / h.q)} · jetzt ${fmtPx(x, x.price)} · <span class="${sc(pl)}" style="display:inline">${signE(pl)}</span> · Leihe ${fmt(E.lendRate(x) * 100, 2)} % p. a.${x.halted ? ' · <span class="amb" style="display:inline">ausgesetzt</span>' : ''}</span></span><b style="flex:none"><button class="btn sm ghost" data-a="dcover" data-v="${x.id}">Eindecken</button></b></div>`;
+  }).join('')}</div><p class="note" style="margin:6px 0 0">Als Sicherheit gesperrt: ${fmtE(lock, 0)}.${A.shw ? ' <b class="amb">Deine Sicherheiten werden knapp – steigt der Kurs weiter, deckt die Bank zwangsweise ein.</b>' : ''}</p></section>`;
+}
+actions.corp = async el => { el.disabled = true; await act({ type: 'corp', o: +el.dataset.v }); update(); };
 actions.mwatch = () => { S.UI.mkt = 'watch'; S.go('markt'); };
 actions.hcore = el => { S.UI.hCore = !!el.dataset.v; try { if (S.UI.hCore) localStorage.setItem('novex-hcore', '1'); else localStorage.removeItem('novex-hcore'); } catch { } update(); };
 try { S.UI.hCore = localStorage.getItem('novex-hcore') === '1'; } catch { }
