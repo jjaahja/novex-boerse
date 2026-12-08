@@ -2,18 +2,22 @@
 // Wertpapierkredit und LBO-Kredit, Rückzug von der Börse, eigene Unternehmen mit Strategien und späterem Börsengang.
 import { M, hook, ENV, I, all, addNews, setWhy, recomputeDerived, closeDeriv, isOpen, book, logHist, availCash, roundQty, q2e, fmtE, fmt, pct, r2, clamp, gauss, dayStart, DAY, coEbit, coValue } from './engine.js';
 import { addTradingDays, qLabel, scheduleReport } from './events.js';
-import { BID_MIN_SHARE, LBO_SPREAD, LBO_MAX_X, LBO_MAX_SHARE, PE_STRATS } from './data.js';
+import { BID_MIN_SHARE, LBO_SPREAD, LBO_MAX_X, LBO_MAX_SHARE, PE_STRATS, PE_TAX, PE_TAX_HOLD } from './data.js';
 import { macroRevFactor } from './macro.js';
 import { peerMult, removeFromBaskets, sectorRev } from './company.js';
 
 const listed = x => !!x && x.cls === 'stock' && !x.delisted && M.ids.includes(x.id);
 export const shareOf = (A, x) => x && A.pos[x.id] ? A.pos[x.id].qty / x.shares : 0;
 // Kartellgrenze: Anteil am Jahresumsatz eines Sektors, den ein Spieler mit eigenen Firmen, gelistetem Startup und dem Ziel kontrollieren würde
+// Konzernweit: Spieler und alle seine Holdings zählen zusammen (ENV.group aus holding.js), sonst ließe sich die Grenze über Holdings umgehen
 export function sectorControl(A, sector, extra = 0) {
-  const own = (A.pe || []).filter(c => c.sector === sector).reduce((s, c) => s + c.rev, 0), v = A.venture, vr = v && v.status === 'public_listed' && v.sector === sector ? v.arr : 0;
+  const grp = ENV.group ? ENV.group(A) : [A]; let own = 0, vr = 0;
+  for (const B of grp) { own += (B.pe || []).filter(c => c.sector === sector).reduce((s, c) => s + c.rev, 0); const v = B.venture; if (v && v.status === 'public_listed' && v.sector === sector) vr += v.arr; }
   const tot = sectorRev(sector) + own + extra; return tot > 0 ? (own + vr + extra) / tot : 0;
 }
 export const SECTOR_CAP = 0.4;
+// Steuersatz auf den Quartalsgewinn eigener Firmen: in einer Holding niedriger (Organschaft)
+export const taxOf = A => A && A.kind === 'hold' ? PE_TAX_HOLD : PE_TAX;
 // Zinsdeckung (EBIT / Zinsen) einer übernommenen Firma – unter 1× sind Ausschüttungen gesperrt
 export const coverage = co => { const i = co.debt * (co.rate || 0); return i > 0 ? coEbit(co) / i : Infinity; };
 
@@ -126,7 +130,7 @@ function complete(A, x, b, accts, accept) {
   A.pe.push(co);
   const v = A.venture; if (v && v.status === 'public_listed' && v.sector === x.sector) { (v.clk = v.clk || []).push({ i: v.seq++, k: 'int', s: 0, S: 5 + Math.floor(Math.random() * 3) }); v.debt = clamp((v.debt || 0) + 0.15, 0, 1); } // Post-Merger-Integration im eigenen Konzern
   addNews(`${A.name} übernimmt ${x.name} und nimmt das Unternehmen von der Börse`, 1, [x.id], { cat: 'ma', sub: `${fmt(accept * 100, 0)} % der freien Aktionäre haben angedient. Alle übrigen Aktien werden zu ${fmt(P, 2)} € abgefunden. ${x.name} verlässt Index, ETFs und Fonds.` });
-  ENV.note(A, `Übernahme geglückt! ${x.name} gehört jetzt dir – zu finden unter „Unternehmen“.`, 'tier'); ENV.event(A, 'takeover', { id: x.id }); ENV.dirty(A);
+  ENV.note(A, `Übernahme geglückt! ${x.name} gehört jetzt ${A.kind === 'hold' ? A.name : 'dir'} – zu finden unter „Unternehmen“.`, 'tier'); ENV.event(A, 'takeover', { id: x.id }); ENV.dirty(A);
 }
 
 /* ---------- Stimmrecht (ab 25 %) ---------- */
@@ -154,7 +158,7 @@ function quarter(A, co) {
   }
   co.rev *= Math.exp(gq); co.m = clamp(co.m + 0.4 * (co.mBase - co.m) + 0.003 * gauss(), -0.1, 0.7);
   co.rate = (M.lz || 0) + co.spread;
-  const revQ = co.rev / 4, ebitQ = revQ * co.m, intQ = co.debt * co.rate / 4, pre = ebitQ - intQ - one, tax = 0.25 * Math.max(0, pre), ni = pre - tax;
+  const revQ = co.rev / 4, ebitQ = revQ * co.m, intQ = co.debt * co.rate / 4, pre = ebitQ - intQ - one, tR = taxOf(A), tax = tR * Math.max(0, pre), ni = pre - tax;
   const fcf = ni > 0 ? ni * 0.85 : ni, amort = fcf > 0 ? Math.min(co.debt, fcf * 0.6) : 0;
   co.debt = Math.max(0, co.debt - amort + (fcf < 0 ? -fcf : 0));
   const div = fcf > 0 && coverage(co) >= 1 ? r2(fcf - amort) : 0; // Solvenzsperre: keine Ausschüttung bei Zinsdeckung unter 1×
@@ -169,7 +173,7 @@ function quarter(A, co) {
     A.pe.splice(A.pe.indexOf(co), 1);
     addNews(`${co.name} meldet Insolvenz an`, -1, [], { cat: 'ma', sub: 'Die Schulden aus der Übernahme waren nicht mehr tragbar. Der Eigentümer verliert seinen Einsatz.' });
     ENV.note(A, `${co.name} ist insolvent – deine Beteiligung ist verloren. Die LBO-Schulden trägt das Unternehmen, nicht du.`, 'dn');
-  } else ENV.note(A, `${co.name}: Quartal abgeschlossen – EBIT ${fmtE(ebitQ, 0)}, Ausschüttung ${fmtE(div, 0)}, Schulden ${fmtE(co.debt, 0)}`, div > 0 ? 'div' : '');
+  } else ENV.note(A, `${co.name}: Quartal abgeschlossen – EBIT ${fmtE(ebitQ, 0)}, Steuern ${fmtE(tax, 0)} (${fmt(tR * 100, 0)} %), Ausschüttung ${fmtE(div, 0)}, Schulden ${fmtE(co.debt, 0)}`, div > 0 ? 'div' : '');
   ENV.dirty(A);
 }
 export function setStrategy(A, coId, k) {

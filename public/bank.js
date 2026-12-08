@@ -1,6 +1,6 @@
 // NOVEX – „Meine Bank“: Vollbank im Endgame. Aggregierte Bilanz-Pools (O(1)), Rechnung nur im Tages-/Wochen-Hook oder bei Ereignissen.
 // Etappe 2: Geschäftsbank mit zweistufigem Geldsystem – Kredite schaffen Einlagen, begrenzt durch Kernkapital und Zentralbankgeld.
-import { M, hook, ENV, I, DX, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, addEtf, addStock, recomputeDerived } from './engine.js';
+import { M, hook, ENV, I, DX, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, addEtf, addStock, recomputeDerived, availCash } from './engine.js';
 import { scheduleReport } from './events.js';
 import { SECTORS, SECTOR_SENS } from './data.js';
 import { bookbuild } from './venture-play.js';
@@ -71,10 +71,11 @@ export function setBank(A, b) {
 // Kapital zwischen Privatvermögen und Bank
 export function bankCapital(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const amt = Number(b.amt); if (!(amt > 0)) return 'Bitte einen Betrag eingeben.';
-  if (b.dir === 'in') { if (amt > A.cash + 1e-6) return 'Nicht genug Guthaben.'; A.cash -= amt; k.cet1 += amt; k.cbRes += amt; book(A, 'venture', -amt, `Kapitalerhöhung ${k.nm}`); if (k.run) { k.run = Math.max(0, k.run - 1); } }
+  const P = ENV.payee ? ENV.payee(A, 'b') : A; // gehört die Bank einer Holding, zahlt bzw. empfängt die Holding
+  if (b.dir === 'in') { if (amt > (P === A ? A.cash : Math.max(0, availCash(P, null, true))) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben.` : 'Nicht genug Guthaben.'; P.cash -= amt; k.cet1 += amt; k.cbRes += amt; book(P, 'venture', -amt, `Kapitalerhöhung ${k.nm}`); if (k.run) { k.run = Math.max(0, k.run - 1); } }
   else { const after = Object.assign({}, k, { cet1: k.cet1 - amt }); if (cet1Ratio(after) < BANK.minCET1 + 0.02) return `Die CET1-Quote muss danach über ${fmt((BANK.minCET1 + 0.02) * 100, 1)} % bleiben.`; if (amt > k.cbRes - BANK.minRes * k.dep) return 'Dafür fehlt Zentralbankgeld (Liquidität).';
-    k.cet1 -= amt; k.cbRes -= amt; A.cash += amt; book(A, 'venture', amt, `Dividende ${k.nm}`); }
-  ENV.dirty(A); return null;
+    k.cet1 -= amt; k.cbRes -= amt; P.cash += amt; book(P, 'venture', amt, `Dividende ${k.nm}`); }
+  if (P !== A) ENV.dirty(P); ENV.dirty(A); return null;
 }
 
 /* ---------- Stresstest (rein, ohne Zustandsänderung) ---------- */

@@ -465,6 +465,7 @@ export const OWNER = [
   { min: 0.25, name: 'Sperrminorität', div: 0, hint: 0.9, deep: true, vote: true, perk: 'Aufsichtsratssitz: Du stimmst über Dividende oder Reinvestition ab' },
   { min: 0.501, name: 'Mehrheitsaktionär', div: 0, hint: 0.95, deep: true, vote: true, perk: 'Kontrolle: Übernahme und Rückzug von der Börse möglich' }
 ];
+export const PE_TAX = 0.25, PE_TAX_HOLD = 0.15; // Steuer auf den Quartalsgewinn eigener Firmen: privat / in einer Holding (Organschaft)
 export const BID_MIN_SHARE = 0.05;    // Übernahmeangebot ab 5 % Beteiligung
 export const LBO_SPREAD = 0.045;      // Übernahmekredit: Leitzins + 4,5 %
 export const LBO_MAX_X = 4.5;         // höchstens 4,5 × operativer Jahresgewinn (EBIT)

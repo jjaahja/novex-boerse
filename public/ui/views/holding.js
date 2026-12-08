@@ -1,4 +1,4 @@
-// Holdings: Gründung (hohe Hürden), Übersicht je Holding mit Depot, Orders, Einlage/Entnahme, Auflösung.
+// Holdings: Gründung (hohe Hürden), Übersicht je Holding mit Depot, Firmen, Startup/Bank, Orders, Einlage/Entnahme, Einbringen/Zurückholen, Auflösung.
 // Gehandelt wird über das normale Order-Sheet – dort wählt man das Depot („Privat“ oder eine Holding).
 import { S, E, esc, sc, pctS, signE, parseNum, act, actions, $, myHolds } from '../store.js';
 import { openReview } from './order.js';
@@ -7,7 +7,14 @@ const { fmt, fmtE, fmtBig, fDate, fmtQty, HOLD, HOLD_TIER } = E;
 export const showHold = () => !!S.A && (myHolds().length > 0 || (S.A.tierMax || 0) >= HOLD_TIER);
 const big = v => Math.abs(v) >= 1e6 ? fmtBig(v) + ' €' : fmtE(v, 0);
 const last = {};
-const put = (id, h) => { const el = $('#' + id); if (el && last[id] !== h) { el.innerHTML = h; last[id] = h; } };
+// Neu zeichnen ohne Eingaben zu verlieren: nicht während getippt wird, Feldinhalte bleiben erhalten
+const put = (id, h) => {
+  const el = $('#' + id); if (!el || last[id] === h) return; const a = document.activeElement;
+  if (a && el.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
+  const keep = {}; for (const f of el.querySelectorAll('input[id],select[id]')) keep[f.id] = f.value;
+  el.innerHTML = h; last[id] = h;
+  for (const k in keep) { const f = document.getElementById(k); if (f && (f.tagName !== 'SELECT' || [...f.options].some(o => o.value === keep[k]))) f.value = keep[k]; }
+};
 const hOf = el => S.H[+el.dataset.h];
 
 export function render() {
@@ -22,9 +29,13 @@ export function render() {
       <div><span>Verwaltung</span><b>${fmt(HOLD.mFee * 100, 1)} % des Eigenkapitals je Monat</b></div>
       <div><span>Entnahme / Auflösung</span><b>${fmt(HOLD.outFee * 100, 0)} % Ausschüttungsgebühr</b></div>
       <div><span>Unter ${big(HOLD.minRun)} Eigenkapital</span><b>keine neuen Käufe</b></div>
-      <div><span>Höchstens</span><b>${HOLD.max} Holdings, 4 Wochen Abstand</b></div></div>
+      <div><span>Höchstens</span><b>${HOLD.max} Holdings, 4 Wochen Abstand</b></div>
+      <div><span>Steuer auf Firmengewinne</span><b>${fmt(E.PE_TAX_HOLD * 100, 0)} % statt ${fmt(E.PE_TAX * 100, 0)} %</b></div>
+      <div><span>Zurückholen eingebrachter Werte</span><b>${fmt(HOLD.backFee * 100, 0)} % vom aktuellen Wert</b></div></div>
       <p class="note">Liquide heißt: freies Euro-Guthaben. Wertpapiere, Kreditrahmen, Festgeld, Fremdwährung sowie Startup-, Bank- und Firmenwerte zählen nicht.</p></section>
-    <section class="sec"><h2>So handelst du als Holding</h2><p class="note">Öffne ein Wertpapier und wähle im Order-Sheet oben das Depot der Holding. Käufe zahlt die Holding aus ihrem Guthaben, Erlöse und Dividenden fließen an sie. Dein Anteil zählt mit seinem Eigenkapitalwert zu deinem Vermögen.</p></section>
+    <section class="sec"><h2>So handelst du als Holding</h2><p class="note">Öffne ein Wertpapier und wähle im Order-Sheet oben das Depot der Holding. Käufe zahlt die Holding aus ihrem Guthaben, Erlöse und Dividenden fließen an sie. Dein Anteil zählt mit seinem Eigenkapitalwert zu deinem Vermögen.</p>
+      <p class="note">Mit „Als Holding handeln“ gelten auch Übernahmeangebote, Abstimmungen, Strategien und Börsengänge eigener Firmen für die Holding. Die Kartellgrenze zählt deinen ganzen Konzern.</p></section>
+    <section class="sec"><h2>Einbringen</h2><p class="note">Wertpapiere, übernommene Firmen, dein privates Startup und deine Bank kannst du in eine Holding einbringen – ohne Gebühr und ohne Kursbewegung. Startup und Bank steuerst du weiter selbst, Gehalt, Erlöse und Dividenden fließen an die Holding.</p></section>
   </aside></div>`;
 }
 
@@ -50,15 +61,43 @@ function cardHTML(A, H) {
       <div><span class="label">Rendite seit Gründung</span><b class="${sc(perf)}">${pctS(perf)}</b><span class="small fg2">zeitgewichtet</span></div>
       <div><span class="label">Gebühren bisher</span><b>${big(Math.abs(H.agg.fee || 0))}</b><span class="small fg2">nächste Verwaltung ca. ${big(E.mgmtFee(H))}</span></div></div>
     <h3 class="sh" style="margin-top:16px">Depot der Holding</h3>
-    ${pos.length ? `<div class="tbl"><table><thead><tr><th>Wert</th><th>Menge</th><th>Kurswert</th><th>G/V</th></tr></thead><tbody>${pos.map(r => `<tr><td style="text-align:left"><button class="link" data-go="i-${r.x.id}">${esc(r.x.name)}</button></td><td>${fmtQty(r.x, r.p.qty)}</td><td>${big(r.v)}</td><td class="${sc(r.v - r.p.cost)}">${signE(r.v - r.p.cost, 0)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Positionen. Wähle „Als Holding handeln“ und öffne ein Wertpapier.</p>'}
+    ${pos.length ? `<div class="tbl"><table><thead><tr><th>Wert</th><th>Menge</th><th>Kurswert</th><th>G/V</th>${gf ? '<th></th>' : ''}</tr></thead><tbody>${pos.map(r => `<tr><td style="text-align:left"><button class="link" data-go="i-${r.x.id}">${esc(r.x.name)}</button></td><td>${fmtQty(r.x, r.p.qty)}</td><td>${big(r.v)}</td><td class="${sc(r.v - r.p.cost)}">${signE(r.v - r.p.cost, 0)}</td>${gf ? `<td><button class="btn sm ghost" data-a="hotake" data-h="${H.hid}" data-id="${r.x.id}">Zurückholen</button></td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="empty">Noch keine Positionen. Wähle „Als Holding handeln“ und öffne ein Wertpapier.</p>'}
+    ${ownedHTML(A, H, gf)}
     ${ords.length ? `<h3 class="sh" style="margin-top:16px">Offene Orders</h3><div class="lines">${ords.map(o => { const x = E.I(o.iid); return `<div><span>${E.SIDE_LBL[o.side] || o.side} ${x ? esc(x.name) : o.iid} · ${fmt(o.qty - o.filled, 4)}${o.limit ? ` · Limit ${fmt(o.limit, 2)}` : ''}${o.stop ? ` · Stop ${fmt(o.stop, 2)}` : ''}</span><b>${gf ? `<button class="btn sm ghost" data-a="hocancel" data-h="${H.hid}" data-id="${o.id}">Streichen</button>` : esc(o.status)}</b></div>`; }).join('')}</div>` : ''}
     ${gf ? `<h3 class="sh" style="margin-top:16px">Kapital</h3>
     <div class="row2"><label class="field"><span>Betrag</span><input class="inp" id="ho-amt-${H.hid}" inputmode="decimal" placeholder="z. B. 10 Mio"></label><div class="btns" style="align-self:end"><button class="btn sm" data-a="hodep" data-h="${H.hid}">Einlegen</button><button class="btn sm ghost" data-a="howd" data-h="${H.hid}">Entnehmen</button></div></div>
     <p class="note">Einlagen kommen aus deinem freien Guthaben. Entnahmen zahlen ${fmt(HOLD.outFee * 100, 0)} % Ausschüttungsgebühr und gehen nur bis ${big(HOLD.minRun)} Eigenkapital – darunter bleibt nur die Auflösung.</p>
+    ${putHTML(A, H)}
     <h3 class="sh" style="margin-top:16px">Verwaltung</h3>
     <div class="row2"><label class="field"><span>Name</span><input class="inp" id="ho-rn-${H.hid}" maxlength="${HOLD.nameMax}" value="${esc(H.name)}"></label><div class="btns" style="align-self:end"><button class="btn sm ghost" data-a="horen" data-h="${H.hid}">Umbenennen</button></div></div>
     <div class="btns" style="margin-top:8px"><button class="btn sm ghost" data-a="hodrip" data-h="${H.hid}">Dividenden-Wiederanlage: ${H.drip ? 'an' : 'aus'}</button><button class="btn sm ghost" data-a="hoclose" data-h="${H.hid}">Auflösen</button></div>` : ''}
   </section>`;
+}
+
+// Firmen, Startup und Bank im Eigentum der Holding
+function ownedHTML(A, H, gf) {
+  const rows = (H.pe || []).map(co => `<div><span>${esc(co.name)} <span class="small fg2">eigene Firma · Schulden ${big(co.debt)}</span></span><b>${big(E.coValue(co))}${gf ? ` <button class="btn sm ghost" data-a="hotakepe" data-h="${H.hid}" data-co="${esc(co.id)}">Zurückholen</button>` : ''}</b></div>`);
+  const T = E.totals(H);
+  if (E.linkAcct(H, 'v')) { const v = E.linkAcct(H, 'v').venture; rows.push(`<div><span>${esc(v.name)} <span class="small fg2">Startup</span></span><b>${big(T.vent)}${gf ? ` <button class="btn sm ghost" data-a="hotakel" data-h="${H.hid}" data-k="v">Zurückholen</button>` : ''}</b></div>`); }
+  if (E.linkAcct(H, 'b')) { const k = E.linkAcct(H, 'b').bk; rows.push(`<div><span>${esc(k.nm)} <span class="small fg2">Bank</span></span><b>${big(T.bank)}${gf ? ` <button class="btn sm ghost" data-a="hotakel" data-h="${H.hid}" data-k="b">Zurückholen</button>` : ''}</b></div>`); }
+  if (!rows.length) return '';
+  return `<h3 class="sh" style="margin-top:16px">Beteiligungen</h3><div class="lines">${rows.join('')}</div>
+    <p class="note">${(H.pe || []).length ? `Firmengewinne versteuert die Holding mit ${fmt(E.PE_TAX_HOLD * 100, 0)} % statt ${fmt(E.PE_TAX * 100, 0)} %. ` : ''}Zurückholen kostet ${fmt(HOLD.backFee * 100, 0)} % vom aktuellen Wert, bezahlt aus dem Guthaben der Holding.</p>`;
+}
+// Einbringen aus dem Privatvermögen (nur Alleingesellschafter)
+function putHTML(A, H) {
+  if (H.own.length !== 1 || H.own[0].o !== 'u' + A.uid) return '';
+  const pos = Object.entries(A.pos).map(([id, p]) => { const x = E.I(id); return x ? { x, p, v: E.posValue(id, p) } : null; }).filter(Boolean).sort((a, b) => b.v - a.v);
+  const v = A.venture, bk = A.bk, vOk = v && v.status === 'private_startup' && E.payee(A, 'v') === A && !E.linkAcct(H, 'v'), bOk = bk && !bk.dead && E.payee(A, 'b') === A && !E.linkAcct(H, 'b');
+  const parts = [];
+  if (pos.length) parts.push(`<div class="row2"><label class="field"><span>Wertpapier aus deinem Depot</span><select class="inp" id="ho-ps-${H.hid}">${pos.map(r => `<option value="${r.x.id}">${esc(r.x.name)} · ${fmtQty(r.x, r.p.qty)} · ${big(r.v)}</option>`).join('')}</select></label><label class="field"><span>Menge (leer = alles)</span><input class="inp" id="ho-pq-${H.hid}" inputmode="decimal" placeholder="alles"></label></div>
+    <div class="btns"><button class="btn sm" data-a="hoput" data-h="${H.hid}">In die Holding übertragen</button></div>`);
+  const more = (A.pe || []).map(co => `<div><span>${esc(co.name)} <span class="small fg2">eigene Firma</span></span><b>${big(E.coValue(co))} <button class="btn sm ghost" data-a="hoputpe" data-h="${H.hid}" data-co="${esc(co.id)}">Einbringen</button></b></div>`);
+  if (vOk) more.push(`<div><span>${esc(v.name)} <span class="small fg2">dein Startup</span></span><b>${big(E.totals(A).vent - E.vxHoldValue(A))} <button class="btn sm ghost" data-a="hoputl" data-h="${H.hid}" data-k="v">Einbringen</button></b></div>`);
+  if (bOk) more.push(`<div><span>${esc(bk.nm)} <span class="small fg2">deine Bank</span></span><b>${big(E.totals(A).bank)} <button class="btn sm ghost" data-a="hoputl" data-h="${H.hid}" data-k="b">Einbringen</button></b></div>`);
+  if (more.length) parts.push(`<div class="lines" style="margin-top:8px">${more.join('')}</div>`);
+  if (!parts.length) return '';
+  return `<h3 class="sh" style="margin-top:16px">Einbringen</h3>${parts.join('')}<p class="note">Ohne Gebühr und ohne Kursbewegung; Einstand und Sperrfristen wandern mit. In offenen Verkaufsorders reservierte Stücke bleiben im Privatdepot.</p>`;
 }
 
 function foundHTML(A, n) {
@@ -86,4 +125,33 @@ actions.horen = el => { const H = hOf(el); if (!H) return; const nm = (($('#ho-r
 actions.hoclose = el => {
   const H = hOf(el); if (!H) return; const e = E.holdCloseCheck(H); if (e) { S.toast(e, 'dn'); return; }
   openReview({ title: 'Holding auflösen', lines: [['Holding', esc(H.name)], ['Restguthaben', fmtE(H.cash, 0)], ['Ausschüttungsgebühr', fmtE(H.cash * HOLD.outFee, 0)], ['Auszahlung an dich', fmtE(H.cash * (1 - HOLD.outFee), 0)]], warn: 'Die Gründungsgebühr wird nicht erstattet. Eine Neugründung ist frühestens vier Wochen nach der letzten Gründung möglich.', confirm: 'Auflösen', run: () => act({ type: 'hclose', hid: H.hid }, true) });
+};
+
+// Einbringen und Zurückholen – mit Prüfschritt
+const fee2 = v => fmtE(v * HOLD.backFee, 0);
+actions.hoput = el => {
+  const H = hOf(el); if (!H) return; const id = ($('#ho-ps-' + H.hid) || {}).value, x = id && E.I(id), p = x && S.A.pos[id]; if (!p) return;
+  const raw = (($('#ho-pq-' + H.hid) || {}).value || '').trim(), qty = raw ? Math.min(parseNum(raw), p.qty) : p.qty;
+  if (!(qty > 0)) { S.toast('Bitte eine Menge angeben.', 'dn'); return; }
+  openReview({ title: 'Wertpapier einbringen', lines: [['Holding', esc(H.name)], ['Wertpapier', esc(x.name)], ['Menge', fmtQty(x, qty)], ['Kurswert', fmtE(E.posValue(id, { qty }), 0)], ['Gebühr', '0 €']], warn: `Zurückholen kostet später ${fmt(HOLD.backFee * 100, 0)} % vom dann aktuellen Kurswert.`, confirm: 'Übertragen', run: () => act({ type: 'hput', hid: H.hid, id, qty }, true) });
+};
+actions.hotake = el => {
+  const H = hOf(el); if (!H) return; const id = el.dataset.id, x = E.I(id), p = H.pos[id]; if (!x || !p) return; const v = E.posValue(id, p);
+  openReview({ title: 'Wertpapier zurückholen', lines: [['Aus', esc(H.name)], ['Wertpapier', esc(x.name)], ['Menge', fmtQty(x, p.qty)], ['Kurswert', fmtE(v, 0)], [`Gebühr ${fmt(HOLD.backFee * 100, 0)} % (zahlt die Holding)`, fee2(v)]], confirm: 'Zurückholen', run: () => act({ type: 'htake', hid: H.hid, id, qty: p.qty }, true) });
+};
+actions.hoputpe = el => {
+  const H = hOf(el), co = (S.A.pe || []).find(c => c.id === el.dataset.co); if (!H || !co) return;
+  openReview({ title: 'Firma einbringen', lines: [['Holding', esc(H.name)], ['Firma', esc(co.name)], ['Wert', fmtE(E.coValue(co), 0)], ['Steuer auf Gewinne', `${fmt(E.PE_TAX_HOLD * 100, 0)} % statt ${fmt(E.PE_TAX * 100, 0)} %`]], warn: `Ausschüttungen fließen dann an die Holding. Zurückholen kostet ${fmt(HOLD.backFee * 100, 0)} % vom Wert.`, confirm: 'Einbringen', run: () => act({ type: 'hputpe', hid: H.hid, co: co.id }, true) });
+};
+actions.hotakepe = el => {
+  const H = hOf(el), co = H && (H.pe || []).find(c => c.id === el.dataset.co); if (!co) return; const v = E.coValue(co);
+  openReview({ title: 'Firma zurückholen', lines: [['Aus', esc(H.name)], ['Firma', esc(co.name)], ['Wert', fmtE(v, 0)], [`Gebühr ${fmt(HOLD.backFee * 100, 0)} % (zahlt die Holding)`, fee2(v)]], confirm: 'Zurückholen', run: () => act({ type: 'htakepe', hid: H.hid, co: co.id }, true) });
+};
+actions.hoputl = el => {
+  const H = hOf(el), k = el.dataset.k; if (!H) return; const T = E.totals(S.A), v = k === 'v' ? T.vent - E.vxHoldValue(S.A) : T.bank, nm = k === 'v' ? S.A.venture.name : S.A.bk.nm;
+  openReview({ title: k === 'v' ? 'Startup einbringen' : 'Bank einbringen', lines: [['Holding', esc(H.name)], [k === 'v' ? 'Startup' : 'Bank', esc(nm)], ['Wert', fmtE(v, 0)]], warn: k === 'v' ? 'Du führst das Startup weiter. Gehalt, Secondary- und Exit-Erlöse sowie Einlagen laufen über die Holding; ein Börsengang legt die Aktien ins Depot der Holding.' : 'Du führst die Bank weiter. Kapitalerhöhungen zahlt die Holding, Dividenden fließen an sie.', confirm: 'Einbringen', run: () => act({ type: 'hputl', hid: H.hid, k }, true) });
+};
+actions.hotakel = el => {
+  const H = hOf(el), k = el.dataset.k; if (!H) return; const T = E.totals(H), v = k === 'v' ? T.vent : T.bank;
+  openReview({ title: k === 'v' ? 'Startup zurückholen' : 'Bank zurückholen', lines: [['Aus', esc(H.name)], ['Wert', fmtE(v, 0)], [`Gebühr ${fmt(HOLD.backFee * 100, 0)} % (zahlt die Holding)`, fee2(v)]], confirm: 'Zurückholen', run: () => act({ type: 'htakel', hid: H.hid, k }, true) });
 };

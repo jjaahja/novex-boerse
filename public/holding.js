@@ -1,9 +1,13 @@
-// NOVEX Börse – Holdings (Phase 1): eigene juristische Personen der Spieler mit eigenem Depot.
+// NOVEX Börse – Holdings (Phase 1–2): eigene juristische Personen der Spieler mit eigenem Depot, Firmen, Startup und Bank.
 // Eine Holding H ist ein kontoähnliches Objekt (gleiche Felder wie ein Spielerkonto, dazu kind: 'hold'). Dadurch laufen Orders,
 // Dividenden, Kupons, Zinsen, Squeeze-out und Bezugsrechte ohne Sonderfälle – alle Schleifen über ENV.accounts() sehen auch Holdings.
 // Der Server hält Holdings in einer eigenen Tabelle; Spieler kennen ihre Holdings über A.hs (IDs), der Browser über ENV.hold(id).
 // Gesellschafterregister: H.own = [{ o: 'u<uid>', s: Anteil }] (Summe 1). Geschäftsführer H.gf darf für die Holding handeln.
-import { M, hook, ENV, TIERS, newAccount, normalizeAccount, totals, availCash, book, extFlow, logHist, isOpen, fmtE, r2, DAY } from './engine.js';
+import { M, hook, ENV, I, TIERS, newAccount, normalizeAccount, totals, availCash, book, extFlow, coreFlow, logHist, isOpen, reservedUnits, posValue, roundQty, coValue, fmtE, fmt, fmtQty, r2, DAY } from './engine.js';
+import { vxHoldValue } from './venture.js';
+import { PE_TAX, PE_TAX_HOLD } from './data.js';
+import { cleanAuto } from './auto.js';
+import './bank.js'; // Bewertungs-Plug-ins der Bank vor dem Umhüllen laden
 
 export const HOLD = {
   max: 3,              // höchstens gleichzeitig bestehende Holdings je Gründer
@@ -15,11 +19,12 @@ export const HOLD = {
   mFee: 0.001,         // Verwaltungsgebühr je Monat (Anteil am Eigenkapital)
   mFeeMin: 500,
   outFee: 0.02,        // Ausschüttungsgebühr bei Entnahme und Auflösung
+  backFee: 0.02,       // Gebühr beim Zurückholen eingebrachter Werte (auf den aktuellen Wert, zahlt die Holding)
   nameMin: 3, nameMax: 40
 };
 export const HOLD_TIER = Math.max(0, TIERS.findIndex(t => t.name === HOLD.tier));
 // Aktionen, die ein Geschäftsführer im Namen einer Holding ausführen darf (Feld „as“ der Anfrage)
-export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch'];
+export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'vote', 'strat', 'ipo'];
 
 const monthKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 export const isHold = A => !!A && A.kind === 'hold';
@@ -29,6 +34,14 @@ const allHolds = () => ENV.holds ? [...ENV.holds()] : [];
 export const holdsOf = A => (A && A.hs ? A.hs : []).map(holdOf).filter(H => H && !H.dead);
 export const stakeOf = (H, A) => { const k = ownKey(A), e = H && H.own ? H.own.find(o => o.o === k) : null; return e ? e.s : 0; };
 export const isGf = (A, H) => !!H && !!A && H.gf === A.uid;
+const acctOf = uid => { if (ENV.acct) return ENV.acct(uid) || null; for (const B of ENV.accounts()) if (B.uid === uid) return B; return null; };
+// Konzern: Spieler und alle seine Holdings (für die Kartellgrenze in ma.js)
+export function groupOf(A) {
+  if (!A) return [];
+  if (isHold(A)) { const B = acctOf(A.gf); return B ? groupOf(B) : [A]; }
+  return [A, ...holdsOf(A)];
+}
+ENV.group = groupOf;
 
 /* ---------- Bewertung ---------- */
 // Eigenkapital (NAV) einer Holding: Gesamtvermögen nach Schulden, nie negativ (beschränkte Haftung)
@@ -40,6 +53,37 @@ export function holdVal(A) {
   return v;
 }
 ENV.holdVal = holdVal;
+
+/* ---------- Startup und Bank im Eigentum einer Holding (Verweis A.venture.hold / A.bk.hold = H.hid, H.lnk = { v, b }) ---------- */
+// Die Objekte bleiben beim Gründer (Steuerung, Entscheidungen, Erfolge); Wert und Geldflüsse gehören der Holding.
+const objOf = (A, k) => A ? (k === 'v' ? A.venture : A.bk) : null;
+const objOk = (o, k) => !!o && (k === 'v' ? o.status === 'private_startup' : !o.dead);
+// Konto des verknüpften Gründers – nur solange der Verweis auf beiden Seiten gilt
+export function linkAcct(H, k) {
+  const uid = H && H.lnk ? H.lnk[k] : null; if (uid === null || uid === undefined) return null;
+  const A = acctOf(uid), o = objOf(A, k); return o && o.hold === H.hid && objOk(o, k) ? A : null;
+}
+// Wem gehört das Startup (k = 'v') bzw. die Bank (k = 'b') des Spielers? Holding oder der Spieler selbst
+export function payee(A, k) {
+  const o = objOf(A, k); if (!o || o.hold === undefined || o.hold === null || isHold(A)) return A;
+  const H = holdOf(o.hold); return H && !H.dead && H.lnk && H.lnk[k] === A.uid ? H : A;
+}
+ENV.payee = payee;
+export const ownerHold = (A, k) => { const P = payee(A, k); return P !== A ? P : null; };
+// Verweis lösen (nach Exit, Börsengang, Zurückholen)
+export function unlink(A, k) {
+  const o = objOf(A, k); if (!o) return; const H = o.hold !== undefined && o.hold !== null ? holdOf(o.hold) : null;
+  delete o.hold; if (H && H.lnk && H.lnk[k] === A.uid) { H.lnk[k] = null; ENV.dirty(H); } ENV.dirty(A);
+}
+ENV.unlink = unlink;
+// Bewertung: Wert genau einmal zählen – beim Spieler raus, bei der Holding rein. Kreditsicherheit nur beim Eigentümer.
+const vv0 = ENV.ventVal, bv0 = ENV.bankVal, lv0 = ENV.ventLV;
+ENV.ventVal = A => {
+  if (isHold(A)) { const B = linkAcct(A, 'v'); return B ? Math.max(0, vv0(B) - vxHoldValue(B)) : 0; }
+  return payee(A, 'v') !== A ? vxHoldValue(A) : vv0(A);
+};
+ENV.bankVal = A => { if (isHold(A)) { const B = linkAcct(A, 'b'); return B ? bv0(B) : 0; } return payee(A, 'b') !== A ? 0 : bv0(A); };
+ENV.ventLV = A => isHold(A) || payee(A, 'v') !== A ? 0 : lv0(A);
 
 /* ---------- Gründung ---------- */
 // Voraussetzungen als Liste (für die Oberfläche) und als erste Fehlermeldung (für den Server)
@@ -75,7 +119,7 @@ export function newHolding(name, gf, cap) {
 }
 // Migration/Absicherung beim Laden: Holding-Felder ergänzen, Stufe fest auf die höchste (Ordergebühr)
 export function normalizeHolding(H) {
-  normalizeAccount(H); H.kind = 'hold'; if (!Array.isArray(H.own)) H.own = []; if (!Array.isArray(H.hs)) H.hs = [];
+  normalizeAccount(H); H.kind = 'hold'; if (!Array.isArray(H.own)) H.own = []; if (!Array.isArray(H.hs)) H.hs = []; if (!H.lnk) H.lnk = { v: null, b: null };
   H.tier = H.tierMax = TIERS.length - 1; H.credit = false; H.drip = !!H.drip;
   return H;
 }
@@ -106,7 +150,7 @@ export function canAct(A, H) {
 }
 // Vor Käufen: Unterkapitalisierte Holdings dürfen nur noch verkaufen
 export function holdOrderCheck(H, t, side) {
-  if ((t === 'order' && side === 'buy') || (t === 'fund' && side === 'buy')) {
+  if ((t === 'order' && side === 'buy') || (t === 'fund' && side === 'buy') || t === 'bid') {
     const nav = navOf(H); if (nav < HOLD.minRun) return `${H.name} ist unterkapitalisiert (Eigenkapital ${fmtE(nav, 0)}, mindestens ${fmtE(HOLD.minRun, 0)}). Neue Käufe erst nach einer Einlage.`;
   }
   if (t === 'order' && (side === 'short' || side === 'cover')) return 'Holdings dürfen keine Leerverkäufe tätigen.';
@@ -152,6 +196,7 @@ export function holdCloseCheck(H) {
   if (H.fxc && Object.values(H.fxc).some(v => v > 0.005)) return 'Tausche zuerst die Fremdwährung der Holding zurück.';
   if (H.co && H.co.length) return 'Die Holding hat noch offene Bezugsrechte.';
   if (H.hs && H.hs.length) return 'Die Holding hält noch Anteile an anderen Holdings.';
+  if (linkAcct(H, 'v') || linkAcct(H, 'b')) return 'Hole zuerst Startup und Bank aus der Holding zurück.';
   return null;
 }
 export function holdClose(A, H) {
@@ -169,6 +214,111 @@ export function holdRename(A, H, name) {
 }
 export function holdDrip(A, H, on) { const e = canAct(A, H); if (e) return e; H.drip = !!on; ENV.dirty(H); return null; }
 
+/* ---------- Einbringen und Zurückholen (Phase 2) ---------- */
+// Nur der Alleingesellschafter, der zugleich Geschäftsführer ist. Für den Spieler vermögensneutral (Wert wandert in die Holding),
+// bei der Holding ein Kapitalzufluss. Zurückholen kostet HOLD.backFee auf den aktuellen Wert, bezahlt aus dem Guthaben der Holding.
+function soleErr(A, H) {
+  const e = canAct(A, H); if (e) return e;
+  if (H.own.length !== 1 || H.own[0].o !== ownKey(A)) return 'Einbringen und Zurückholen gehen nur bei einer Holding mit einem einzigen Gesellschafter.';
+  return null;
+}
+// Anteilswert der Holding nachführen; core = false für Startup und Bank (zählen nicht zur Kernrendite)
+function capFlow(H, X, txt, core) {
+  book(H, 'cap', X, txt); H.week.flow += X;
+  if (core) { extFlow(H, X); return; }
+  const T = totals(H).total, before = (T - X) / H.tw.u; if (before > 1e-6) H.tw.u += X / before; else H.tw.u = Math.max(T, 1) / 100;
+}
+function backFee(H, X, what) {
+  const fee = r2(X * HOLD.backFee), free = Math.max(0, availCash(H, null, true));
+  if (fee > free + 1e-6) return { err: `Zurückholen kostet ${fmtE(fee, 0)} (${fmt(HOLD.backFee * 100, 0)} % von ${what}). ${H.name} hat nur ${fmtE(free, 0)} freies Guthaben.` };
+  return { fee };
+}
+function payBack(H, fee, txt) { if (!(fee > 0)) return; H.cash -= fee; ENV.fee(fee); book(H, 'fee', -fee, txt); }
+// Teilmenge einer Position verschieben: Einstand anteilig, Haltedauer und Lock-up wandern mit
+function movePos(F, T, id, qty) {
+  const p = F.pos[id], full = qty >= p.qty - 1e-9, c = full ? p.cost : p.cost * qty / p.qty;
+  const q = full ? p.qty : qty, t = T.pos[id];
+  if (t) { t.qty = +(t.qty + q).toFixed(6); t.cost = r2(t.cost + c); t.t0 = Math.min(t.t0 || M.t, p.t0 || M.t); if (p.lock > (t.lock || 0)) t.lock = p.lock; }
+  else { T.pos[id] = { qty: q, cost: r2(c), t0: p.t0 || M.t }; if (p.lock) T.pos[id].lock = p.lock; }
+  if (full) delete F.pos[id]; else { p.qty = +(p.qty - q).toFixed(6); p.cost = r2(p.cost - c); }
+  return q;
+}
+function posQty(F, id, qty) {
+  const x = M.inst[id], p = F.pos[id]; if (!x || !p) return { err: 'Diese Position gibt es nicht.' };
+  let q = Number(qty); if (!(q > 0)) return { err: 'Bitte eine Menge angeben.' };
+  if (q >= p.qty - 1e-9) q = p.qty; else q = roundQty(x, q);
+  if (!(q > 0)) return { err: 'Die Menge ist zu klein.' };
+  const free = p.qty - reservedUnits(F, id); if (q > free + 1e-9) return { err: `In offenen Verkaufsorders reserviert – frei sind ${fmt(Math.max(0, free), 4)} Stück.` };
+  return { x, q };
+}
+export function holdPutPos(A, H, id, qty) {
+  const e = soleErr(A, H); if (e) return e;
+  const r = posQty(A, id, qty); if (r.err) return r.err;
+  const X = r2(posValue(id, { qty: r.q })); movePos(A, H, id, r.q); cleanAuto(A);
+  capFlow(H, X, `Einbringung ${r.x.name}`, true);
+  logHist(A, { t: M.t, id, nm: r.x.name, side: `In ${H.name} übertragen`, q: r.q, px: r.x.price, amt: X, fee: 0, pnl: null });
+  logHist(H, { t: M.t, id, nm: r.x.name, side: 'Eingebracht', q: r.q, px: r.x.price, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${fmtQty(r.x, r.q)} ${r.x.name} (${fmtE(X, 0)}) in ${H.name} übertragen.`, 'up', 'info'); ENV.dirty(A); ENV.dirty(H); return null;
+}
+export function holdTakePos(A, H, id, qty) {
+  const e = soleErr(A, H); if (e) return e;
+  const r = posQty(H, id, qty); if (r.err) return r.err;
+  const X = r2(posValue(id, { qty: r.q })), f = backFee(H, X, 'dem Kurswert'); if (f.err) return f.err;
+  payBack(H, f.fee, `Rückübertragung ${r.x.name}`); movePos(H, A, id, r.q); cleanAuto(H);
+  capFlow(H, -X, `Rückübertragung ${r.x.name}`, true);
+  logHist(H, { t: M.t, id, nm: r.x.name, side: `An ${A.name} zurück`, q: r.q, px: r.x.price, amt: X, fee: f.fee, pnl: null });
+  logHist(A, { t: M.t, id, nm: r.x.name, side: `Aus ${H.name} zurück`, q: r.q, px: r.x.price, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${fmtQty(r.x, r.q)} ${r.x.name} aus ${H.name} zurückgeholt. Gebühr ${fmtE(f.fee, 0)} (zahlt die Holding).`, 'up', 'info'); ENV.dirty(A); ENV.dirty(H); return null;
+}
+// Übernommene Firmen
+export function holdPutPe(A, H, coId) {
+  const e = soleErr(A, H); if (e) return e;
+  const co = (A.pe || []).find(c => c.id === String(coId)); if (!co) return 'Dieses Unternehmen gehört dir nicht.';
+  const X = r2(coValue(co)); A.pe.splice(A.pe.indexOf(co), 1); (H.pe || (H.pe = [])).push(co);
+  capFlow(H, X, `Einbringung ${co.name}`, true);
+  logHist(A, { t: M.t, id: co.id, nm: co.name, side: `In ${H.name} eingebracht`, q: 1, px: X, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${co.name} (${fmtE(X, 0)}) gehört jetzt ${H.name}. Quartalsgewinne werden dort mit ${fmt(PE_TAX_HOLD * 100, 0)} % statt ${fmt(PE_TAX * 100, 0)} % besteuert.`, 'up', 'info'); ENV.dirty(A); ENV.dirty(H); return null;
+}
+export function holdTakePe(A, H, coId) {
+  const e = soleErr(A, H); if (e) return e;
+  const co = (H.pe || []).find(c => c.id === String(coId)); if (!co) return 'Dieses Unternehmen gehört nicht der Holding.';
+  const X = r2(coValue(co)), f = backFee(H, X, 'dem Unternehmenswert'); if (f.err) return f.err;
+  payBack(H, f.fee, `Rückübertragung ${co.name}`); H.pe.splice(H.pe.indexOf(co), 1); (A.pe || (A.pe = [])).push(co);
+  capFlow(H, -X, `Rückübertragung ${co.name}`, true);
+  logHist(A, { t: M.t, id: co.id, nm: co.name, side: `Aus ${H.name} zurück`, q: 1, px: X, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${co.name} gehört wieder dir. Gebühr ${fmtE(f.fee, 0)} (zahlt ${H.name}).`, 'up', 'info'); ENV.dirty(A); ENV.dirty(H); return null;
+}
+// Startup (k = 'v') und Bank (k = 'b'): Eigentumsverweis setzen bzw. lösen
+const linkVal = (A, k) => k === 'v' ? Math.max(0, vv0(A) - vxHoldValue(A)) : bv0(A);
+export function holdPutLink(A, H, k) {
+  const e = soleErr(A, H); if (e) return e; if (k !== 'v' && k !== 'b') return 'Unbekannt.';
+  const o = objOf(A, k);
+  if (!o || !objOk(o, k)) return k === 'v' ? (o && o.status === 'public_listed' ? 'Dein Startup ist börsennotiert – übertrage stattdessen die Aktien.' : 'Du hast kein privates Startup.') : 'Du hast keine aktive Bank.';
+  if (payee(A, k) !== A) return `${k === 'b' ? 'Deine Bank gehört' : 'Dein Startup gehört'} schon einer Holding.`;
+  if (linkAcct(H, k)) return `${H.name} besitzt schon ein${k === 'b' ? 'e Bank' : ' Startup'}.`;
+  const X = r2(linkVal(A, k)), nm = k === 'v' ? o.name : o.nm;
+  o.hold = H.hid; H.lnk = Object.assign({ v: null, b: null }, H.lnk, { [k]: A.uid });
+  coreFlow(A, X); capFlow(H, X, `Einbringung ${nm}`, false);
+  logHist(A, { t: M.t, id: '', nm, side: `In ${H.name} eingebracht`, q: 1, px: X, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${nm} (${fmtE(X, 0)}) gehört jetzt ${H.name}. Du steuerst weiter selbst; ${k === 'v' ? 'Gehalt, Secondary und Exit-Erlös' : 'Kapitalerhöhungen und Dividenden'} laufen über die Holding.`, 'up', 'info');
+  ENV.dirty(A); ENV.dirty(H); return null;
+}
+export function holdTakeLink(A, H, k) {
+  const e = soleErr(A, H); if (e) return e; if (k !== 'v' && k !== 'b') return 'Unbekannt.';
+  if (linkAcct(H, k) !== A) return `${H.name} besitzt kein${k === 'b' ? 'e Bank' : ' Startup'} von dir.`;
+  const o = objOf(A, k), X = r2(linkVal(A, k)), nm = k === 'v' ? o.name : o.nm, f = backFee(H, X, `dem ${k === 'v' ? 'Startup' : 'Bank'}wert`); if (f.err) return f.err;
+  payBack(H, f.fee, `Rückübertragung ${nm}`); unlink(A, k);
+  capFlow(H, -X, `Rückübertragung ${nm}`, false); coreFlow(A, -X);
+  logHist(A, { t: M.t, id: '', nm, side: `Aus ${H.name} zurück`, q: 1, px: X, amt: X, fee: 0, pnl: null });
+  ENV.note(A, `${nm} gehört wieder dir. Gebühr ${fmtE(f.fee, 0)} (zahlt ${H.name}).`, 'up', 'info'); ENV.dirty(A); ENV.dirty(H); return null;
+}
+// Veraltete Verweise (Exit, Insolvenz, Neustart des Startups) aufräumen
+function tidyLinks(H) {
+  if (!H.lnk) return; for (const k of ['v', 'b']) if (H.lnk[k] !== null && H.lnk[k] !== undefined && !linkAcct(H, k)) {
+    const A = acctOf(H.lnk[k]), o = objOf(A, k); if (o && o.hold === H.hid) delete o.hold; H.lnk[k] = null; ENV.dirty(H); if (A) ENV.dirty(A);
+  }
+}
+
 /* ---------- Laufende Kosten ---------- */
 // Verwaltungsgebühr einmal je Kalendermonat zur Börseneröffnung (Eigenkapital × 0,1 %, mindestens 500 €)
 export const mgmtFee = H => r2(Math.max(HOLD.mFeeMin, navOf(H) * HOLD.mFee));
@@ -176,6 +326,7 @@ hook('open', () => {
   const mk = monthKey(M.t);
   for (const H of ENV.accounts()) {
     if (!isHold(H) || H.dead) continue;
+    tidyLinks(H);
     if (H.feeM === mk) continue;
     const f = mgmtFee(H); H.cash -= f; ENV.fee(f); book(H, 'fee', -f, 'Verwaltungsgebühr');
     logHist(H, { t: M.t, id: '', nm: 'Verwaltungsgebühr', side: 'Gebühr', q: 1, px: f, amt: f, fee: 0, pnl: null });

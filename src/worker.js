@@ -304,7 +304,11 @@ export class Exchange extends DurableObject {
     else if (!this.credit(A, def.reward, tag)) this.note(A, `${tag} freigeschaltet – die Zentralbank ist leer, daher ohne Prämie.`, '');
   }
   onEvent(A, type, data) {
-    if (A.kind === 'hold') { if (type === 'equity') this.hlazy.add(A.hid); return; } // Holdings: keine Erfolge, Stufen oder Statistiken
+    if (A.kind === 'hold') { // Holdings: keine Erfolge, Stufen oder Statistiken – Übernahme und Börsengang zählen für den Geschäftsführer
+      if (type === 'equity') this.hlazy.add(A.hid);
+      else if (type === 'takeover' || type === 'ipo') { const G = this.accts.get(A.gf); if (G) this.onEvent(G, type, data); }
+      return;
+    }
     if (type === 'trade' || type === 'deriv' || type === 'fund') { A.stats.trades++; A.week.trades++; }
     if (type === 'ach' && data && data.key) this.award(A, data.key);
     if (type === 'trade') { this.award(A, 'first'); if (data && data.limit) { A.stats.limitFills++; if (A.stats.limitFills >= 10) this.award(A, 'limit'); } }
@@ -724,10 +728,10 @@ export class Exchange extends DurableObject {
       else if (t === 'loan') err = E.drawLoan(A, n(b.amt));
       else if (t === 'repay') err = E.repayLoan(A, n(b.id), n(b.amt));
       else if (t === 'breakdep') err = E.breakDeposit(A, n(b.id));
-      else if (t === 'bid') err = E.placeBid(A, { id: String(b.id), prem: n(b.prem), lbo: n(b.lbo) || 0 });
-      else if (t === 'vote') err = E.vote(A, String(b.id), String(b.v));
-      else if (t === 'strat') err = E.setStrategy(A, String(b.co), String(b.k));
-      else if (t === 'ipo') err = E.ipo(A, String(b.co), n(b.frac));
+      else if (t === 'bid') err = E.placeBid(X, { id: String(b.id), prem: n(b.prem), lbo: n(b.lbo) || 0 });
+      else if (t === 'vote') err = E.vote(X, String(b.id), String(b.v));
+      else if (t === 'strat') err = E.setStrategy(X, String(b.co), String(b.k));
+      else if (t === 'ipo') err = E.ipo(X, String(b.co), n(b.frac));
       else if (t === 'auto') err = E.setAuto(A, { id: n(b.id) || 0, tg: String(b.tg), ref: String(b.ref), k: String(b.k), f: n(b.f), oco: !!b.oco, trig: n(b.trig), tm: String(b.tm), dist: n(b.dist) });
       else if (t === 'autodel') err = E.delAuto(A, n(b.id));
       else if (t === 'vfound') err = E.found(A, { model: String(b.model), name: String(b.name || ''), amt: n(b.amt) });
@@ -796,6 +800,12 @@ export class Exchange extends DurableObject {
       else if (t === 'hclose') err = E.holdClose(A, this.holds.get(n(b.hid)));
       else if (t === 'hname') err = E.holdRename(A, this.holds.get(n(b.hid)), String(b.name || '').slice(0, 80));
       else if (t === 'hdrip') err = E.holdDrip(A, this.holds.get(n(b.hid)), !!b.on);
+      else if (t === 'hput') err = E.holdPutPos(A, this.holds.get(n(b.hid)), String(b.id || ''), n(b.qty));
+      else if (t === 'htake') err = E.holdTakePos(A, this.holds.get(n(b.hid)), String(b.id || ''), n(b.qty));
+      else if (t === 'hputpe') err = E.holdPutPe(A, this.holds.get(n(b.hid)), String(b.co || ''));
+      else if (t === 'htakepe') err = E.holdTakePe(A, this.holds.get(n(b.hid)), String(b.co || ''));
+      else if (t === 'hputl') err = E.holdPutLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
+      else if (t === 'htakel') err = E.holdTakeLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
       else err = this.economy(A, b);
       if (X !== A) E.cleanAuto(X);
       if (!err) E.syncTier(A); // Stufe sofort nachziehen (z. B. nach Tagesbonus oder Verkauf am Abend)

@@ -4,7 +4,7 @@ import { burst } from './fx.js';
 export { E };
 
 export const S = {
-  A: null, H: {}, // H: Holdings, an denen der Spieler beteiligt ist (id → Holding) ins: { hints: [], phase: null }, BANK: null, BOARD: [], ME: null,
+  A: null, H: {}, ins: { hints: [], phase: null }, BANK: null, BOARD: [], ME: null, // H: Holdings, an denen der Spieler beteiligt ist (id → Holding)
   lastTick: 0, booted: false, wsOk: false, paused: '',
   UI: {
     route: 'home', back: 'home', mkt: 'stock', sort: 'cap', q: '', newsCat: 'all', newsView: 'feed', range: '1T', pRange: 'Max', cmp: false, candle: false, earn: 'eps', acct: 'cash', authMode: 'login',
@@ -14,6 +14,7 @@ export const S = {
 // Holdings im Browser: Bewertung über ENV.hold (holding.js), gleiche Rechnung wie auf dem Server
 E.ENV.hold = id => S.H[id] || null;
 E.ENV.holds = () => Object.values(S.H);
+E.ENV.acct = uid => S.A && S.A.uid === uid ? S.A : null; // eigenes Konto (Startup/Bank im Eigentum einer Holding)
 export function setHolds(list) { const H = {}; for (const h of list || []) H[h.hid] = E.normalizeHolding(h); S.H = H; if (S.UI.as && !H[S.UI.as]) S.UI.as = null; }
 export function putHold(m) { if (m.del) { delete S.H[m.del]; if (S.UI.as === m.del) S.UI.as = null; } else if (m.hold) S.H[m.hold.hid] = E.normalizeHolding(m.hold); }
 // Depot, mit dem gerade gehandelt wird: privat oder eine Holding, deren Geschäftsführer man ist

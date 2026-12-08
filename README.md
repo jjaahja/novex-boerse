@@ -69,6 +69,10 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Gründungsgebühr 2,5 Mio. €, für jede weitere Holding doppelt so viel. Höchstens 3 Holdings, 4 Wochen Abstand zwischen zwei Gründungen.
   - Laufende Kosten: 0,1 % des Eigenkapitals je Monat. Entnahmen und Auflösung kosten 2 % Ausschüttungsgebühr. Unter 50 Mio. € Eigenkapital darf die Holding nur noch verkaufen.
   - Holdings zählen nicht als Spieler (keine Rangliste, Liga, Stufen oder Erfolge). Dein Anteil zählt mit dem Eigenkapitalwert zu deinem Vermögen; Einlagen und Entnahmen verändern die Rendite nicht, nur die Gebühren.
+  - Einbringen: Wertpapiere (auch Teilmengen, Einstand und Lock-up wandern mit), übernommene Firmen, dein privates Startup und deine Bank – ohne Gebühr und ohne Kursbewegung. Zurückholen kostet 2 % vom aktuellen Wert, bezahlt aus dem Guthaben der Holding.
+  - Startup und Bank steuerst du weiter selbst. Gründergehalt, Secondary- und Exit-Erlöse, Einlagen und Bankdividenden laufen über die Holding; ein Börsengang legt die Gründeraktien in ihr Depot.
+  - Mit „Als Holding handeln“ gibt die Holding Übernahmeangebote ab (eigene 5 %, Finanzierung aus ihrem Guthaben plus LBO-Kredit, kein Wertpapierkredit), stimmt ab, legt Strategien fest und bringt Firmen an die Börse.
+  - Steuervorteil: Gewinne eigener Firmen versteuert die Holding mit 15 % statt 25 %. Die Kartellgrenze (40 % Sektorumsatz) gilt für den ganzen Konzern aus Spieler und Holdings.
 - **Absicherung & Auto-Orders:** Stop-Loss, Take-Profit und Trailing-Stop lassen sich nachträglich für Aktien, ETFs, Anleihen, Hebelprodukte und Fremdwährung einrichten. Teilmengen und OCO sind möglich. Zielkurs, Abstand und erwarteter Gewinn sind live verknüpft, die Linien erscheinen im Chart.
 - **NOVEX Pulse – Social Feed der Börse:**
   - Strukturierte Posts (max. 240 Zeichen): Aktie, Haltung (Bullish, Bearish, Beobachte), optional „Position verifizieren“ (echter Positionswert als Badge) und „Investitionsabsicht ankündigen“. Eigene Ansicht „Pulse“ und ein Abschnitt in jeder Aktien-Detailansicht.
@@ -357,7 +361,7 @@ Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seiten
 - `public/credit.js`: Wertpapierkredit, Margin Call, Unternehmenskredit.
 - `public/ma.js`: Beteiligungen, Übernahmen, eigene Unternehmen, Börsengang.
 - `public/company.js`: gemeinsames Unternehmens-Fundament (Sektor-Umsätze, Peer-Multiples, Rivalen-Profile, Index-Bereinigung).
-- `public/holding.js`: Holdings der Spieler (Gründung, Kapital, Bewertung, Verwaltungsgebühr). Holdings liegen in einer eigenen Tabelle `holdings`.
+- `public/holding.js`: Holdings der Spieler (Gründung, Kapital, Bewertung, Verwaltungsgebühr, Einbringen und Zurückholen von Wertpapieren, Firmen, Startup und Bank). Holdings liegen in einer eigenen Tabelle `holdings`.
 - `public/venture.js`: Startup-Simulation (Ventures); `public/venture-play.js` und `public/venture-ops.js`: reine Spielregeln (Launches, Gründer-Alltag, Betrieb, Krisen, Board).
 - `docs/ARCHITEKTUR.md`: Architektur und Umsetzungsplan.
 - Diese Module laufen im Browser (Vorschauen) und im Worker (verbindliche Ausführung) identisch.
