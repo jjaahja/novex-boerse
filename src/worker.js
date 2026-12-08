@@ -220,7 +220,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [] }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {} }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;

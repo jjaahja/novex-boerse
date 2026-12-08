@@ -21,6 +21,7 @@ function announce(x, k) {
       ENV.note(A, `${x.name}: Kapitalerhöhung – du erhältst Bezugsrechte für ${fmt(p.qty / n, 2)} neue Aktien zu je ${fmtE(S)}. Ausüben bis ${fDate(exp).slice(0, 6)} (Übersicht → Kapitalmaßnahmen).`, 'tier', 'money'); ENV.dirty(A); }
     addNews(`${x.name} kündigt Kapitalerhöhung an: 1 neue Aktie je ${n} alte zu ${fmtE(S)} (${fmt((1 - S / P) * 100, 0)} % Abschlag)`, -1, [x.id], { cat: 'corp' });
     setWhy(x, `Kapitalerhöhung: Kurs um den Wert des Bezugsrechts angepasst`, terp / P - 1);
+    if (ENV.shortRights) ENV.shortRights(x, P - terp, `${x.name}: Kapitalerhöhung`); // Leerverkäufer gleichen den Bezugsrechtswert aus
   } else {
     const prem = rnd(CORP.prem[0], CORP.prem[1]), Pt = r2(P * (1 + prem)), o = { id: D.seq++, x: x.id, k, Pt, P0: P, t: M.t, exp }; D.list.push(o);
     x.f *= 1.02; x.price = x.f * Math.exp(x.tr || 0);

@@ -34,7 +34,7 @@ export function render(id) {
     <div class="chart-wrap"><canvas id="d-chart" class="chart" aria-label="Kursverlauf"></canvas></div><p class="note chart-tip">Gedrückt halten und ziehen: Veränderung zwischen zwei Zeitpunkten messen.</p>
     <div class="ranges">${S.A.pos[id] && S.A.pos[id].t0 ? `<button data-a="drange" data-v="Kauf" class="${U.range === 'Kauf' ? 'on' : ''}">Seit Kauf</button>` : ''}${RANGES.map(r => `<button data-a="drange" data-v="${r[0]}" class="${U.range === r[0] ? 'on' : ''}">${r[1]}</button>`).join('')}<span class="sp"></span><button data-a="dmarks" id="d-mk" class="${U.marks !== false ? 'on' : ''}" aria-pressed="${U.marks !== false}" hidden>Meine Marker</button><button data-a="dcandle" class="${U.candle ? 'on' : ''}" aria-pressed="${U.candle}">Kerzen</button></div>
     <div class="btns" style="margin:22px 0 8px" id="d-act">${actionsHTML(x)}</div>
-    ${E.isTradable(x) || x.cls === 'fund' ? `<div class="thumbbar" aria-label="Schnell handeln"><button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${S.A.pos[x.id] ? `<button class="btn dnf" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}</div><div class="thumbpad" aria-hidden="true"></div>` : ''}
+    ${E.isTradable(x) || x.cls === 'fund' ? `<div class="thumbbar" aria-label="Schnell handeln">${S.A.shorts && S.A.shorts[x.id] ? `<button class="btn" data-a="dcover" data-v="${x.id}">Eindecken</button>` : `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>`}${S.A.pos[x.id] ? `<button class="btn dnf" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}</div><div class="thumbpad" aria-hidden="true"></div>` : ''}
     <section class="sec" id="d-auto-sec" hidden><h2>Absicherung & Auto-Orders ${info('autosl')}</h2><div id="d-auto"></div></section>
     <div id="d-hint"></div>
     ${x.cls === 'stock' ? `<section class="sec" id="d-own-sec" style="margin-top:16px"><h2>Beteiligung & Übernahme ${info('owner')}</h2><div id="d-own"></div></section>` : ''}
@@ -64,7 +64,8 @@ document.addEventListener('pointerup', ev => {
 }, { passive: true });
 function actionsHTML(x) {
   const p = S.A.pos[x.id], lever = (x.cls === 'stock' || x.cls === 'index' || x.cls === 'cmd' || x.cls === 'fx') ? `<button class="btn ghost" data-a="dlever" data-v="${x.id}">Mit Hebel handeln</button>` : '';
-  if (E.isTradable(x) || x.cls === 'fund') return `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>${p ? `<button class="btn ghost" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}${p && !E.autoBlocked(x) ? `<button class="btn ghost" data-a="dauto" data-v="${x.id}">Absichern</button>` : ''}${x.cls !== 'bond' ? `<button class="btn ghost" data-a="dplan" data-v="${x.id}">Sparplan</button>` : ''}${x.cls === 'stock' ? lever : ''}`;
+  const sh = S.A.shorts && S.A.shorts[x.id], shortBtn = sh ? `<button class="btn ghost" data-a="dcover" data-v="${x.id}">Eindecken</button>` : !p && (x.cls === 'stock' || x.cls === 'etf') && (S.A.lic || 0) >= E.SHORT.lic && !(x.player && x.player === S.A.uid) ? `<button class="btn ghost" data-a="dshort" data-v="${x.id}">Leerverkauf</button>` : '';
+  if (E.isTradable(x) || x.cls === 'fund') return `${sh ? '' : `<button class="btn" data-a="dbuy" data-v="${x.id}">Kaufen</button>`}${p ? `<button class="btn ghost" data-a="dsell" data-v="${x.id}">Verkaufen</button>` : ''}${shortBtn}${p && !E.autoBlocked(x) ? `<button class="btn ghost" data-a="dauto" data-v="${x.id}">Absichern</button>` : ''}${x.cls !== 'bond' ? `<button class="btn ghost" data-a="dplan" data-v="${x.id}">Sparplan</button>` : ''}${x.cls === 'stock' ? lever : ''}`;
   if (x.cls === 'cmd') { const etc = E.byCls('etf').find(e => e.comp.length === 1 && e.comp[0].id === x.id); return (etc ? `<button class="btn" data-go="i-${etc.id}">${esc(x.name)}-ETC kaufen</button>` : `<button class="btn" data-go="i-CMDX">Rohstoff-ETF kaufen</button>`) + lever; }
   if (x.cls === 'index') return `<button class="btn" data-go="i-WLTX">WELTIX-ETF kaufen</button>${lever}`;
   if (x.cls === 'fx') return `<button class="btn" data-a="dfx">Währung tauschen</button>${lever}`;
@@ -242,6 +243,8 @@ actions.adel = async el => { const id = +el.dataset.id; if (S.confirmAuto !== id
 const pinsOf = x => E.M.news.filter(n => n.eff !== null && n.eff !== undefined && Math.abs(n.eff) >= 0.008 && (n.id === x.id || (n.ids && n.ids.includes(x.id)))).slice(0, 40).map(n => ({ t: n.t, eff: n.eff, txt: n.txt }));
 actions.dmarks = el => { S.UI.marks = S.UI.marks === false; el.classList.toggle('on', S.UI.marks !== false); el.setAttribute('aria-pressed', S.UI.marks !== false); S.redraw(); };
 actions.dsell = el => openOrder(el.dataset.v, 'sell');
+actions.dshort = el => openOrder(el.dataset.v, 'short');
+actions.dcover = el => openOrder(el.dataset.v, 'cover');
 actions.dlever = el => { S.UI.dv.und = el.dataset.v; S.UI.mkt = 'lever'; S.go('markt'); };
 actions.dplan = el => { S.UI.acct = 'plans'; S.planPre = el.dataset.v; S.go('konto'); };
 actions.dfx = () => { S.UI.acct = 'fx'; S.go('konto'); };

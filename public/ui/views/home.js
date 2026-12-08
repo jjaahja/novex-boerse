@@ -47,6 +47,7 @@ export function render() {
     <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
     <div class="figs" id="h-figs" style="margin-top:18px"></div>
     <section class="sec" style="margin-top:8px"><h2>Depot <span class="sp"></span></h2><div class="rows" id="h-pos"></div></section>
+    <div id="h-sh"></div>
     <section class="sec" id="h-der-sec" hidden><h2>Hebelprodukte ${info('lever')}</h2><div class="rows" id="h-der"></div></section>
   </div>
   <aside class="stack">
@@ -69,6 +70,7 @@ export function update() {
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
   const co = coHTML(A), hco = $('#h-co'); if (hco.dataset.k !== co) { hco.dataset.k = co; hco.innerHTML = co; }
+  const sh = shHTML(A), hsh = $('#h-sh'); if (hsh.dataset.k !== sh) { hsh.dataset.k = sh; hsh.innerHTML = sh; }
   const td = todayDelta(A), nav = unitNav(A, T), cd = core ? coreToday(A) : null;
   if (core) $('#h-delta').innerHTML = cd ? `<span class="${sc(cd.abs)}">${signE(cd.abs)} (${pctS(cd.rel)})</span> <span class="fg2">heute</span> &nbsp;·&nbsp; <span class="${sc(cd.since)}">${pctS(cd.since)}</span> <span class="fg2">${A.tw2 && A.tw2.t0 ? 'seit ' + fDate(A.tw2.t0).slice(0, 6) : 'seit Start'} ${info('twr')}</span>` : '<span class="fg2">Die Messung startet mit dem nächsten Verlaufspunkt (spätestens in 15 Minuten).</span>';
   else $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${signE(td.abs)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
@@ -121,6 +123,16 @@ function coHTML(A) {
       return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><b style="color:var(--fg)">${esc(x.name)}</b><br><span class="small" style="display:inline">Bezugsrecht 1 : ${o.n} · ${fmt(c.q, 2)} neue Aktien zu ${fmtE(c.S)} · Wert ${fmtE(val)} · bis ${bis}</span></span><b style="flex:none"><button class="btn sm" data-a="corp" data-v="${c.o}">Ausüben (${fmtE(pay, 0)})</button></b></div>`; }
     return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><b style="color:var(--fg)">${esc(x.name)}</b><br><span class="small" style="display:inline">Rückkauf bis ${fmt(c.q, 2)} Aktien zu ${fmtE(c.Pt)} (<span class="${sc(c.Pt - x.price)}" style="display:inline">${pctS(c.Pt / x.price - 1, 1)}</span> zum Kurs) · bis ${bis}</span></span><b style="flex:none"><button class="btn sm" data-a="corp" data-v="${c.o}">Annehmen (${fmtE(c.Pt * c.q, 0)})</button></b></div>`;
   }).join('')}</div><p class="note" style="margin:6px 0 0">Nicht ausgeübte Bezugsrechte verkauft die Bank zum Fristende automatisch (3 % Abschlag).</p></section>`;
+}
+// Leerverkäufe: offene Short-Positionen mit Ergebnis und Leihgebühr (nur sichtbar, wenn vorhanden)
+function shHTML(A) {
+  const ids = A.shorts ? Object.keys(A.shorts) : []; if (!ids.length) return '';
+  const lock = E.shortLock(A);
+  return `<section class="sec"><h2>Leerverkäufe ${info('short')}</h2><div class="lines">${ids.map(id => {
+    const x = E.I(id), h = A.shorts[id]; if (!x) return '';
+    const val = h.q * E.settleVal(x, x.price), pl = h.c - val;
+    return `<div style="gap:12px"><span style="display:block;min-width:0;text-align:left"><button class="link" data-go="i-${x.id}"><b style="color:var(--fg)">${esc(x.name)}</b></button><br><span class="small" style="display:inline">${fmtQty(x, h.q)} · Einstieg ${fmtPx(x, h.c / h.q)} · jetzt ${fmtPx(x, x.price)} · <span class="${sc(pl)}" style="display:inline">${signE(pl)}</span> · Leihe ${fmt(E.lendRate(x) * 100, 2)} % p. a.${x.halted ? ' · <span class="amb" style="display:inline">ausgesetzt</span>' : ''}</span></span><b style="flex:none"><button class="btn sm ghost" data-a="dcover" data-v="${x.id}">Eindecken</button></b></div>`;
+  }).join('')}</div><p class="note" style="margin:6px 0 0">Als Sicherheit gesperrt: ${fmtE(lock, 0)}.${A.shw ? ' <b class="amb">Deine Sicherheiten werden knapp – steigt der Kurs weiter, deckt die Bank zwangsweise ein.</b>' : ''}</p></section>`;
 }
 actions.corp = async el => { el.disabled = true; await act({ type: 'corp', o: +el.dataset.v }); update(); };
 actions.mwatch = () => { S.UI.mkt = 'watch'; S.go('markt'); };

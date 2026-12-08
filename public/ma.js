@@ -116,6 +116,7 @@ function complete(A, x, b, accts, accept) {
   if (M.sec.pre) delete M.sec.pre[x.id];
   if (M.sec.rumors) M.sec.rumors = M.sec.rumors.filter(r => r.id !== x.id);
   if (M.sec.pol) for (const e of M.sec.pol) if (e.id2 === x.id) e.done = true;
+  if (ENV.shortTakeover) ENV.shortTakeover(x, P);
   M.ids = M.ids.filter(id => id !== x.id); x.delisted = { t: M.t, by: A.name, P }; x.gov = null; M.idsV++;
   recomputeDerived();
   // Eigenes Unternehmen anlegen
