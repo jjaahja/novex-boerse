@@ -145,7 +145,8 @@ export const siteFactor = n => 1.15 - 0.06 * clamp(n || 1, 1, SITES.max);
 
 /* ---------- A3: Betrieb – Lieferkette (CapEx) bzw. Server-Vertrag (Hyperscale) ---------- */
 export const SUPPLY_CMD = { deeptech: 'COPR', cleantech: 'COPR' };
-export const ORDER = { lead: { deeptech: 7, cleantech: 9 }, auto: 1.05, hold: 0.02 };
+export const ORDER = { lead: { deeptech: 1, cleantech: 2 }, // Lieferzeit der Bauteile in Handelstagen
+  auto: 1.05, hold: 0.02 };
 export const SRV = { od: { name: 'On-Demand', desc: 'Flexibel: hält jeden Ansturm aus, kostet aber mehr Marge.', gm: -0.02, spike: 0.1 }, res: { name: 'Reserviert', desc: 'Günstige Fixkapazität: bessere Marge, aber bei Launch-Spikes am Limit.', gm: 0.03, spike: -0.15 } };
 
 /* ---------- C2: Krisen-Ketten (mehrstufige Storylines mit Fristen) ---------- */
