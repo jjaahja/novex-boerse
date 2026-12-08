@@ -364,6 +364,23 @@ function macroNews(sec) {
 }
 
 export const HALT_MSG = 'Der Handel ist vom Betreiber vorübergehend ausgesetzt.';
+// Volatilitätsunterbrechung (Circuit Breaker) je Aktie: Bewegt sich der Kurs seit Eröffnung bzw. letzter Auktion um mehr als die Bandbreite,
+// ruht der Handel VU.min Minuten. Kursimpulse in der Pause werden gesammelt und in der Eröffnungsauktion auf einmal wirksam (höchstens 2 Bänder).
+// Die Pause endet immer nach Zeit (kein Festhängen bei illiquiden Werten); ab der 3. Unterbrechung am Tag doppelte Bandbreite.
+export const VU = { min: 10, k: 4, lo: 0.06, hi: 0.2, maxDay: 3 };
+export const vuBand = x => clamp(VU.k * (x.vol || 0.3) / Math.sqrt(252), VU.lo, VU.hi) * ((x.hn || 0) >= VU.maxDay - 1 ? 2 : 1);
+export const isHalted = x => !!(x && x.halt && x.halt > M.t);
+export const haltMsg = x => `${x.name}: Volatilitätsunterbrechung bis ${fTime(x.halt)} Uhr. Danach Eröffnungsauktion – Limit-Orders kannst du schon aufgeben.`;
+function vuReopen(x) {
+  const b = vuBand(x), a = clamp(x.ha || 0, -2 * b, 2 * b); x.f *= Math.exp(a); x.price = x.f * Math.exp(x.tr); x.hr = x.price; x.halt = 0; x.ha = 0;
+  addNews(`${x.name}: Handel nach Volatilitätsunterbrechung wieder aufgenommen – Auktionskurs ${fmtPx(x, x.price)} (${pct(a, 1)})`, a > 0.002 ? 1 : a < -0.002 ? -1 : 0, [x.id], { cat: 'vu' });
+}
+function vuCheck(x) {
+  const ref = x.hr || x.do || x.pc; if (!(ref > 0) || !M.isOpen) return; const mv = x.price / ref - 1;
+  if (Math.abs(mv) < vuBand(x)) return;
+  x.halt = M.t + VU.min * MIN; x.ha = 0; x.hn = (x.hn || 0) + 1;
+  addNews(`Volatilitätsunterbrechung bei ${x.name} nach ${pct(mv, 1)} – Handel ruht ${VU.min} Minuten, danach Auktion`, mv > 0 ? 1 : -1, [x.id], { cat: 'vu' });
+}
 /* ---------- Zeitfortschritt ---------- */
 // Bringt den Markt auf Berliner Ortszeit `target`. Live in Sekundenschritten, Nachholen in Minuten- bzw. 15-Minuten-Schritten.
 export function advanceTo(target) {
@@ -403,7 +420,8 @@ function step(dtMs) {
   for (const x of byCls('stock')) {
     let r = x.beta * rm + sec[x.sector] + x.idv * VS * vm * sq * heavy() - 0.5 * x.var * vm * vm * dy;
     if (Math.random() < dm / (SESSION * 30)) r += companyNews(x);
-    sret[x.id] = r; x.f *= Math.exp(r); x.tr *= td; x.liq += (1 - x.liq) * lq; x.price = x.f * Math.exp(x.tr);
+    if (x.halt) { if (M.t >= x.halt) vuReopen(x); else { x.ha = (x.ha || 0) + r; sret[x.id] = 0; x.liq += (1 - x.liq) * lq; continue; } } // Pause: Kurs steht, Impulse sammeln
+    sret[x.id] = r; x.f *= Math.exp(r); x.tr *= td; x.liq += (1 - x.liq) * lq; x.price = x.f * Math.exp(x.tr); vuCheck(x);
   }
   const csec = {}; for (const k in CSECT) csec[k] = SIG_C * VSC * vm * sq * gauss() + (rp.tilt[k] || 0) * dy;
   for (const x of byCls('cmd')) {
@@ -504,7 +522,7 @@ function openDay() {
   run('gap', days); // Marktphase, Quartalszahlen, Dividenden – wirken als Eröffnungslücke
   recomputeDerived();
   overnightDerivs(days);
-  for (const x of all()) { x.pc = x.cD.length ? x.cD[x.cD.length - 1][4] : x.price; x.do = x.price; x.hi = x.price; x.lo = x.price; x.dv = 0; x.dt = 0; x.lc = x.price; }
+  for (const x of all()) { if (x.halt) { x.f *= Math.exp(clamp(x.ha || 0, -0.4, 0.4)); x.price = x.f * Math.exp(x.tr || 0); x.halt = 0; x.ha = 0; } if (x.hn || x.hr) { x.hn = 0; x.hr = 0; } x.pc = x.cD.length ? x.cD[x.cD.length - 1][4] : x.price; x.do = x.price; x.hi = x.price; x.lo = x.price; x.dv = 0; x.dt = 0; x.lc = x.price; }
   M.isOpen = true;
   bondEvents();
   run('open', days); // Zinsen, Festgeld, Sparpläne
@@ -663,6 +681,7 @@ export function depValue(A) { let v = 0; if (A.deps) for (const d of A.deps) v +
 export function totals(A) {
   let sec = 0, der = 0, pend = 0;
   for (const id in A.pos) sec += posValue(id, A.pos[id]);
+  if (A.co) for (const c of A.co) if (c.k === 'r') { const x = M.inst[c.x]; if (x) sec += Math.max(0, x.price - c.S) * c.q; } // Bezugsrechte (corp.js)
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
   const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0;
@@ -694,6 +713,7 @@ export function maxBuyQty(x, budget, limitPx, A, noFee) {
 // Sofortige Ausführung zum Marktpreis ohne Orderbuch-Eintrag (Sparplan, Dividenden-Wiederanlage, Zwangsverkauf)
 export function executeMarket(A, x, side, qty, o = {}) {
   if (side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return null; // Lock-up nach dem Börsengang
+  if (isHalted(x)) return null; // Volatilitätsunterbrechung: Sparplan, Stop, Zwangsverkauf warten auf die Auktion
   const e = estimateExchange(x, side, qty, 0, A, o.noFee); if (!e.q) return null;
   const dir = side === 'buy' ? 1 : -1;
   applyTrade(x, dir, e.Q, true);
@@ -746,6 +766,7 @@ export function placeOrder(A, s) {
   const needL = s.type === 'limit' || s.type === 'stoplimit', needS = s.type === 'stop' || s.type === 'stoplimit';
   if (needL && !okNum(s.limit, 1e9)) return 'Bitte ein gültiges Limit eingeben.';
   if (needS && !okNum(s.stop, 1e9)) return 'Bitte einen gültigen Stoppkurs eingeben.';
+  if (s.type === 'market' && isHalted(x)) return haltMsg(x);
   if (s.type === 'market' && !M.isOpen) return 'Die Börse ist geschlossen. Market-Orders gehen nur von 08:00 bis 22:00 Uhr; Limit- und Stop-Orders kannst du jetzt schon aufgeben.';
   if (needS) { if (s.side === 'buy' && s.stop <= x.price) return 'Stop-Buy muss über dem aktuellen Kurs liegen.'; if (s.side === 'sell' && s.stop >= x.price) return 'Stop-Loss muss unter dem aktuellen Kurs liegen.'; }
   if (A.orders.filter(isOpen).length >= 50) return 'Maximal 50 offene Orders.';
@@ -769,7 +790,7 @@ export function placeOrder(A, s) {
 function processOrders() {
   for (const A of ENV.accounts()) for (const o of A.orders) {
     if (!isOpen(o) || o.type === 'fund') continue;
-    const x = I(o.iid);
+    const x = I(o.iid); if (isHalted(x)) continue; // in der Pause nichts ausführen – Orders warten auf die Auktion
     if (o.type === 'stop' || o.type === 'stoplimit') {
       if (!(o.side === 'buy' ? x.price >= o.stop : x.price <= o.stop)) continue;
       o.type = o.type === 'stop' ? 'market' : 'limit'; o.note = 'Stopp ausgelöst ' + fTime(M.t); ENV.note(A, `Stopp ausgelöst: ${x.name} bei ${fmtPx(x, x.price)}`, ''); ENV.dirty(A);
@@ -951,6 +972,7 @@ export function openDeriv(A, d) {
   if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
   const u = M.inst[d.und];
   if (!isUnd(u)) return 'Ungültiger Basiswert.';
+  if (isHalted(u)) return haltMsg(u);
   if (!M.isOpen) return 'Hebelprodukte sind nur zu Börsenzeiten handelbar (täglich 08:00–22:00).';
   if (A.derivs.length >= 50) return 'Maximal 50 offene Hebelpositionen.';
   const L = LIC[A.lic || 0], av = availCash(A, undefined, true); // Hebelprodukte nur mit eigenem Geld
@@ -1012,6 +1034,7 @@ export function closeDeriv(A, pid, frac, reason) {
   if (M.halt && !reason) return HALT_MSG;
   const p = A.derivs.find(p => p.pid === pid); if (!p) return 'Position nicht gefunden.';
   const u = I(p.und); frac = clamp(+frac || 0, 0, 1); if (!(frac > 0)) return 'Ungültiger Anteil.';
+  if (!reason && isHalted(u)) return haltMsg(u);
   let payout = 0, costPart = p.cost * frac, px = 0, q = 0, cs = null; const S0 = u.price;
   if (p.kind === 'fac') {
     let n = Math.round(p.n * frac); if (n < 1) n = Math.min(1, p.n); frac = n / p.n; costPart = p.cost * frac;

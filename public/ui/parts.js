@@ -24,7 +24,7 @@ function moved(x) {
 export function row(x, o = {}) {
   const c = chg(x), right = o.right || `<b>${fmtPx(x, x.price)}</b><small class="${sc(c)}">${pctS(c)}</small>`, m = moved(x);
   const cls = o.tint && Math.abs(c) > 1e-9 ? (c > 0 ? ' tone-up' : ' tone-dn') : '';
-  return `<button class="r${cls}" data-go="i-${x.id}">${av(x)}<span style="min-width:0"><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${esc(o.sub || subOf(x))}</span></span>${o.noSpark ? '<span></span>' : spark(x)}<span class="val${m > 0 ? ' flash-up' : m < 0 ? ' flash-dn' : ''}">${right}</span></button>`;
+  return `<button class="r${cls}" data-go="i-${x.id}">${av(x)}<span style="min-width:0"><span class="nm" style="display:block">${esc(x.name)}</span><span class="sub" style="display:block">${E.isHalted(x) ? '<span class="pill warn">Handelspause</span> ' : ''}${esc(o.sub || subOf(x))}</span></span>${o.noSpark ? '<span></span>' : spark(x)}<span class="val${m > 0 ? ' flash-up' : m < 0 ? ' flash-dn' : ''}">${right}</span></button>`;
 }
 // „Warum bewegt sich der Kurs?“ – Grund von heute oder Einordnung gegenüber Markt und Branche
 export function whyText(x) {

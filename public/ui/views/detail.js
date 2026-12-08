@@ -83,7 +83,8 @@ export function update(id) {
   const x = E.I(id), A = S.A, U = S.UI; if (!x || x.delisted) return;
   const c = chg(x); flap($('#d-px'), fmtPx(x, x.price)); // Fallblatt: nur geänderte Ziffern klappen um
   { const d = x.price - x.pc, abs = x.cls === 'bond' ? fmt(Math.abs(d), 2) + ' Pkt.' : fmtPx(x, Math.abs(d)); $('#d-ch').innerHTML = `<span class="${sc(c)}">${d > 0 ? '+' : d < 0 ? '−' : ''}${abs} (${pctS(c)})</span> <span class="fg2">heute ${info('today')}</span>`; }
-  $('#d-why').innerHTML = `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
+  const co = (E.M.co ? E.M.co.list : []).find(o => o.x === x.id), coT = co ? (co.k === 'r' ? `<b>Kapitalerhöhung ${info('corp')}</b><span>1 neue Aktie je ${co.n} alte zu ${fmtE(co.S)} · Bezug bis ${fDate(co.exp).slice(0, 6)}${(S.A.co || []).some(c => c.o === co.id) ? ' · deine Rechte: Übersicht → Kapitalmaßnahmen' : ''}</span><br>` : `<b>Aktienrückkauf ${info('corp')}</b><span>Angebot zu ${fmtE(co.Pt)} je Aktie bis ${fDate(co.exp).slice(0, 6)}${(S.A.co || []).some(c => c.o === co.id) ? ' · annehmen unter Übersicht → Kapitalmaßnahmen' : ''}</span><br>`) : '';
+  $('#d-why').innerHTML = coT + (E.isHalted(x) ? `<b class="amb">Volatilitätsunterbrechung ${info('vu')}</b><span>Handel ruht bis ${fTime(x.halt)} Uhr, danach Eröffnungsauktion. Limit-Orders werden dann zum Auktionskurs geprüft.</span><br>` : '') + `<b>Warum?</b><span>${esc(whyText(x))}</span>`;
   if (S.ensureHist) S.ensureHist(x.id);
   const sb = U.range === 'Kauf' && A.pos[x.id] && A.pos[x.id].t0 ? sinceBars(x, A.pos[x.id].t0, null) : null, b = sb ? sb.bars : bars(x, U.range), hourly = sb ? sb.gran === 'hour' : U.range === '1W' && b.length && b.length > 7, p = A.pos[x.id], showMk = p && U.marks !== false;
   const mk = $('#d-mk'); if (mk) mk.hidden = !p;

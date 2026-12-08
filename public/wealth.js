@@ -6,7 +6,18 @@ import { ownerLevel, nextTradingDay } from './events.js';
 const monthKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 const okNum = (v, lo, hi) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
 export const FX_PAIR = { USD: 'EURUSD', CHF: 'EURCHF', GBP: 'EURGBP' };
-export const tierOf = T => { let t = 0; TIERS.forEach((x, i) => { if (T >= x.min) t = i; }); return t; };
+// Stufen ab „Mogul“: Vermögen UND Meilenstein (Erfolge, Startup/Bank, Liga, Pulse, Saison, Duelle)
+const listed = A => !!(A.venture && A.venture.status === 'public_listed');
+const lw = A => (A.stats && A.stats.leagueWins) || 0;
+export const TIER_REQ = {
+  5: A => Object.keys(A.ach || {}).length >= 15,
+  6: A => listed(A) || !!A.bk,
+  7: A => lw(A) >= 3 && !!A.pu && A.pu.cred >= 60,
+  8: A => (A.hof || 0) >= 1 || (A.duelW || 0) >= 10,
+  9: A => listed(A) && !!A.bk && lw(A) >= 10
+};
+export const tierReq = (A, i) => !TIER_REQ[i] || !A || TIER_REQ[i](A);
+export const tierOf = (T, A) => { let t = 0; TIERS.forEach((x, i) => { if (T >= x.min) t = i; }); if (A) for (let i = 5; i <= t; i++) if (!tierReq(A, i)) { t = i - 1; break; } return t; }; // jede Stufe ab 5 verlangt auch die Meilensteine aller Stufen darunter
 
 /* ---------- Tagesabschluss bei Börseneröffnung ---------- */
 hook('open', days => {
@@ -57,7 +68,7 @@ export function nextPlanDate(pl, from) {
 // sonst bleibt die Stufe abends, am Wochenende oder direkt nach dem Start bis zum nächsten Handelstag stehen.
 export function syncTier(A, T) {
   if (!A || !A.agg) return; if (T === undefined) T = totals(A).total;
-  const t = tierOf(T); if (t !== (A.tier || 0)) { A.tier = t; ENV.dirty(A); }
+  const t = tierOf(T, A); if (t !== (A.tier || 0)) { A.tier = t; ENV.dirty(A); }
   if (t > (A.tierMax || 0)) { for (let i = (A.tierMax || 0) + 1; i <= t; i++) ENV.event(A, 'tier', { tier: i }); A.tierMax = t; ENV.dirty(A); }
 }
 hook('mark', (A, T) => {

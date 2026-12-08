@@ -163,7 +163,8 @@ async function applyTickInner(m) {
   S.seq = m.seq;
   Object.assign(M, { t: m.t, isOpen: m.isOpen, lv: m.lv, r: m.r, slope: m.slope, U: m.U, week: m.week, lastClose: m.lastClose, eqMark: m.eqMark });
   if (m.idsV !== undefined && M.idsV !== undefined && m.idsV !== M.idsV) { await loadState(); update(); return; } // Börsengang oder Delisting
-  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'halt']) if (m[k] !== undefined) M[k] = m[k];
+  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'halt', 'ch']) if (m[k] !== undefined) M[k] = m[k];
+  if (m.du !== undefined) M.du = Object.assign(M.du || { seq: 0, log: [] }, { list: m.du }); if (m.co !== undefined) M.co = Object.assign(M.co || { seq: 0 }, { list: m.co });
   if (m.mac) M.mac = m.mac.h ? m.mac : Object.assign({}, m.mac, { h: (M.mac && M.mac.h) || [] });
   if (m.bank) S.BANK = m.bank;
   for (const id in m.d) {
@@ -171,7 +172,7 @@ async function applyTickInner(m) {
     const p = a[0]; x.price = p; x.lc = p; x.dv = a[1]; x.dt = a[2];
     const ex = m.x[id], k = a.length > 3 ? [m.kb, a[3], a[4], a[5], p, a[6]] : ex && ex.k;
     if (ex) {
-      for (const key of ['do', 'pc', 'hi', 'lo', 'why', 'eps', 'fin', 'comp', 'ts', 'dirty', 'acc', 'mdur', 'ytm', 'tri', 'spr', 'idio', 'matured', 'ci', 'nav', 'prem', 'ff']) if (key in ex) x[key] = ex[key];
+      for (const key of ['do', 'pc', 'hi', 'lo', 'halt', 'why', 'eps', 'fin', 'comp', 'ts', 'dirty', 'acc', 'mdur', 'ytm', 'tri', 'spr', 'idio', 'matured', 'ci', 'nav', 'prem', 'ff']) if (key in ex) x[key] = ex[key];
       if (ex.tn) { x.ts = ex.tn.concat(x.ts || []).slice(0, 8); }
       if ('lq' in ex) x.liq = ex.lq;
       if (ex.k0) { putCandle(x.c1, ex.k0, 900); feedHour(x, ex.k0); }

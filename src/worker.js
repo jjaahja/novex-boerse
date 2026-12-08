@@ -127,6 +127,7 @@ export class Exchange extends DurableObject {
       event: (A, type, data) => this.onEvent(A, type, data),
       week: w => this.settleLeague(w),
       pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false), // Zinsen aus der Reserve (Rendite, keine Einzahlung)
+      reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true), // Prämie aus der Reserve (z. B. Wochen-Challenge) – zählt nicht als Rendite
       collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } }
     });
     for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
@@ -200,8 +201,8 @@ export class Exchange extends DurableObject {
       if (k && k[0] !== kb) ex.k = k;
       if (k && c.k[id] !== undefined && c.k[id] !== k[0] && x.c1.length > 1) ex.k0 = x.c1[x.c1.length - 2]; // gerade abgeschlossene Minute
       if (k) c.k[id] = k[0];
-      const slow = [x.do, x.pc, x.hi, x.lo, Math.round(x.liq * 100), x.why ? x.why.t : 0, x.eps, x.cD.length ? x.cD[x.cD.length - 1][0] : 0].join('|');
-      if (c.s[id] !== slow) { c.s[id] = slow; Object.assign(ex, { do: x.do, pc: x.pc, hi: x.hi, lo: x.lo, lq: x.liq, why: x.why, eps: x.eps, cd: x.cD[x.cD.length - 1] }); }
+      const slow = [x.do, x.pc, x.hi, x.lo, Math.round(x.liq * 100), x.why ? x.why.t : 0, x.eps, x.cD.length ? x.cD[x.cD.length - 1][0] : 0, x.halt || 0].join('|');
+      if (c.s[id] !== slow) { c.s[id] = slow; Object.assign(ex, { do: x.do, pc: x.pc, hi: x.hi, lo: x.lo, lq: x.liq, why: x.why, eps: x.eps, cd: x.cD[x.cD.length - 1], halt: x.halt || 0 }); }
       // Umsätze: nur die seit dem letzten Takt neuen (meist einer)
       const lastT = c.ts[id] || 0, nt = []; for (const t of x.ts) { if (t[0] <= lastT || nt.length >= 4) break; nt.push(t); } if (x.ts.length) c.ts[id] = x.ts[0][0];
       if (nt.length) ex.tn = nt;
@@ -215,7 +216,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, halt: !!M.halt }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [] }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -226,7 +227,7 @@ export class Exchange extends DurableObject {
     const M = E.M, inst = {};
     // lange Verläufe lädt die Detailansicht bei Bedarf (/api/hist); die kurzen Reihen gehen kompakt mit (public/pack.js, der Browser entpackt)
     for (const id in M.inst) { const x = M.inst[id], dec = E.dig(x) + 1; inst[id] = Object.assign({}, x, { c1: packSeries(x.c1.slice(-120), dec), cH: [], cD: packSeries(x.cD.slice(-30), dec), ts: x.ts.slice(0, 8) }); }
-    return Object.assign({}, M, { inst, sec: undefined, seq: this.seq || 0 }); // Geheimnisse (Überraschungen, Gerüchte, nächste Phase) bleiben auf dem Server
+    return Object.assign({}, M, { inst, sec: undefined, vxp: undefined, du: M.du ? { list: M.du.list } : undefined, seq: this.seq || 0 }); // Geheimnisse (Überraschungen, Gerüchte, nächste Phase) bleiben auf dem Server
   }
   broadcastBoard() { this.lastBoard = Date.now(); this.broadcast({ type: 'board', board: this.board(), bank: this.publicBank() }); }
   // Nächsten Wecker setzen: Live-Takt nur bei offener Börse mit Zuschauern; sonst zur Eröffnung oder gar nicht.
@@ -258,7 +259,7 @@ export class Exchange extends DurableObject {
   publicBank() {
     const b = this.bank, cfg = this.cfg();
     let cash = 0; for (const A of this.accts.values()) cash += A.cash;
-    return { reserve: b.reserve, initial: b.initial, escrow: b.escrow, minted: b.minted, paid: b.paid, fees: b.fees, lux: b.lux, league: b.league.slice(0, 6), scarcity: this.scarcity(), bonusBase: this.bonusAmount(1), prizePool: E.r2(b.reserve * cfg.leagueShare), leagueShare: cfg.leagueShare, players: this.accts.size, maxUsers: cfg.maxUsers, start: cfg.start, relief: cfg.relief, cash };
+    return { reserve: b.reserve, initial: b.initial, escrow: b.escrow, minted: b.minted, paid: b.paid, fees: b.fees, lux: b.lux, league: b.league.slice(0, 6), hof: (b.hof || []).slice(0, 8), rec: b.rec || {}, scarcity: this.scarcity(), bonusBase: this.bonusAmount(1), prizePool: E.r2(b.reserve * cfg.leagueShare), leagueShare: cfg.leagueShare, players: this.accts.size, maxUsers: cfg.maxUsers, start: cfg.start, relief: cfg.relief, cash };
   }
   // Meldungen: sofort als Toast; was ohne eigenes Zutun passiert (Ticks, Börsenöffnung, Nachholen), zusätzlich dauerhaft in A.nf
   note(A, msg, tone, k) { k = k || E.noteKind(msg, tone); if (this.acting !== A.uid) E.pushNf(A, msg, tone, k); const l = this.inbox.get(A.uid) || []; l.push({ msg, tone: tone || '', k, nf: this.acting !== A.uid ? 1 : 0 }); if (l.length > 12) l.splice(0, l.length - 12); this.inbox.set(A.uid, l); this.dirty.add(A.uid); }
@@ -308,8 +309,23 @@ export class Exchange extends DurableObject {
     // Prognose-Liga: bester Pulse-Analyst der Woche (mind. 3 gewertete Calls, positive Summe) – 20 % des Ligatopfs extra aus der Reserve
     let an = null; for (const A of this.accts.values()) { const a = E.analystOf(A, weekKey); if (a && a.s > 0 && (!an || a.s > an.a.s || (a.s === an.a.s && a.h > an.a.h))) an = { A, a }; }
     if (an) { const prize = this.credit(an.A, pool * E.ANALYST.share, 'Analyst der Woche'); E.analystWin(an.A); an = { name: an.A.name, n: an.a.n, h: an.a.h, s: an.a.s, prize }; }
+    // Saison: Punkte nach Platz im Liga-Score (alle gewerteten Spieler), Analyst +3; Rekorde; nach 8 Wochen Ruhmeshalle
+    rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.s - a.s).forEach((r, i) => { if (E.SEASON.league[i]) E.addSP(r.A, E.SEASON.league[i], weekKey); });
+    if (an) { const W = [...this.accts.values()].find(A => A.name === an.name); if (W) E.addSP(W, E.SEASON.analyst, weekKey); }
+    const rec = this.bank.rec || (this.bank.rec = {}), top = ranked[0];
+    if (top && (!rec.wk || top.perf > rec.wk.v)) rec.wk = { name: top.A.name, v: top.perf, w: weekKey };
+    if (top && (!rec.sc || top.s > rec.sc.v)) rec.sc = { name: top.A.name, v: top.s, w: weekKey };
+    for (const A of this.accts.values()) { const T = E.totals(A).total; if (!rec.nw || T > rec.nw.v) rec.nw = { name: A.name, v: E.r2(T), w: weekKey }; }
+    const sn = E.seasonOf(weekKey); if (E.seasonOf(weekKey + 7 * 86400000) !== sn) this.settleSeason(sn, pool);
     if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results, an }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
     for (const A of this.accts.values()) { const T = E.totals(A).total; A.week = { k: E.M.week, start: E.r2(T), flow: 0, trades: 0, pk: +E.unitNav(A, T).toFixed(4), dd: 0 }; this.dirty.add(A.uid); }
+  }
+  settleSeason(sn, pool) {
+    const L = [...this.accts.values()].map(A => ({ A, sp: E.spOf(A, sn) })).filter(r => r.sp.p > 0).sort((a, b) => b.sp.p - a.sp.p).slice(0, E.SEASON.hof);
+    const top = L.map((r, i) => { const prize = this.credit(r.A, pool * E.SEASON.share[i], `Saison ${sn + 1}: Platz ${i + 1}`); r.A.hof = (r.A.hof || 0) + (i === 0 ? 1 : 0); this.note(r.A, `Saison ${sn + 1} beendet – du stehst auf Platz ${i + 1} in der Ruhmeshalle!`, 'tier'); return { name: r.A.name, p: r.sp.p, w: r.sp.w || 0, c: r.sp.c || 0, prize }; });
+    const H = this.bank.hof || (this.bank.hof = []); H.unshift({ n: sn, t0: E.seasonStart(sn), top }); if (H.length > 20) H.length = 20;
+    const rec = this.bank.rec || (this.bank.rec = {}); if (top[0] && (!rec.sp || top[0].p > rec.sp.v)) rec.sp = { name: top[0].name, v: top[0].p, w: sn };
+    this.bankDirty = true;
   }
   board() {
     return [...this.accts.values()].map(A => {
@@ -317,7 +333,7 @@ export class Exchange extends DurableObject {
       // Öffentliche Kennzahlen für den Tab „Spieler“ (kompakt, kommt mit der Rangliste – keine zusätzliche Anfrage)
       const v = A.venture, P = A.pu, live = v && (v.status === 'private_startup' || v.status === 'public_listed');
       return { name: A.name, total: T, perf: E.weekPerf(A, T), dd: +E.weekDD(A, T).toFixed(4), ls: +E.leagueScore(A, T).toFixed(3), trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
-        tr: E.unitNav(A, T) / 100 - 1, tm: A.tierMax || 0, nt: A.stats.trades || 0, lw: A.stats.leagueWins || 0, cr: A.created || 0,
+        tr: E.unitNav(A, T) / 100 - 1, sp: E.spOf(A).p, sw: E.spOf(A).w, tm: A.tierMax || 0, nt: A.stats.trades || 0, lw: A.stats.leagueWins || 0, cr: A.created || 0,
         pu: P ? [Math.round(P.cred), Math.round(P.fol || 0), P.hit || 0, P.tot || 0, ...(P.aw && P.aw.k === E.M.week ? [P.aw.n, P.aw.h, P.aw.s] : [0, 0, 0])] : null,
         v: live ? [v.name, v.model, v.stage, v.status === 'public_listed' ? v.listedId || '' : '', (v.rel && v.rel.n) || 0] : null };
     }).sort((a, b) => b.total - a.total);
@@ -681,6 +697,9 @@ export class Exchange extends DurableObject {
       else if (t === 'vxoffer') err = E.vxOffer(A, { kind: String(b.kind || ''), pct: n(b.pct), val: n(b.val), o: b.o === undefined ? undefined : String(b.o) });
       else if (t === 'vxcancel') err = E.vxCancel(A, { id: String(b.id || '') });
       else if (t === 'vxbuy') err = E.vxBuy(A, { id: String(b.id || ''), pct: n(b.pct) });
+      else if (t === 'corp') err = E.corpAct(A, { o: n(b.o), q: n(b.q) });
+      else if (t === 'duel') err = E.duelCreate(A, { to: String(b.to || '').slice(0, 40), s: n(b.s) });
+      else if (t === 'duelans') err = E.duelAnswer(A, { id: n(b.id), ok: !!b.ok });
       else if (t === 'vexpand') err = E.vExpand(A, { r: String(b.r || '') });
       else if (t === 'ppost') err = E.postPulse(A, { id: b.id ? String(b.id) : null, s: n(b.s), tx: String(b.tx || ''), ver: !!b.ver, it: !!b.it, h: n(b.h), q: b.q === undefined || b.q === null ? null : n(b.q) });
       else if (t === 'bfound') err = E.foundBank(A, { nm: String(b.nm || ''), amt: n(b.amt) });
@@ -710,9 +729,9 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
-      if (t === 'vxbuy' && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
+      if ((t === 'vxbuy' || t === 'duel' || t === 'duelans') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }
       if (online && trade && !err) this.broadcast(this.tickMsg());
