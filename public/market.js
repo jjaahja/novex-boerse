@@ -21,3 +21,4 @@ export * from './achievements.js';
 export * from './vx.js';
 export * from './season.js';
 export * from './corp.js';
+export * from './casino.js';

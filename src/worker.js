@@ -128,8 +128,12 @@ export class Exchange extends DurableObject {
       week: w => this.settleLeague(w),
       pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false), // Zinsen aus der Reserve (Rendite, keine Einzahlung)
       reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true), // Prämie aus der Reserve (z. B. Wochen-Challenge) – zählt nicht als Rendite
-      collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } }
+      collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
+      acct: uid => this.accts.get(uid),
+      reserve: () => this.bank.reserve,
+      house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
     });
+    for (const A of this.accts.values()) if (A.cas && A.cas.es > 0 && E.casRecover(A)) this.dirty.add(A.uid); // Tische leben nur im Speicher: offene Einsätze nach Neustart erstatten
     for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
     this.advance();
     this.wasOpen = E.M.isOpen;
@@ -236,13 +240,14 @@ export class Exchange extends DurableObject {
     let at = Infinity;
     if (online) at = E.M.isOpen ? now + this.tickMs() : now + Math.max(60000, E.nextOpenFrom(E.M.t) - berlinNow() + 1000);
     if (this.unsaved()) at = Math.min(at, now + IDLE_SAVE_MS);
+    const cn = E.casNext(); if (isFinite(cn)) at = Math.min(at, Math.max(now + 200, cn + 20)); // Casino: nur solange eine Runde läuft
     if (!isFinite(at)) return;
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur <= now || cur > at + 1000) { await this.ctx.storage.setAlarm(at); this.bump('wr'); } // abgelaufene Wecker gelten als nicht gesetzt
   }
   async alarm() { this.acting = null; this.awake();
     this.bump('req');
-    this.advance();
+    this.advance(); E.CAS.paused = this.pressure() >= 0.7; this.casTick(Date.now());
     const online = this.ctx.getWebSockets().length > 0, open = E.M.isOpen;
     if (online && (open || this.wasOpen)) { this.broadcast(this.tickMsg()); if (Date.now() - this.lastBoard > 30000) this.broadcastBoard(); }
     this.wasOpen = open;
@@ -250,7 +255,7 @@ export class Exchange extends DurableObject {
     await this.schedule();
   }
   async webSocketMessage(ws, msg) { this.bump('req'); this.awake(); if (msg === 'ping') this.send(ws, 'pong'); }
-  async webSocketClose(ws, code) { this.bump('req'); try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code, 'Verbindung beendet'); } catch { } await this.schedule(); }
+  async webSocketClose(ws, code) { this.bump('req'); this.casGone(ws); try { ws.close(code === 1005 || code === 1006 || !code ? 1000 : code, 'Verbindung beendet'); } catch { } await this.schedule(); }
   async webSocketError(ws) { try { ws.close(1011, 'Fehler'); } catch { } }
 
   /* ---------- Zentralbank & Ökonomie ---------- */
@@ -439,7 +444,7 @@ export class Exchange extends DurableObject {
       const names = Object.fromEntries([...this.accts.values()].map(V => [V.uid, V.name]));
       const sizes = [...this.accts.values()].map(V => ({ name: V.name, b: JSON.stringify(V, round9).length })).sort((a, c) => c.b - a.b);
       const inst = {}; for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
-      return json({ usage: this.usageInfo(), sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), vxfl: (M.vxp && M.vxp.fl) || [], lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
+      return json({ usage: this.usageInfo(), cas: this.bank.cas || null, sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), vxfl: (M.vxp && M.vxp.fl) || [], lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
     }
     // Einstellungen & Ankündigung
     if (t === 'cfg') {
@@ -528,6 +533,42 @@ export class Exchange extends DurableObject {
   /* ---------- Deep Work (Minigame): Runde nur im Speicher, Gutschrift nur nach Nachspielen auf dem Server ----------
      start: Seed und Runden-ID, keine Schreiboperation. end: Zeitprüfung, Nachspielen, Telemetrie, Gutschrift (ein Konto-Schreiben).
      Geht das Objekt zwischendurch schlafen, verfällt die Runde – gewollt. Höchstens alle 20 s ein Start, 30 Starts je Stunde. */
+  /* ---------- Casino (Tische nur im Speicher, Push an Sitzende und Zuschauer) ---------- */
+  casWatch() { return this.casW || (this.casW = new Map()); } // uid → { id, t }
+  casPush(id) {
+    const v = E.casView(id), now = Date.now(), to = new Set(E.casMembers(id));
+    for (const [uid, w] of this.casWatch()) { if (now - w.t > 30 * 60000) this.casWatch().delete(uid); else if (w.id === id) to.add(uid); }
+    for (const uid of to) { const A = this.accts.get(uid); if (A) this.sendTo(uid, { type: 'cas', t: v, now, cash: A.cash, cas: A.cas }); }
+  }
+  casTick(now) { for (const id of E.casStep(now)) this.casPush(id); }
+  casGone(ws) { // letzte Verbindung eines Spielers zu: Zuschauer abmelden, Platz räumen (laufende Hand: automatisch Stand)
+    let uid = 0; for (const g of this.ctx.getTags(ws)) uid = +g.slice(1); if (!uid) return;
+    if (this.ctx.getWebSockets(tag(uid)).some(w => w !== ws)) return;
+    this.casWatch().delete(uid); const A = this.accts.get(uid); if (!A) return; const now = Date.now();
+    for (const t of E.TABLES) if (t.k === 'B' && E.casMembers(t.id).includes(uid)) { E.casLeave(A, t.id, now); this.casPush(t.id); }
+  }
+  async casino(A, b) {
+    const now = Date.now(), rl = this.casRl || (this.casRl = new Map()), r = rl.get(A.uid) || { t: 0, h: now, n: 0 };
+    if (now - r.h > 3600000) { r.h = now; r.n = 0; }
+    const nav = b.op === 'lobby' || b.op === 'watch' || b.op === 'leave'; // Navigation zählt nur zum Stundenlimit
+    if ((!nav && now - r.t < 150) || r.n >= 900) return json({ error: 'Langsamer bitte.' }, 429); if (!nav) r.t = now; r.n++; rl.set(A.uid, r);
+    E.CAS.paused = this.pressure() >= 0.7; this.casTick(now);
+    const op = String(b.op || ''), id = String(b.id || ''), T = E.TABLES.find(t => t.id === id); let err = null;
+    this.acting = A.uid;
+    if (op === 'lobby') { this.acting = null; return json({ ok: true, lobby: E.casLobby(), now, paused: E.CAS.paused, cas: A.cas || null }); }
+    if (!T) err = 'Tisch nicht gefunden.';
+    else if (op === 'watch') { this.casWatch().set(A.uid, { id, t: now }); }
+    else if (op === 'leave') { this.casWatch().delete(A.uid); err = E.casLeave(A, id, now); }
+    else if (op === 'bet') err = E.casBet(A, id, { key: String(b.key || '').slice(0, 12), a: Number(b.a) }, now);
+    else if (op === 'clear') err = E.casClear(A, id);
+    else if (op === 'go') err = E.casGo(A, id, now);
+    else if (['hit', 'stand', 'double', 'split'].includes(op)) err = E.casPlay(A, id, op, now);
+    else err = 'Unbekannte Aktion.';
+    this.acting = null;
+    if (!err && op !== 'watch') { if (!this.dirty.has(A.uid)) this.lazy.add(A.uid); this.casPush(id); } // Einsätze: mit dem nächsten Sammel-Speichern; Abrechnung: dirty (einmal je Runde)
+    await this.schedule();
+    return json({ ok: !err, error: err || undefined, t: T ? E.casView(id) : null, now, paused: E.CAS.paused, cash: A.cash, cas: A.cas || null, lim: T ? E.casLimit(A, E.casTable(id)) : null }, err ? 400 : 200);
+  }
   async deepWork(A, b) {
     const now = Date.now(), mg = this.mgRun || (this.mgRun = new Map()), st = this.mgStarts || (this.mgStarts = new Map());
     if (b.op === 'start') {
@@ -739,6 +780,7 @@ export class Exchange extends DurableObject {
       return json({ ok: !err, error: err || undefined, acct: A, notes, ins: E.insightsFor(A), bank: this.publicBank() }, err ? 400 : 200);
     }
     if (path === '/api/mg') return this.deepWork(A, b);
+    if (path === '/api/cas') return this.casino(A, b);
     if (path === '/api/admin') {
       if (!this.isAdmin(A)) return json({ error: 'Nur für den Administrator.' }, 403);
       return await this.admin(A, b);
