@@ -21,7 +21,7 @@ export const PRESTIGE = [{ min: 0, name: 'Neuling' }, { min: 100, name: 'Trader'
 const own = A => A.venture;
 const ventVal = v => { if (!v || v.status === 'failed') return 0; if (v.status === 'public_listed') { const x = M.inst[v.listedId]; return x ? x.price * x.shares : 0; } return v.status === 'private_startup' ? valuation(v) : 0; };
 // Größte Beteiligung an einer Aktie (Anteil an allen Aktien)
-const maxStake = A => { let m = 0; for (const id in A.pos) { const x = M.inst[id], p = A.pos[id]; if (x && x.cls === 'stock' && x.shares > 0) m = Math.max(m, p.qty / x.shares); } return m; };
+const maxStake = A => { let m = 0; for (const id in A.pos) { const x = M.inst[id], p = A.pos[id]; if (x && x.cls === 'stock' && x.shares > 0 && (x.hold === undefined || x.hold === null)) m = Math.max(m, p.qty / x.shares); } return m; };
 // Wertvollstes börsennotiertes Unternehmen (einmal je Spielzeitpunkt berechnet)
 let topCache = { t: -1, id: null };
 const topId = () => { if (topCache.t !== M.t) { let best = null, bv = 0; for (const x of byCls('stock')) { if (x.delisted) continue; const v = x.price * x.shares; if (v > bv) { bv = v; best = x.id; } } topCache = { t: M.t, id: best }; } return topCache.id; };

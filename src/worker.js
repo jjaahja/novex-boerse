@@ -179,9 +179,10 @@ export class Exchange extends DurableObject {
   /* ---------- Holdings: eigene Tabelle, Push an alle beteiligten Spieler ---------- */
   allAccts() { const a = this.accts, h = this.holds; return (function* () { yield* a.values(); for (const H of h.values()) if (!H.dead) yield H; })(); }
   mark(A) { if (!A) return; if (A.kind === 'hold') this.hdirty.add(A.hid); else this.dirty.add(A.uid); }
-  holdsFor(A) { return (A.hs || []).map(id => this.holds.get(id)).filter(H => H && !H.dead); }
+  // Holdings eines Spielers samt aller Töchter (der Browser bewertet verschachtelte Anteile selbst)
+  holdsFor(A) { const out = [], seen = new Set(), go = ids => { for (const id of ids || []) { const H = this.holds.get(id); if (!H || H.dead || seen.has(id)) continue; seen.add(id); out.push(H); go(H.hs); } }; go(A.hs); return out; }
   saveHold(H) { const v = JSON.stringify(H, round9); this.sql.exec('INSERT INTO holdings (id, v) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET v = excluded.v', H.hid, v); this.bump('wr'); this.bump('wb', v.length); this.hlazy.delete(H.hid); }
-  pushHold(H, msg) { for (const o of H.own || []) if (o.o[0] === 'u') this.sendTo(+o.o.slice(1), msg || { type: 'hold', hold: H }); }
+  pushHold(H, msg) { for (const u of E.holdPeople(H)) this.sendTo(u, msg || { type: 'hold', hold: H }); }
   dropHold(H) { H.dead = true; this.holds.delete(H.hid); this.hdirty.delete(H.hid); this.hlazy.delete(H.hid); this.sql.exec('DELETE FROM holdings WHERE id = ?', H.hid); this.bump('wr'); this.pushHold(H, { type: 'hold', del: H.hid }); }
   // force: alles Ungespeicherte jetzt schreiben (vor dem Einschlafen).
   // boot: beim Aufwachen die Kerzen nur schreiben, wenn beim Nachholen ein Börsenschluss lag oder das Format migriert wird – sonst im normalen Rhythmus.
@@ -306,7 +307,7 @@ export class Exchange extends DurableObject {
   }
   onEvent(A, type, data) {
     if (A.kind === 'hold') { // Holdings: keine Erfolge, Stufen oder Statistiken – Übernahme und Börsengang zählen für den Geschäftsführer
-      if (type === 'equity') this.hlazy.add(A.hid);
+      if (type === 'equity') { this.hlazy.add(A.hid); E.snapExt(A); }
       else if (type === 'takeover' || type === 'ipo') { const G = this.accts.get(A.gf); if (G) this.onEvent(G, type, data); }
       return;
     }
@@ -721,7 +722,7 @@ export class Exchange extends DurableObject {
       const t = b.type, n = v => (v === null || v === undefined || v === '') ? NaN : Number(v); let err;
       this.acting = A.uid;
       let X = A; // handelnde Einheit: der Spieler selbst oder – mit „as“ – eine Holding, deren Geschäftsführer er ist
-      if (b.as !== undefined && b.as !== null && b.as !== '') { const H = this.holds.get(n(b.as)); err = E.canAct(A, H) || (E.HOLD_ACTS.includes(t) ? null : 'Diese Aktion ist für Holdings nicht möglich.') || E.holdOrderCheck(H, t, b.side); if (!err) X = H; }
+      if (b.as !== undefined && b.as !== null && b.as !== '') { const H = this.holds.get(n(b.as)); err = E.canAct(A, H) || (E.HOLD_ACTS.includes(t) ? null : 'Diese Aktion ist für Holdings nicht möglich.') || E.holdOrderCheck(H, t, b.side, b.iid !== undefined ? b.iid : b.id); if (!err) X = H; }
       if (err) { }
       else if (t === 'nfread') { A.nfr = Math.max(A.nfr || 0, E.M.t); this.dirty.add(A.uid); }
       else if (t === 'order') err = E.placeOrder(X, { iid: String(b.iid), side: b.side, type: b.otype, qty: n(b.qty), limit: n(b.limit), stop: n(b.stop), val: b.val });
@@ -805,7 +806,13 @@ export class Exchange extends DurableObject {
       else if (t === 'vbuyback') err = E.buyback(A, n(b.amt));
       else if (t === 'vdiv') err = E.dividend(A, n(b.amt));
       else if (t === 'vreset') err = E.ventureReset(A);
-      else if (t === 'hfound') err = E.holdFound(A, { name: String(b.name || '').slice(0, 80), cap: n(b.cap) });
+      else if (t === 'hfound') err = E.holdFound(A, { name: String(b.name || '').slice(0, 80), cap: n(b.cap), parent: X !== A ? X : null });
+      else if (t === 'hinv') err = E.holdInvite(A, this.holds.get(n(b.hid)), String(b.name || '').slice(0, 40), n(b.amt));
+      else if (t === 'huninv') err = E.holdUninvite(A, this.holds.get(n(b.hid)), n(b.u));
+      else if (t === 'hjoin') err = E.holdJoin(A, n(b.hid));
+      else if (t === 'hdecl') err = E.holdDecline(A, n(b.hid));
+      else if (t === 'hexit') err = E.holdExit(A, this.holds.get(n(b.hid)));
+      else if (t === 'hipo') err = E.holdIpo(A, this.holds.get(n(b.hid)), { float: n(b.float), disc: n(b.disc) });
       else if (t === 'hdep') err = E.holdDeposit(A, this.holds.get(n(b.hid)), n(b.amt));
       else if (t === 'hwd') err = E.holdWithdraw(A, this.holds.get(n(b.hid)), n(b.amt));
       else if (t === 'hclose') err = E.holdClose(A, this.holds.get(n(b.hid)));
@@ -823,7 +830,7 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       if ((t === 'vxbuy' || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);

@@ -51,6 +51,7 @@ export function placeBid(A, b) {
   const x = I(String(b.id)), prem = Number(b.prem), lbo = Number(b.lbo) || 0;
   if (!listed(x)) return 'Dieses Unternehmen ist nicht (mehr) an der Börse.';
   if (!M.isOpen) return 'Übernahmeangebote gibst du zu Börsenzeiten ab.';
+  if (x.hold !== undefined && x.hold !== null) return 'Börsennotierte Holdings lassen sich nicht übernehmen – wer die meisten Aktien hält, führt die Holding.';
   if (M.ma.bids.some(k => k.id === x.id)) return 'Für dieses Unternehmen läuft bereits ein Angebot.';
   if (M.ma.bids.some(k => k.uid === A.uid)) return 'Du hast schon ein laufendes Übernahmeangebot.';
   if (!(prem >= 0.05 && prem <= 0.8)) return 'Prämie: 5 bis 80 % auf den aktuellen Kurs.';
@@ -136,6 +137,7 @@ function complete(A, x, b, accts, accept) {
 /* ---------- Stimmrecht (ab 25 %) ---------- */
 export function vote(A, id, v) {
   const x = I(String(id)); if (!listed(x)) return 'Unternehmen nicht gefunden.';
+  if (x.hold !== undefined && x.hold !== null) return 'Bei Holding-Aktien gibt es keine Abstimmung über die Ausschüttung.';
   if (shareOf(A, x) < 0.25) return 'Abstimmen kannst du ab 25 % Beteiligung (Sperrminorität).';
   if (!['div', 'bal', 're'].includes(v)) return 'Ungültige Wahl.';
   x.gov = v === 'bal' ? null : { pay: v, by: A.name, t: M.t };
