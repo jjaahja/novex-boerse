@@ -364,23 +364,10 @@ function macroNews(sec) {
 }
 
 export const HALT_MSG = 'Der Handel ist vom Betreiber vorübergehend ausgesetzt.';
-// Volatilitätsunterbrechung (Circuit Breaker) je Aktie: Bewegt sich der Kurs seit Eröffnung bzw. letzter Auktion um mehr als die Bandbreite,
-// ruht der Handel VU.min Minuten. Kursimpulse in der Pause werden gesammelt und in der Eröffnungsauktion auf einmal wirksam (höchstens 2 Bänder).
-// Die Pause endet immer nach Zeit (kein Festhängen bei illiquiden Werten); ab der 3. Unterbrechung am Tag doppelte Bandbreite.
-export const VU = { min: 10, k: 4, lo: 0.06, hi: 0.2, maxDay: 3 };
-export const vuBand = x => clamp(VU.k * (x.vol || 0.3) / Math.sqrt(252), VU.lo, VU.hi) * ((x.hn || 0) >= VU.maxDay - 1 ? 2 : 1);
+// Volatilitätsunterbrechung abgeschafft: isHalted bleibt für ältere Spielstände; eine noch laufende Pause endet beim nächsten Takt mit der Auktion.
 export const isHalted = x => !!(x && x.halt && x.halt > M.t);
-export const haltMsg = x => `${x.name}: Volatilitätsunterbrechung bis ${fTime(x.halt)} Uhr. Danach Eröffnungsauktion – Limit-Orders kannst du schon aufgeben.`;
-function vuReopen(x) {
-  const b = vuBand(x), a = clamp(x.ha || 0, -2 * b, 2 * b); x.f *= Math.exp(a); x.price = x.f * Math.exp(x.tr); x.hr = x.price; x.halt = 0; x.ha = 0;
-  addNews(`${x.name}: Handel nach Volatilitätsunterbrechung wieder aufgenommen – Auktionskurs ${fmtPx(x, x.price)} (${pct(a, 1)})`, a > 0.002 ? 1 : a < -0.002 ? -1 : 0, [x.id], { cat: 'vu' });
-}
-function vuCheck(x) {
-  const ref = x.hr || x.do || x.pc; if (!(ref > 0) || !M.isOpen) return; const mv = x.price / ref - 1;
-  if (Math.abs(mv) < vuBand(x)) return;
-  x.halt = M.t + VU.min * MIN; x.ha = 0; x.hn = (x.hn || 0) + 1;
-  addNews(`Volatilitätsunterbrechung bei ${x.name} nach ${pct(mv, 1)} – Handel ruht ${VU.min} Minuten, danach Auktion`, mv > 0 ? 1 : -1, [x.id], { cat: 'vu' });
-}
+export const haltMsg = x => `${x.name}: Der Handel wird gleich wieder aufgenommen.`;
+function vuReopen(x) { const a = clamp(x.ha || 0, -0.4, 0.4); x.f *= Math.exp(a); x.price = x.f * Math.exp(x.tr); x.hr = 0; x.hn = 0; x.halt = 0; x.ha = 0; }
 /* ---------- Zeitfortschritt ---------- */
 // Bringt den Markt auf Berliner Ortszeit `target`. Live in Sekundenschritten, Nachholen in Minuten- bzw. 15-Minuten-Schritten.
 export function advanceTo(target) {
@@ -420,8 +407,8 @@ function step(dtMs) {
   for (const x of byCls('stock')) {
     let r = x.beta * rm + sec[x.sector] + x.idv * VS * vm * sq * heavy() - 0.5 * x.var * vm * vm * dy;
     if (Math.random() < dm / (SESSION * 30)) r += companyNews(x);
-    if (x.halt) { if (M.t >= x.halt) vuReopen(x); else { x.ha = (x.ha || 0) + r; sret[x.id] = 0; x.liq += (1 - x.liq) * lq; continue; } } // Pause: Kurs steht, Impulse sammeln
-    sret[x.id] = r; x.f *= Math.exp(r); x.tr *= td; x.liq += (1 - x.liq) * lq; x.price = x.f * Math.exp(x.tr); vuCheck(x);
+    if (x.halt) vuReopen(x); // Altlast: laufende Pause sofort beenden
+    sret[x.id] = r; x.f *= Math.exp(r); x.tr *= td; x.liq += (1 - x.liq) * lq; x.price = x.f * Math.exp(x.tr);
   }
   const csec = {}; for (const k in CSECT) csec[k] = SIG_C * VSC * vm * sq * gauss() + (rp.tilt[k] || 0) * dy;
   for (const x of byCls('cmd')) {
