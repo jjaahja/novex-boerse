@@ -4,7 +4,7 @@ import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from 
 import { info } from '../glossary.js';
 import { openReview } from './order.js';
 const { fmt, fmtE, fmtBig } = E;
-const TABS = [['bil', 'Bilanz & Zinsen'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking']];
+const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking']];
 const U = () => S.UI.bk || (S.UI.bk = { tab: 'bil', set: null, st: null });
 const pct = (v, d = 1) => fmt(v * 100, d) + ' %';
 const big = v => Math.abs(v) >= 1e6 ? fmtBig(v) + ' €' : fmtE(v, 0);
@@ -18,6 +18,7 @@ function foundHTML() {
   return `<div class="stack" style="gap:16px;max-width:640px"><h1 class="h1">Meine Bank ${info('bank')}</h1>
     ${dead ? `<div class="alert"><div class="t"><b>${esc(S.A.bk.nm)} wurde abgewickelt.</b>Du kannst eine neue Bank gründen, sobald die Lizenzbedingungen erfüllt sind.</div></div>` : ''}
     <p class="lead" style="margin:0">Gründe eine Vollbank: Kredite vergeben und dabei Geld schöpfen, Analysten-Ratings veröffentlichen, eigene ETFs und Zertifikate emittieren, Börsengänge begleiten.</p>
+    <div class="howto"><b>So verdient deine Bank Geld</b><ol><li><b>Zinsen:</b> Kredite bringen mehr Zinsen, als die Einlagen kosten. Die Differenz ist deine Zinsmarge ${info('bknim')}.</li><li><b>Kapital schützen:</b> Das Kernkapital fängt Kreditausfälle auf. Fällt die CET1-Quote unter 8,5 %, droht ein Bank Run ${info('cet1')}.</li><li><b>Wachsen:</b> Ereignisse entscheiden, Wochenziele schaffen, Hebel anbieten und in der Bank-Liga Prämien holen ${info('bkliga')}.</li></ol></div>
     <div class="lines"><div><span>Vermögen ≥ ${fmtE(E.BANK.licNW, 0)}</span><b class="${L.nw >= E.BANK.licNW ? 'up' : ''}">${big(L.nw)} ${L.nw >= E.BANK.licNW ? '✓' : ''}</b></div>
       <div><span>Eigener Börsengang <span class="fg2">oder</span> ${fmt(E.BANK.licFol, 0)} Pulse-Follower</span><b class="${L.ipo || L.fol >= E.BANK.licFol ? 'up' : ''}">${L.ipo ? 'Börsengang ✓' : fmt(L.fol, 0) + ' Follower' + (L.fol >= E.BANK.licFol ? ' ✓' : '')}</b></div></div>
     ${L.ok ? `<label class="field"><span>Name der Bank</span><input class="inp" id="bk-nm" maxlength="30" placeholder="z. B. Nordstern Bank"></label>
@@ -30,15 +31,15 @@ actions.bkfound = () => { const nm = ($('#bk-nm') || {}).value || '', amt = pars
 function kpiHTML(b) {
   const r = E.cet1Ratio(b), w = b.pnl.length ? b.pnl[b.pnl.length - 1] : b.wk.p, rt = E.bankRating(b)[0];
   return `<div class="figs"><div><span class="label">CET1-Quote ${info('cet1')}</span><b class="num ${r < E.BANK.minCET1 ? 'dn' : r < 0.11 ? 'amb' : 'up'}">${pct(r)}</b><span class="small fg2">Minimum ${pct(E.BANK.minCET1)} · Rating ${rt}</span></div>
-    <div><span class="label">Zinsmarge (NIM)</span><b class="num">${pct(E.nim(b), 2)}</b><span class="small fg2">Leitzins ${pct(E.lzNow(), 2)}</span></div>
-    <div><span class="label">Bank-Bewertung</span><b class="num">${big(E.bankValue(b))}</b><span class="small fg2">KBV ${fmt(E.pbOf(b), 2)} · Ruf ${fmt(b.rep, 0)}</span></div>
-    <div><span class="label">Wochengewinn</span><b class="num ${sc(w)}">${big(w)}</b><span class="small fg2">EK-Rendite ${pct(E.roe(b))} p. a.</span></div></div>
+    <div><span class="label">Zinsmarge (NIM) ${info('bknim')}</span><b class="num">${pct(E.nim(b), 2)}</b><span class="small fg2">Leitzins ${pct(E.lzNow(), 2)}</span></div>
+    <div><span class="label">Bank-Bewertung ${info('bkkbv')}</span><b class="num">${big(E.bankValue(b))}</b><span class="small fg2">KBV ${fmt(E.pbOf(b), 2)} · Ruf ${fmt(b.rep, 0)} ${info('bkrep')}</span></div>
+    <div><span class="label">Wochengewinn ${info('bkroe')}</span><b class="num ${sc(w)}">${big(w)}</b><span class="small fg2">EK-Rendite ${pct(E.roe(b))} p. a.</span></div></div>
     ${b.run ? `<div class="alert"><div class="t"><b>Bank Run läuft!</b>Kunden ziehen Einlagen ab. Kapital zuführen stabilisiert die Quote.</div></div>` : ''}`;
 }
 function tHTML(b) {
   const tot = Math.max(1, E.assets(b)), row = (l, v, k) => `<div class="tk"><span>${l} ${k ? info(k) : ''}</span><b class="num">${big(v)}</b><i style="width:${Math.max(1, v / tot * 100).toFixed(1)}%"></i></div>`;
   return `<div class="tkonto"><div><span class="label">Aktiva</span>${row('Zentralbankgeld', b.cbRes, 'cbres')}${row('Staatsanleihen', b.gov)}${row('Kredite Investment Grade', b.ig)}${row('Kredite High Yield', b.hy)}${b.mrg ? row('Margin-Finanzierung', b.mrg) : ''}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(tot)}</b></div></div>
-    <div><span class="label">Passiva</span>${row('Kundeneinlagen', b.dep)}${row('Zentralbank-Repo', b.repo)}${b.bnd ? row('Bank-Anleihen', b.bnd) : ''}${row('Kernkapital (CET1)', b.cet1, 'cet1')}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(E.liabs(b))}</b></div></div></div>`;
+    <div><span class="label">Passiva</span>${row('Kundeneinlagen', b.dep)}${row('Zentralbank-Repo', b.repo, 'bkrepo')}${b.bnd ? row('Bank-Anleihen', b.bnd) : ''}${row('Kernkapital (CET1)', b.cet1, 'cet1')}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(E.liabs(b))}</b></div></div></div>`;
 }
 function sliderHTML(b) {
   const s = U().set || (U().set = Object.assign({}, b.set)), r = E.rates(Object.assign({}, b, { set: s }));
@@ -63,21 +64,22 @@ export function render() {
   for (const k in last) delete last[k];
   const A = S.A, b = A.bk; if (!b || b.dead) return foundHTML();
   const u = U();
-  return `<div class="stack" style="gap:16px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="label">Meine Bank ${info('bank')}</span><h1 class="h1" style="margin:2px 0 0">${esc(b.nm)}</h1></div>
+  return `<div class="stack" style="gap:16px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="label">Meine Bank ${info('bank')} · <span id="bk-rk">${esc(E.rankOf(b).nm)}</span> ${info('bkrank')} · <button class="link" data-a="bkco" data-v="0">Tutorial</button></span><h1 class="h1" style="margin:2px 0 0">${esc(b.nm)}</h1></div>
     <div class="seg">${TABS.map(([k, l]) => `<button data-a="bktab" data-v="${k}" class="${u.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div id="bk-kpi"></div><div id="bk-tab">${tabHTML(u.tab)}</div></div>`;
+    <div id="bk-kpi"></div><div id="bk-ev"></div><div id="bk-tab">${tabHTML(u.tab)}</div></div>`;
 }
 function tabHTML(tab) {
-  if (tab === 'bil') return `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Bilanz (T-Konto) ${info('tkonto')}</h2><div id="bk-t"></div></section></div>
-    <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Zinsen & Risiko</h2>${sliderHTML(S.A.bk)}</section><section class="sec"><h2>Kapital</h2>${capHTML(S.A.bk)}</section></aside></div>`;
+  if (tab === 'bil') return `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0" id="bk-live-sec"><h2>Heute live ${info('bklive')}</h2><div id="bk-live"></div></section><section class="sec"><h2>Bilanz (T-Konto) ${info('tkonto')}</h2><div id="bk-t"></div></section></div>
+    <aside class="stack"><section class="sec" style="border-top:0;padding-top:0" id="bk-sl"><h2>Zinsen & Risiko ${info('stress')}</h2>${sliderHTML(S.A.bk)}</section><section class="sec"><h2>Kapital</h2>${capHTML(S.A.bk)}</section></aside></div>`;
   return TAB_HTML[tab] ? TAB_HTML[tab]() : '';
 }
 export const TAB_HTML = {}, TAB_UPD = {};
 actions.bktab = el => { U().tab = el.dataset.v; S.rebuild(); };
 export function update() {
   const b = S.A.bk, has = !!(b && !b.dead); if (has !== !!$('#bk-kpi')) { S.rebuild(); return; } // gegründet oder abgewickelt → Ansicht wechseln
-  if (!has) return; put('bk-kpi', kpiHTML(b));
-  const tab = U().tab; if (tab === 'bil') put('bk-t', tHTML(b)); else if (TAB_UPD[tab]) TAB_UPD[tab](b);
+  if (!has) return; put('bk-kpi', kpiHTML(b)); put('bk-ev', evHTML(b)); put('bk-rk', esc(E.rankOf(b).nm));
+  const tab = U().tab; if (tab === 'bil') { put('bk-live', liveHTML(b)); put('bk-t', tHTML(b)); } else if (TAB_UPD[tab]) TAB_UPD[tab](b);
+  coachAuto();
 }
 
 /* ---------- Research Desk ---------- */
@@ -197,3 +199,81 @@ actions.bkdh = el => { DK().h = +el.dataset.v; el.parentElement.querySelectorAll
 actions.bkdgo = () => { const d = DK(); act({ type: 'bdx', und: d.und, kind: d.kind, dir: d.dir, lev: d.lev, mny: d.mny, h: d.h, spr: d.spr / 100, fin: d.fin / 100 }); };
 actions.bkdhedge = el => act({ type: 'bdxset', hedge: +el.dataset.v });
 actions.bkdlim = () => act({ type: 'bdxset', lim: parseNum(($('#bkd-lim') || {}).value || '') });
+
+/* ---------- Spielebene: Live-Tagesbilanz, Ereignisse, Rang, Wochenziele, Liga ---------- */
+const hhmm = t => new Date(t).toISOString().slice(11, 16);
+function liveHTML(b) {
+  const hp = b.hp || [], mx = Math.max(1, ...hp.map(Math.abs)), sum = hp.reduce((s, x) => s + x, 0), tk = b.tk || [];
+  const off = Math.max(0, (b.sl || 0) - hp.length), bars = Array.from({ length: E.BK_SLICES }, (_, i) => { const v = hp[i - off]; return v === undefined ? `<i class="nx" title="${8 + i}–${9 + i} Uhr"></i>` : `<i class="${v >= 0 ? 'up' : 'dn'}" style="height:${Math.max(4, Math.abs(v) / mx * 100).toFixed(0)}%" title="${8 + i}–${9 + i} Uhr: ${fmtE(v, 0)}"></i>`; }).join('');
+  return `<div class="pcrow" style="justify-content:space-between"><span class="small fg2">Ergebnis heute (${hp.length} von ${E.BK_SLICES} Stunden)</span><b class="num ${sc(sum)}">${fmtE(sum, 0)}</b></div>
+    <div class="hbars" role="img" aria-label="Ergebnis je Handelsstunde">${bars}</div><div class="hbx"><span>8 Uhr</span><span>15 Uhr</span><span>22 Uhr</span></div>
+    ${tk.length ? `<div class="lines tick">${tk.map(x => `<div><span><span class="fg2 small">${hhmm(x[0])}</span> ${esc(x[1])}</span><b class="${x[3] ? '' : sc(x[2])}">${x[2] ? (x[3] ? big(x[2]) : fmtE(x[2], 0)) : ''}</b></div>`).join('')}</div>` : '<p class="note">Der Ticker füllt sich mit der ersten Handelsstunde.</p>'}`;
+}
+function evHTML(b) {
+  const L = b.ev || []; if (!L.length) return '';
+  return `<div class="evs">${L.map(e => { const D = E.BKEV[e.k]; if (!D) return ''; const h = Math.max(0, Math.ceil((e.until - E.M.t) / 36e5));
+    return `<div class="evc"><div class="pcrow" style="justify-content:space-between"><b>${esc(D.t)} ${info('bkev')}</b><span class="small fg2">noch ${h} Std.</span></div><p class="small" style="margin:4px 0 8px">${esc(D.d(e))}</p>
+      <div class="evo">${D.o.map((o, i) => `<button class="btn sm ${i ? 'ghost' : ''}" data-a="bkev" data-i="${e.i}" data-v="${i}"><span>${esc(o.l)}</span><small>${esc(typeof o.fx === 'function' ? o.fx(e) : o.fx)}</small></button>`).join('')}</div></div>`; }).join('')}</div>`;
+}
+actions.bkev = async el => { el.disabled = true; await act({ type: 'bev', i: +el.dataset.i, o: +el.dataset.v }); };
+
+TAB_HTML.liga = () => `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0" id="bk-goal-sec"><h2>Wochenziele ${info('bkgoal')}</h2><div id="bk-goal"></div></section>
+    <section class="sec"><h2>Rang ${info('bkrank')}</h2><div id="bk-rank"></div></section></div>
+  <aside class="stack"><section class="sec" style="border-top:0;padding-top:0" id="bk-liga-sec"><h2>Bank-Liga ${info('bkliga')}</h2><div id="bk-liga"></div></section></aside></div>`;
+TAB_UPD.liga = b => {
+  const G = (b.goal && b.goal.list) || [];
+  put('bk-goal', G.length ? G.map(g => { const p = E.goalProg(b, g); return `<div class="rrow" style="grid-template-columns:1fr auto"><span>${g.done ? '✓ ' : ''}${esc(E.goalName(g))}</span><b class="small ${g.done ? 'up' : ''}">${g.done ? 'geschafft' : fmt(p * 100, 0) + ' %'}</b><div class="meter" style="grid-column:1/-1"><i style="width:${(p * 100).toFixed(0)}%"></i></div></div>`; }).join('')
+    + `<p class="note">Belohnung je Ziel: ${fmtE(Math.max(25000, Math.round(b.cet1 * 0.005 / 1000) * 1000), 0)} Kernkapital und +2 Ruf. Neue Ziele jeden Montag.</p>` : '<p class="note">Die Wochenziele erscheinen mit der ersten Handelsstunde.</p>');
+  const ri = E.rankIdx(b), nx = E.rankNext(b);
+  put('bk-rank', `<div class="rankbar">${E.RANKS.map((r, i) => `<span class="${i < ri ? 'done' : i === ri ? 'on' : ''}">${esc(r.nm)}</span>`).join('')}</div>
+    <div class="lines" style="margin-top:8px"><div><span>Jetzt: ${esc(E.RANKS[ri].nm)}</span><b class="small">Hebel auf ${E.RANKS[ri].lo} Basiswerte · ${E.DESK.maxOwn + E.RANKS[ri].desk} Desk-Produkte · ${E.FAB.maxEtf + E.RANKS[ri].etf} ETFs</b></div>
+    ${nx ? `<div><span>Bilanzsumme für ${esc(nx.nm)}</span><b>${big(E.assets(b))} / ${big(nx.a)}</b></div><div><span>Ruf für ${esc(nx.nm)}</span><b>${fmt(b.rep, 0)} / ${nx.rep}</b></div>` : '<div><span>Höchster Rang erreicht</span><b class="up">Systembank</b></div>'}</div>
+    ${nx ? `<div class="meter" style="margin-top:6px"><i style="width:${(nx.p * 100).toFixed(0)}%"></i></div>` : ''}`);
+  const Lg = E.M.bkLg || {}, live = Lg.live || [], last = Lg.last, row = (r, i, pz) => `<div><span>${i + 1}. <b>${esc(r.nm)}</b> <span class="small fg2">${esc(r.pl)} · ${esc(r.rk)}</span></span><b class="${sc(r.roe)}">${pctS(r.roe, 2)}${pz && r.pz ? ` · ${fmtE(r.pz, 0)}` : ''}</b></div>`;
+  put('bk-liga', `<span class="label">Diese Woche (Eigenkapitalrendite)</span>${live.length ? `<div class="lines">${live.map((r, i) => row(r, i)).join('')}</div>` : '<p class="note">Noch keine Werte in dieser Woche.</p>'}
+    <p class="note">Prämien zum Wochenwechsel: ${E.LIGA.prize.map(x => fmtE(x, 0)).join(' / ')} ab ${E.LIGA.min} Banken.${(Lg.n || 0) < E.LIGA.min ? ' Es fehlen noch Mitspieler mit eigener Bank.' : ''}</p>
+    ${last && last.rows && last.rows.length ? `<span class="label" style="margin-top:12px;display:block">Letzte Woche</span><div class="lines">${last.rows.map((r, i) => row(r, i, 1)).join('')}</div>` : ''}`);
+};
+
+/* ---------- Hebel anbieten (Produkt-Fabrik) ---------- */
+const LO = () => S.UI.bklo || (S.UI.bklo = { und: '', kinds: ['ko', 'fac', 'opt'] });
+const KN = { ko: 'Turbo', fac: 'Faktor', opt: 'Option' };
+const loHTML = () => { const o = LO(), b = S.A.bk, st = E.byCls('stock').filter(x => !x.delisted).sort((a, c) => a.name.localeCompare(c.name)), mx = E.rankOf(b).lo; if (!o.und && st.length) o.und = st[0].id;
+  return `<section class="sec" id="bk-lo-sec"><h2>Hebel anbieten ${info('levoffer')}</h2>
+    <p class="small" style="margin:0 0 8px">Deine Bank erscheint bei allen Spielern in der Bankauswahl, wenn sie auf diese Aktie hebeln. Spread und Finanzierung kommen aus dem Derivate-Desk unten.</p>
+    <label class="field"><span>Basiswert</span><select class="inp" id="bklo-und"><option value="WELTIX" ${o.und === 'WELTIX' ? 'selected' : ''}>WELTIX 24 (Index)</option>${st.map(x => `<option value="${x.id}" ${x.id === o.und ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('')}</select></label>
+    <div class="pcrow" style="margin:8px 0"><span class="chips">${E.LEV_KINDS.map(k => `<button class="chip ${o.kinds.includes(k) ? 'on' : ''}" data-a="bklok" data-v="${k}" aria-pressed="${o.kinds.includes(k)}">${KN[k]}</button>`).join('')}</span><button class="btn sm" data-a="bklogo">Anbieten</button></div>
+    <div id="bk-lo"></div><p class="note">Als ${esc(E.rankOf(b).nm)}: bis zu ${mx} Basiswerte.</p></section>`; };
+const prevFab2 = TAB_HTML.fab; TAB_HTML.fab = () => prevFab2().replace('<section class="sec"><h2>Derivate-Desk', loHTML() + '<section class="sec"><h2>Derivate-Desk');
+const prevFabU2 = TAB_UPD.fab; TAB_UPD.fab = b => { prevFabU2(b); const L = b.lo || [], i = E.M.dx && E.M.dx.iss['b' + S.A.uid];
+  put('bk-lo', L.length ? `<div class="lines">${L.map(o => { const x = E.I(o.und); return `<div><span>${x ? esc(x.name) : esc(o.und)} <span class="small fg2">${o.kinds.map(k => KN[k]).join(', ')}</span></span><button class="btn sm ghost" data-a="bklorm" data-v="${esc(o.und)}">Beenden</button></div>`; }).join('')}</div>${i ? `<p class="small fg2" style="margin:6px 0 0">Spread ${fmt(i.spr * 100, 2)} % · Finanzierung ${fmt(i.fin * 100, 1)} % p. a.</p>` : ''}` : '<p class="note">Noch keine Hebel-Angebote.</p>'); };
+changes['bklo-und'] = el => { LO().und = el.value; };
+actions.bklok = el => { const o = LO(), k = el.dataset.v; o.kinds = o.kinds.includes(k) ? o.kinds.filter(x => x !== k) : o.kinds.concat(k); el.classList.toggle('on', o.kinds.includes(k)); el.setAttribute('aria-pressed', o.kinds.includes(k)); };
+actions.bklogo = () => { const o = LO(), d = DK(); if (!o.kinds.length) { S.toast('Bitte mindestens ein Produkt wählen.', 'dn'); return; } act({ type: 'blo', und: o.und, kinds: o.kinds, spr: d.spr / 100, fin: d.fin / 100 }); };
+actions.bklorm = el => act({ type: 'blo', und: el.dataset.v, kinds: [] });
+
+/* ---------- Tutorial (Coach) ---------- */
+const COACH = [
+  { tab: 'bil', sel: '#bk-t', t: 'Deine Bilanz', d: 'Links steht, was deine Bank besitzt (Kredite, Anleihen, Zentralbankgeld), rechts, woher das Geld kommt (Einlagen, Repo, Kernkapital). Vergibst du einen Kredit, wachsen beide Seiten: So schöpft deine Bank Geld.' },
+  { tab: 'bil', sel: '#bk-sl', t: 'Die vier Regler', d: 'Einlagenzins, Kredit-Spread, Risikoprofil und Anleihequote steuern deine Zinsmarge. Mehr Spread bringt mehr Zinsen, aber weniger Kreditnachfrage. Mehr High Yield bringt mehr Ertrag, aber mehr Ausfälle. Mit „Übernehmen“ gilt die Einstellung ab der nächsten Stunde.' },
+  { tab: 'bil', sel: '#bk-kpi', t: 'Kapitalquote im Blick', d: 'Die CET1-Quote ist dein Sicherheitspolster. Unter 8,5 % droht ein Bank Run, bei null Kapital die Abwicklung. Der Stresstest zeigt, was eine Krise anrichten würde.' },
+  { tab: 'bil', sel: '#bk-live-sec', t: 'Stündlich live', d: 'Deine Bank rechnet jede Handelsstunde. Die Balken zeigen das Ergebnis je Stunde, der Ticker Einlagen, Kredite und Ausfälle. Etwa einmal am Tag kommt ein Ereignis, über dem Tab erscheint dann eine Entscheidungskarte.' },
+  { tab: 'fab', sel: '#bk-lo-sec', t: 'Hebel anbieten', d: 'Wähle eine Aktie und biete Turbos, Faktoren oder Optionsscheine an. Deine Bank erscheint dann bei allen Spielern in der Bankauswahl des Hebel-Rechners. Du verdienst Spread und Finanzierung.' },
+  { tab: 'liga', sel: '#bk-liga-sec', t: 'Ziele, Rang und Liga', d: 'Jede Woche drei Ziele mit Kapitalbonus. Mit Bilanzsumme und Ruf steigst du von der Volksbank zur Systembank auf. In der Bank-Liga zählt die Wochen-Eigenkapitalrendite, die besten drei gewinnen Prämien.' }
+];
+const TUT_KEY = 'nvx-bank-tut';
+let cs = -1, autoDone = false;
+const tutSeen = () => { try { return localStorage.getItem(TUT_KEY) === '1'; } catch { return true; } };
+function coachEnd() { cs = -1; document.querySelectorAll('.coach-hl').forEach(e => e.classList.remove('coach-hl')); const box = document.getElementById('bk-coach'); if (box) box.remove(); try { localStorage.setItem(TUT_KEY, '1'); } catch { /* privat */ } }
+function coach(i) {
+  if (i < 0 || i >= COACH.length || !S.A.bk || S.A.bk.dead) { coachEnd(); return; }
+  cs = i; const c = COACH[i]; if (U().tab !== c.tab) { U().tab = c.tab; S.rebuild(); }
+  document.querySelectorAll('.coach-hl').forEach(e => e.classList.remove('coach-hl'));
+  let box = document.getElementById('bk-coach'); if (!box) { box = document.createElement('div'); box.id = 'bk-coach'; box.className = 'coach'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+  box.innerHTML = `<span class="small fg2">Tutorial · Schritt ${i + 1} von ${COACH.length}</span><b>${esc(c.t)}</b><p>${esc(c.d)}</p>
+    <div class="btns"><button class="btn sm ghost" data-a="bkco" data-v="-1">Überspringen</button><span style="flex:1"></span>${i ? `<button class="btn sm ghost" data-a="bkco" data-v="${i - 1}">Zurück</button>` : ''}<button class="btn sm" data-a="bkco" data-v="${i + 1}">${i === COACH.length - 1 ? 'Fertig' : 'Weiter'}</button></div>`;
+  requestAnimationFrame(() => { const t = document.querySelector(c.sel); if (t) { t.classList.add('coach-hl'); t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } });
+}
+actions.bkco = el => coach(+el.dataset.v);
+function coachAuto() { if (autoDone || cs >= 0) return; if (tutSeen()) { autoDone = true; return; } if (document.querySelector('#sheet .scrim')) return; autoDone = true; setTimeout(() => { if ($('#bk-kpi') && cs < 0 && !document.querySelector('#sheet .scrim')) coach(0); else autoDone = false; }, 500); } // erst nach geschlossenem Bestätigungsblatt
+window.addEventListener('hashchange', () => { if (cs >= 0 && !location.hash.startsWith('#bank')) coachEnd(); });
