@@ -1,7 +1,7 @@
 // NOVEX Börse – gemeinsame Engine für Browser (Vorschau) und Cloudflare Worker (verbindliche Ausführung).
 // Alle Unternehmen, Staaten, Fonds und Emittenten sind frei erfunden.
 
-import { SECTORS, CSECT, STOCKS, CORE, BONDS, CMDS, CMDNEWS, FXP, ETFS, FUNDS, POSN, NEGN, LIC, LUX, LUX_BUYBACK, ACH, TIERS, LOMBARD } from './data.js';
+import { SECTORS, CSECT, STOCKS, CORE, BONDS, CMDS, CMDNEWS, FXP, ETFS, FUNDS, POSN, NEGN, LIC, LUX, LUX_BUYBACK, ACH, TIERS, LOMBARD, HOLD_CREDIT_ADD } from './data.js';
 export * from './data.js';
 
 export const VERSION = 2;
@@ -458,7 +458,7 @@ function step(dtMs) {
     M.eqMark = mark; const ix = M.inst.WELTIX ? M.inst.WELTIX.price : 0;
     for (const A of ENV.accounts()) {
       const TT = totals(A), T = TT.total; coreTw(A, TT); const cn = coreNav(A, TT); A.eq.push([M.t, r2(T), +unitNav(A, T).toFixed(4), +ix.toFixed(2), cn === null ? 0 : +cn.toFixed(4)]); if (A.eq.length > 1500) A.eq.splice(0, A.eq.length - 1500);
-      weekMark(A, T); run('mark', A, T); ENV.event(A, 'equity');
+      weekMark(A, T); if (A.kind !== 'hold') run('mark', A, T); ENV.event(A, 'equity'); // Holdings: keine Stufen, Erfolge oder Challenges
     }
   }
 }
@@ -651,7 +651,7 @@ export function lombardValue(A) {
   return v + fxValue(A) * LTV_FX + depValue(A) * LTV_DEP + (ENV.ventLV ? ENV.ventLV(A) : 0); // Startup: 0–20 % je Phase
 }
 export const creditLimit = A => (A.credit ? lombardValue(A) : 0);
-export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03);
+export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03) + (A.kind === 'hold' ? HOLD_CREDIT_ADD : 0); // Holdings: Aufschlag
 // Eigene Unternehmen: Eigenkapitalwert = operativer Gewinn × Bewertungsmultiple − Schulden (nie negativ)
 export const coEbit = co => co.rev * co.m;
 // Kapitalerhöhung: neue Aktien an einen Mehrheitseigner nie unter dem aktuellen Börsenkurs (Schutz der übrigen Aktionäre)
@@ -711,10 +711,10 @@ export function totals(A) {
   if (A.co) for (const c of A.co) if (c.k === 'r') { const x = M.inst[c.x]; if (x) sec += Math.max(0, x.price - c.S) * c.q; } // Bezugsrechte (corp.js)
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0;
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0; // hold: Anteile an Holdings (holding.js)
   const shv = A.shorts ? shortValue(A) : 0; // Leerverkäufe: Rückgabepflicht zum aktuellen Kurs (Verbindlichkeit)
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank, vent, bank, liquid: A.cash + sec + der + pend + fxv + dep - shv, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank - loans - shv };
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, debt: lomb + loans, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold, vent, bank, hold, liquid: A.cash + sec + der + pend + fxv + dep - shv, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold - loans - shv };
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }

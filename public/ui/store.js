@@ -4,13 +4,21 @@ import { burst } from './fx.js';
 export { E };
 
 export const S = {
-  A: null, ins: { hints: [], phase: null }, BANK: null, BOARD: [], ME: null,
+  A: null, H: {}, ins: { hints: [], phase: null }, BANK: null, BOARD: [], ME: null, // H: Holdings, an denen der Spieler beteiligt ist (id → Holding)
   lastTick: 0, booted: false, wsOk: false, paused: '',
   UI: {
     route: 'home', back: 'home', mkt: 'stock', sort: 'cap', q: '', newsCat: 'all', newsView: 'feed', range: '1T', pRange: 'Max', cmp: false, candle: false, earn: 'eps', acct: 'cash', authMode: 'login',
     dv: { und: 'WELTIX', kind: 'ko', dir: 1, lev: 5, fac: 3, cp: 'C', exp: 1, strike: 4, cfdLev: 2, budget: '500', margin: '500' }
   }
 };
+// Holdings im Browser: Bewertung über ENV.hold (holding.js), gleiche Rechnung wie auf dem Server
+E.ENV.hold = id => S.H[id] || null;
+E.ENV.holds = () => Object.values(S.H);
+E.ENV.acct = uid => S.A && S.A.uid === uid ? S.A : null; // eigenes Konto (Startup/Bank im Eigentum einer Holding)
+export function setHolds(list) { const H = {}; for (const h of list || []) H[h.hid] = E.normalizeHolding(h); S.H = H; if (S.UI.as && !H[S.UI.as]) S.UI.as = null; }
+export function putHold(m) { if (m.del) { delete S.H[m.del]; if (S.UI.as === m.del) S.UI.as = null; } else if (m.hold) S.H[m.hold.hid] = E.normalizeHolding(m.hold); }
+// Depot, mit dem gerade gehandelt wird: privat oder eine Holding, deren Geschäftsführer man ist
+export const myHolds = () => S.A ? Object.values(S.H).filter(H => H.gf === S.A.uid && !H.dead) : [];
 // Registrierte Handler der Ansichten (Ereignis-Delegation in app.js)
 export const actions = {}, inputs = {}, changes = {};
 let refreshFn = () => { };
@@ -46,6 +54,7 @@ export async function act(body, quiet) {
   const r = await post('/api/action', body);
   if (r.status === 401) { location.reload(); return { ok: false, error: 'Bitte neu anmelden.' }; }
   const d = r.data || {};
+  if (d.holds) setHolds(d.holds);
   if (d.acct) S.A = E.normalizeAccount(d.acct);
   if (d.ins) S.ins = d.ins;
   if (d.bank) S.BANK = d.bank;

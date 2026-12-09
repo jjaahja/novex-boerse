@@ -113,10 +113,10 @@ export function update(id) {
 // Beteiligungsleiter, Bilanz-Einblicke (ab 5 %), Abstimmung (ab 25 %), Übernahmeangebot
 function ownership(x) {
   const box = $('#d-own'); if (!box) return;
-  const A = S.A, sh = E.shareOf(A, x), mcap = x.shares * x.price, M = E.M, bid = (M.ma && M.ma.bids || []).find(b => b.id === x.id), deep = S.ins.deep && S.ins.deep[x.id];
+  const H = asH(), A = H || S.A, sh = E.shareOf(A, x), mcap = x.shares * x.price, M = E.M, bid = (M.ma && M.ma.bids || []).find(b => b.id === x.id), deep = S.ins.deep && S.ins.deep[x.id];
   const steps = [[0.01, 'Investor Relations'], [0.05, 'Meldepflicht'], [0.25, 'Sperrminorität'], [0.501, 'Kontrolle']];
   let h = `<div class="ladder">${steps.map(([m, l]) => `<div class="${sh >= m ? 'on' : ''}"><b>${fmt(m * 100, m < 0.5 ? 0 : 1)} %</b>${l}<br><span class="small">${sh >= m ? 'erreicht' : fmtBig((m - sh) * mcap) + ' € fehlen'}</span></div>`).join('')}</div>
-    <div class="lines" style="margin-top:10px"><div><span>Dein Anteil</span><b>${sh >= 1e-6 ? fmt(sh * 100, sh < 0.01 ? 4 : 2) + ' %' : '–'}</b></div><div><span>Börsenwert</span><b>${fmtBig(mcap)} €</b></div>${x.gov ? `<div><span>Gewinnverwendung</span><b>${x.gov.pay === 'div' ? 'hohe Ausschüttung' : 'Reinvestition'} (${esc(x.gov.by)})</b></div>` : ''}</div>`;
+    ${H ? `<p class="note" style="margin:8px 0 0">Gewähltes Depot: <b>${esc(H.name)}</b> – Anteil, Abstimmung und Angebot gelten für die Holding.</p>` : ''}<div class="lines" style="margin-top:10px"><div><span>${H ? 'Anteil der Holding' : 'Dein Anteil'}</span><b>${sh >= 1e-6 ? fmt(sh * 100, sh < 0.01 ? 4 : 2) + ' %' : '–'}</b></div><div><span>Börsenwert</span><b>${fmtBig(mcap)} €</b></div>${x.gov ? `<div><span>Gewinnverwendung</span><b>${x.gov.pay === 'div' ? 'hohe Ausschüttung' : 'Reinvestition'} (${esc(x.gov.by)})</b></div>` : ''}</div>`;
   if (bid) h += `<div class="alert amb" style="margin-top:12px"><div class="t"><b>Übernahmeangebot läuft</b>${esc(bid.name)} bietet ${fmt(bid.P, 2)} € je Aktie (+${fmt(bid.prem * 100, 0)} %). Entscheidung zur Börseneröffnung am ${fDate(bid.until, true)}. Bei Erfolg werden alle Aktien zu diesem Preis abgefunden.</div></div>`;
   if (deep) h += `<h3 class="sh" style="margin-top:16px">Bilanz-Einblicke (interne Planung)</h3><div class="lines"><div><span>Umsatz nächstes Quartal</span><b>${fmtBig(deep.rev)} €</b></div><div><span>Gewinn je Aktie nächstes Quartal</span><b>${fmtE(deep.eps)}</b></div>${Math.abs(deep.padj) > 0.005 ? `<div><span>Politik-Effekt auf den Gewinn</span><b class="${sc(deep.padj)}">${pctS(deep.padj, 1)}</b></div>` : ''}${deep.req ? `<div><span>Insider: Mindestprämie für eine Mehrheit</span><b>etwa ${fmt(deep.req * 100, 0)} %</b></div>` : ''}</div>`;
   if (sh >= 0.25) h += `<h3 class="sh" style="margin-top:16px">Abstimmung: Gewinnverwendung ${info('sperrmin')}</h3><div class="seg">${[['div', 'Mehr Dividende'], ['bal', 'Ausgewogen'], ['re', 'Reinvestieren']].map(([k, l]) => `<button data-a="dvote" data-v="${k}" class="${(x.gov ? x.gov.pay : 'bal') === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -131,24 +131,27 @@ function ownership(x) {
   const busy = document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT'; // Schieberegler nicht unter dem Finger neu aufbauen
   if (!busy && (S.ownHTML !== h || !box.innerHTML)) { box.innerHTML = h; S.ownHTML = h; }
 }
+// Gewähltes Depot (Order-Sheet / Holding-Ansicht): Holding, deren Geschäftsführer man ist, sonst privat
+const asH = () => { const H = S.UI.as && S.H[S.UI.as]; return H && !H.dead && S.A && H.gf === S.A.uid ? H : null; };
+const asArg = () => { const H = asH(); return H ? { as: H.hid } : {}; };
 function bidLines(q, o) {
   return `<div><span>Angebotspreis je Aktie</span><b>${fmt(q.P, 2)} €</b></div><div><span>Kaufpreis restliche ${fmt((1 - q.share) * 100, 1)} %</span><b>${fmtE(q.cost, 0)}</b></div>
     <div><span>Beraterkosten (1 %)</span><b>${fmtE(q.fee, 0)}</b></div><div><span>Davon LBO-Kredit</span><b>−${fmtE(q.lbo, 0)}</b></div>
     <div class="tot"><span>Eigenanteil</span><b>${fmtE(q.need, 0)}</b></div>
     <div><span>Aus Guthaben / Wertpapierkredit</span><b>${fmtE(q.fromCash, 0)} / <span class="${q.fromCredit > 0 ? 'amb' : ''}">${fmtE(q.fromCredit, 0)}</span></b></div>
     <div><span>Erfolgschance (Einschätzung)</span><b class="${o.k === 'low' ? 'dn' : o.k === 'mid' ? 'amb' : 'up'}">${o.t}</b></div>
-    ${q.ok ? '' : `<p class="warn">Finanzierung reicht nicht: verfügbar ${fmtE(Math.max(0, q.avail), 0)}${S.A.credit ? '' : ' – schalte den Wertpapierkredit ein'}.</p>`}`;
+    ${q.ok ? '' : `<p class="warn">Finanzierung reicht nicht: verfügbar ${fmtE(Math.max(0, q.avail), 0)}${asH() ? ' – Holdings haben keinen Wertpapierkredit, lege Kapital ein' : S.A.credit ? '' : ' – schalte den Wertpapierkredit ein'}.</p>`}`;
 }
 function bidRefresh() {
   const x = E.I(S.UI.route.slice(2)); if (!x) return; const U = S.UI, prem = +$('#bd-prem').value / 100, P = x.price * (1 + prem), lmax = E.lboMax(x, P), lbo = lmax * +$('#bd-lbo').value / 100;
   U.bidPrem = prem; U.bidLboF = +$('#bd-lbo').value / 100; $('#bd-pv').textContent = fmt(prem * 100, 0) + ' %'; $('#bd-lv').textContent = fmtE(lbo, 0);
-  $('#bd-prev').innerHTML = bidLines(E.quoteBid(S.A, x, prem, lbo), E.bidOutlook(prem));
+  $('#bd-prev').innerHTML = bidLines(E.quoteBid(asH() || S.A, x, prem, lbo), E.bidOutlook(prem));
 }
 inputs['bd-prem'] = bidRefresh; inputs['bd-lbo'] = bidRefresh;
-actions.dvote = el => { const id = S.UI.route.slice(2); act({ type: 'vote', id, v: el.dataset.v }); };
+actions.dvote = el => { const id = S.UI.route.slice(2); act(Object.assign({ type: 'vote', id, v: el.dataset.v }, asArg())); };
 actions.dbid = () => {
-  const x = E.I(S.UI.route.slice(2)); if (!x) return; const U = S.UI, prem = U.bidPrem ?? 0.25, P = x.price * (1 + prem), lbo = E.lboMax(x, P) * (U.bidLboF ?? 0.5), q = E.quoteBid(S.A, x, prem, lbo);
-  openReview({ title: `Übernahmeangebot für ${x.name}`, lines: [['Angebot je Aktie', `${fmt(q.P, 2)} € (+${fmt(prem * 100, 0)} %)`], ['Gesamtwert des Unternehmens', fmtE(q.total, 0)], ['LBO-Kredit (trägt das Unternehmen)', fmtE(q.lbo, 0), 'lbo'], ['Beraterkosten', fmtE(q.fee, 0)], ['Dein Eigenanteil', fmtE(q.need, 0)]], warn: 'Die Aktionäre entscheiden zur nächsten Börseneröffnung. Bekommst du über 50 %, gehört dir das Unternehmen zu 100 % und es verlässt die Börse. Scheitert das Angebot, fällt der Kurs zurück und du zahlst 0,3 % Beraterkosten.', confirm: 'Angebot abgeben', run: () => act({ type: 'bid', id: x.id, prem, lbo }, true) });
+  const x = E.I(S.UI.route.slice(2)); if (!x) return; const U = S.UI, prem = U.bidPrem ?? 0.25, P = x.price * (1 + prem), lbo = E.lboMax(x, P) * (U.bidLboF ?? 0.5), H = asH(), q = E.quoteBid(H || S.A, x, prem, lbo);
+  openReview({ title: `Übernahmeangebot für ${x.name}`, lines: [['Angebot je Aktie', `${fmt(q.P, 2)} € (+${fmt(prem * 100, 0)} %)`], ['Gesamtwert des Unternehmens', fmtE(q.total, 0)], ['LBO-Kredit (trägt das Unternehmen)', fmtE(q.lbo, 0), 'lbo'], ['Beraterkosten', fmtE(q.fee, 0)], ...(H ? [['Bieter', esc(H.name)]] : []), [H ? 'Eigenanteil der Holding' : 'Dein Eigenanteil', fmtE(q.need, 0)]], warn: 'Die Aktionäre entscheiden zur nächsten Börseneröffnung. Bekommst du über 50 %, gehört dir das Unternehmen zu 100 % und es verlässt die Börse. Scheitert das Angebot, fällt der Kurs zurück und du zahlst 0,3 % Beraterkosten.', confirm: 'Angebot abgeben', run: () => act(Object.assign({ type: 'bid', id: x.id, prem, lbo }, asArg()), true) });
 };
 // Größte Sektoren eines ETFs (nach Gewicht)
 function etfFocus(x) {

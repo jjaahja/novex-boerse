@@ -7,7 +7,7 @@ import { info } from '../glossary.js';
 
 const { fmt, fmtE, fDate } = E;
 const AD = S.AD = S.AD || { tab: 'pl', users: null, sel: null, acct: null, info: null, mon: null, meta: null, q: '', tq: '', v: 1, sv: 0, stress: null, mid: 'WELTIX' };
-const TABS = [['pl', 'Spieler'], ['vs', 'Startups'], ['mk', 'Markt'], ['ct', 'Inhalte'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
+const TABS = [['pl', 'Spieler'], ['ho', 'Holdings'], ['vs', 'Startups'], ['mk', 'Markt'], ['ct', 'Inhalte'], ['mo', 'Monitoring'], ['cf', 'Einstellungen']];
 const bump = () => { AD.v++; update(); };
 const num = id => parseNum(($('#' + id) || {}).value);
 const val = id => (($('#' + id) || {}).value || '').trim();
@@ -38,12 +38,12 @@ export function render() {
 }
 export function update() {
   const box = $('#ad-body'); if (!box) return;
-  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, vs: vsHTML, mk: mkHTML, ct: ctHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
+  if (AD.sv !== AD.v) { AD.sv = AD.v; box.innerHTML = ({ pl: plHTML, ho: hoHTML, vs: vsHTML, mk: mkHTML, ct: ctHTML, mo: moHTML, cf: cfHTML }[AD.tab])(); }
   if (AD.tab === 'vs') { drawVs(); drawTop(); }
   const px = $('#ad-mpx'), x = E.M.inst[AD.mid]; if (px && x) px.textContent = E.fmtPx(x, x.price);
   const hs = $('#ad-halt'); if (hs) hs.textContent = E.M.halt ? 'Handel ausgesetzt' : 'Handel läuft';
 }
-actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) loadMon().then(bump); if (AD.tab === 'vs' && !AD.vs) loadVs().then(bump); document.querySelectorAll('[data-a=adtab]').forEach(b => b.classList.toggle('on', b === el)); bump(); };
+actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) loadMon().then(bump); if (AD.tab === 'vs' && !AD.vs) loadVs().then(bump); if (AD.tab === 'ho') loadHolds().then(bump); document.querySelectorAll('[data-a=adtab]').forEach(b => b.classList.toggle('on', b === el)); bump(); };
 
 /* ---------- Spieler ---------- */
 function plHTML() {
@@ -420,3 +420,32 @@ actions.advtop = () => {
     if (j.done) { AD.vtjob = null; AD.vtop = { owner: s.owner, r: Object.assign(j.result(), { t0 }), label, pol: !!pol }; bump(); } else setTimeout(tick, 0); };
   bump(); setTimeout(tick, 0);
 };
+
+/* ---------- Holdings ---------- */
+async function loadHolds() { const r = await api({ type: 'holds' }, true); AD.holds = r.data.holds || []; if (AD.hsel) await loadHold(); }
+async function loadHold() { const r = await api({ type: 'hold', hid: AD.hsel }, true); AD.hold = r.data.hold || null; if (!AD.hold) AD.hsel = null; }
+async function hAct(body, quiet) { const r = await api(Object.assign({ hid: AD.hsel }, body), quiet); await loadHolds(); bump(); return r; }
+const pc = q => fmt(q * 100, 1) + ' %';
+function hoHTML() {
+  if (!AD.holds) return '<p class="note">Lade …</p>';
+  const L = AD.holds, H = AD.hold;
+  const list = L.length ? `<div class="tbl"><table><thead><tr><th>Holding</th><th>Gründer / GF</th><th>Eigenkapital</th><th>Kredite</th><th>EK-Quote (Stichtag)</th><th></th></tr></thead><tbody>${L.map(h => `<tr class="${AD.hsel === h.hid ? 'on' : ''}"><td style="text-align:left"><b>${esc(h.name)}</b><br><span class="small fg2">#${h.hid} · ${h.pos} Pos. · ${h.pe} Firmen${h.lnk && h.lnk.v ? ' · Startup' : ''}${h.lnk && h.lnk.b ? ' · Bank' : ''}</span></td><td>${esc(h.fd)} / ${esc(h.gf)}</td><td class="num ${h.nav < 0 ? 'dn' : ''}">${fmtE(h.nav, 0)}</td><td class="num">${fmtE(h.loans + h.lomb, 0)}${h.mc ? ' <span class="tag dn">Margin Call</span>' : ''}</td><td class="${h.ekS < E.HOLD.pierce ? 'dn' : ''}">${pc(h.ekq)} (${pc(h.ekS)})</td><td><button class="btn xs ghost" data-a="adhsel" data-v="${h.hid}">Öffnen</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="note">Keine Holdings.</p>';
+  let det = '';
+  if (H) {
+    const T = E.totals(H), F = ['cash', 'credit', 'drip', 'feeM', 'ekq.q', 'ekq.t'];
+    det = `<section class="sec"><h2>${esc(H.name)} <span class="small fg2">#${H.hid}</span></h2>
+      <div class="lines"><div><span>Eigenkapital / Brutto</span><b>${fmtE(T.total, 0)} / ${fmtE(T.gross, 0)}</b></div><div><span>Guthaben</span><b>${fmtE(H.cash, 0)}</b></div><div><span>Unternehmenskredite</span><b>${fmtE(T.loans, 0)}</b></div><div><span>EK-Quote heute / Stichtag</span><b>${pc(E.ekQuote(H, T))} / ${pc(H.ekq ? H.ekq.q : 1)}</b></div><div><span>Durchgriff bei Insolvenz</span><b class="${E.pierced(H) ? 'dn' : 'up'}">${E.pierced(H) ? 'ja' : 'nein'}</b></div></div>
+      <div class="adm-kv">${F.map(f => { const v = f.split('.').reduce((o, k) => o && o[k], H); return `<label><span>${f}</span><input class="inp" id="ad-h-${f.replace('.', '_')}" value="${esc(v ?? '')}"><button class="btn xs ghost" data-a="adhset" data-v="${f}">Setzen</button></label>`; }).join('')}</div>
+      <div class="adm-acts"><span class="adm-f"><input class="inp" id="ad-hpid" placeholder="Wertpapier" style="max-width:150px"><input class="inp" id="ad-hpq" placeholder="Stück" style="max-width:100px"><button class="btn sm ghost" data-a="adhpos">Position setzen</button></span>
+        <span class="adm-f"><button class="btn sm ghost dn" data-a="adhins">Insolvenz auslösen</button><button class="btn sm ghost" data-a="adhdrop">Zwangsauflösen</button></span></div>
+      <details class="more"><summary>Alle Daten</summary><pre class="small" style="white-space:pre-wrap;max-height:360px;overflow:auto">${esc(JSON.stringify(Object.assign({}, H, { hist: `[${H.hist.length}]`, flows: `[${H.flows.length}]`, eq: `[${(H.eq || []).length}]`, nf: `[${(H.nf || []).length}]` }), null, 1))}</pre></details></section>`;
+  }
+  return `<section class="sec" style="border-top:0;padding-top:0"><div class="adm-acts"><button class="btn sm ghost" data-a="adhload">Neu laden</button></div>${list}</section>${det}`;
+}
+actions.adhload = () => loadHolds().then(bump);
+actions.adhsel = async el => { AD.hsel = +el.dataset.v; AD.hold = null; await loadHold(); bump(); };
+actions.adhset = el => { const f = el.dataset.v, v = val('ad-h-' + f.replace('.', '_')); hAct({ type: 'hset', path: f, value: v }).then(() => loadHold()).then(bump); };
+actions.adhpos = () => { const id = val('ad-hpid'), q = num('ad-hpq'); if (!id || !isFinite(q)) return toast('Wertpapier und Stückzahl angeben.', 'dn'); hAct({ type: 'hpos', id, qty: q }).then(() => loadHold()).then(bump); };
+const hConfirm = (title, warn, body) => openReview({ title, lines: [['Holding', esc(AD.hold.name)], ['Eigenkapital', fmtE(E.totals(AD.hold).total, 0)]], warn, confirm: 'Ausführen', run: async () => { const r = await hAct(body, true); AD.hsel = null; AD.hold = null; bump(); return r; } });
+actions.adhins = () => hConfirm('Insolvenz auslösen', `Alle Werte werden verwertet. Ein Fehlbetrag trifft ${E.pierced(AD.hold) ? 'den Geschäftsführer (Durchgriff, EK-Quote zum Stichtag unter ' + fmt(E.HOLD.pierce * 100, 0) + ' %)' : 'die Zentralbankreserve'}. Gründer: Sperrfrist und Ratingmalus.`, { type: 'hins' });
+actions.adhdrop = () => hConfirm('Holding zwangsweise auflösen', 'Alle Werte werden verwertet, der Rest geht an die Gesellschafter. Ohne Durchgriff und ohne Malus.', { type: 'hdrop' });

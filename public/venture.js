@@ -126,14 +126,17 @@ function note(A, msg, tone) { ENV.note(A, msg, tone); const v = A.venture; if (v
 function chron(v, msg, tone) { if (v._sim) return; (v.log = Array.isArray(v.log) ? v.log : []).unshift({ d: v.age || 0, t: M.t, m: String(msg).slice(0, 160), k: tone || '' }); if (v.log.length > 10) v.log.length = 10; }
 const blankCur = () => ({ rev: 0, gross: 0, opex: 0, mkt: 0, rd: 0, capex: 0, newC: 0, churnC: 0, days: 0 });
 const own = A => { const v = A.venture; return v && v.status === 'private_startup' ? v : null; };
+// Gehört das Startup einer Holding (holding.js), fließt Geld von und an die Holding statt an den Gründer
+const payee = A => ENV.payee ? ENV.payee(A, 'v') : A;
 const live = A => { const v = A.venture; return v && (v.status === 'private_startup' || v.status === 'public_listed') ? v : null; }; // privat oder börsennotiert
 export function fund(A, amt) {
   const v = A.venture; if (!v || (v.status !== 'private_startup' && v.status !== 'public_listed')) return 'Kein aktives Unternehmen.';
   amt = Number(amt); if (!(amt >= 100)) return 'Mindestens 100 €.';
-  if (amt > availCash(A) + 1e-6) return `Nicht genug Guthaben (verfügbar inkl. Wertpapierkredit ${fmtE(Math.max(0, availCash(A)))}).`;
-  A.cash -= amt; v.cash += amt; v.invested += amt; book(A, 'venture', -amt, `Einlage ${v.name}`);
+  const P = payee(A), via = P !== A ? ` aus ${P.name}` : '';
+  if (amt > availCash(P) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben (${fmtE(Math.max(0, availCash(P)))}).` : `Nicht genug Guthaben (verfügbar inkl. Wertpapierkredit ${fmtE(Math.max(0, availCash(A)))}).`;
+  P.cash -= amt; v.cash += amt; v.invested += amt; book(P, 'venture', -amt, `Einlage ${v.name}`); if (P !== A) ENV.dirty(P);
   if (v.budget !== undefined) { const add = amt * budgetRate(v); v.budget += add; v.budgetLeft = (v.budgetLeft || 0) + add; } // Einlage wirkt sofort aufs laufende Quartalsbudget (F&E und Vertrieb), nicht erst beim nächsten Board-Meeting
-  note(A, `${fmtE(amt)} in ${v.name} eingelegt – ohne Verwässerung.${A.cash < 0 ? ' Finanziert über deinen Wertpapierkredit.' : ''}`, 'up'); ENV.dirty(A); return null;
+  note(A, `${fmtE(amt)}${via} in ${v.name} eingelegt – ohne Verwässerung.${A.cash < 0 && P === A ? ' Finanziert über deinen Wertpapierkredit.' : ''}`, 'up'); ENV.dirty(A); return null;
 }
 export function vSetStrategy(A, b) { // ältere Einzel-Aktionen (Tempo-Stufe, Preisstufe, Aufteilung, Gehalt) – intern auf die Regler abgebildet
   const v = A.venture; if (!v || v.status === 'failed' || v.status === 'exited') return 'Kein aktives Unternehmen.';
@@ -1164,9 +1167,9 @@ export function vSecondary(A, b) {
   const v = own(A); if (!v) return 'Secondary-Verkäufe gibt es nur vor dem Börsengang.'; if (!v.secWin || v.secWin.until < age(v)) return 'Ein Secondary ist nur kurz nach einer Finanzierungsrunde möglich.';
   const q = secondaryQuote(v, Number(b.p)); if (!q || !(q.share > 0)) return 'Bitte einen Anteil wählen (bis 10 % deiner Anteile).';
   { const e = voteErr(v, 'secondary'); if (e) return e; }
-  v.capt.founder -= q.share; v.capt.inv[v.capt.inv.length - 1].pct += q.share; const cash = r2(q.cash); A.cash += cash; book(A, 'venture', cash, `Secondary-Verkauf ${v.name}`);
+  v.capt.founder -= q.share; v.capt.inv[v.capt.inv.length - 1].pct += q.share; const cash = r2(q.cash), P = payee(A); P.cash += cash; book(P, 'venture', cash, `Secondary-Verkauf ${v.name}`); if (P !== A) ENV.dirty(P);
   v.auth = clamp((v.auth ?? 50) + SECONDARY.auth, 0, 100); v.secWin = null;
-  note(A, `Secondary: ${fmt(q.share * 100, 1)} % von ${v.name} für ${fmtE(cash, 0)} verkauft – das Geld liegt auf deinem Konto. Autorität ${SECONDARY.auth}.`, 'up'); ENV.dirty(A); return null;
+  note(A, `Secondary: ${fmt(q.share * 100, 1)} % von ${v.name} für ${fmtE(cash, 0)} verkauft – das Geld liegt ${P !== A ? `bei ${P.name}` : 'auf deinem Konto'}. Autorität ${SECONDARY.auth}.`, 'up'); ENV.dirty(A); return null;
 }
 
 /* ---------- Etappe 4: Expansion, Gerüchteküche, CEO-Ereignisse nach dem Börsengang ---------- */
@@ -1244,7 +1247,7 @@ function dayStep(A, v, w = 1) { // w = Anteil eines Tages (Teilschritte über de
   v.arr = v.customers * (v.arpuB || 0) * u.priceF * (approved ? 1 : 0.6);
   { const lim = Math.min(0.95 * segTAM(v), ANTITRUST_REV * sectorRev(v.sector)); if (v.arr > lim && lim > 0) { const k = lim / v.arr; v.customers *= k; v.arr = lim; } } // Marktgröße und Kartellgrenze
   const rev = v.arr / 4 * f, gross = rev * u.gm;
-  if (salaryOf(v) > 0 && v.cash > 0) { const s = Math.min(v.cash, salaryOf(v) * f); v.cash -= s; v.cur.opex += s; if (!v._sim) { A.cash += s; v.paid = (v.paid || 0) + s; book(A, 'venture', r2(s), `Gründergehalt ${v.name}`); } }
+  if (salaryOf(v) > 0 && v.cash > 0) { const s = Math.min(v.cash, salaryOf(v) * f); v.cash -= s; v.cur.opex += s; if (!v._sim) { const P = payee(A); P.cash += s; v.paid = (v.paid || 0) + s; book(P, 'venture', r2(s), `Gründergehalt ${v.name}`); if (P !== A) ENV.dirty(P); } }
   v.cash += gross - opex - spend;
   Object.assign(v.cur, { rev: v.cur.rev + rev, gross: v.cur.gross + gross, opex: v.cur.opex + opex, mkt: v.cur.mkt + mktS, rd: v.cur.rd + rdS, newC: v.cur.newC + newC, churnC: v.cur.churnC + churnC, days: v.cur.days + w });
   v.nSum = (v.nSum || 0) + newC;
@@ -1509,12 +1512,12 @@ export const hashS = t => { let h = 7; for (const c of String(t)) h = (h * 31 + 
 export const execRival = v => { const x = I(v.rivals[0]); return x ? x.name : 'Ein Börsenkonzern'; };
 export const negCtx = v => { const l = v.q[v.q.length - 1], p = v.q[v.q.length - 2]; return { pmf: v.pmf, cto: !!(v.execs && v.execs.cto), g: l && p && p.arr > 0 ? l.arr / p.arr - 1 : 0.3 }; };
 function exit(A, v, price, x) {
-  const mine = r2(price * founderPct(v)), pnl = r2(mine - v.invested);
-  A.cash += mine; A.realized += pnl; book(A, 'venture', mine, `Exit: ${v.name} an ${x ? x.name : 'Käufer'}`);
+  const mine = r2(price * founderPct(v)), pnl = r2(mine - v.invested), P = payee(A);
+  P.cash += mine; P.realized += pnl; book(P, 'venture', mine, `Exit: ${v.name} an ${x ? x.name : 'Käufer'}`); if (P !== A) { ENV.dirty(P); if (ENV.unlink) ENV.unlink(A, 'v'); }
   if (ENV.vxExit) ENV.vxExit(A, v, price);
   v.status = 'exited'; v.exitT = M.t; v.exitPrice = price; v.exitMine = mine;
   if (x) { x.padj = (x.padj || 0) + clamp(v.arr / (x.fin.rev * 4) * 0.5, 0, 0.2); addNews(`${x.name} übernimmt ${v.name} für ${fmtE(price, 0)}`, 1, [x.id], { cat: 'ma', sub: `${A.name} verkauft das Startup und erhält für den eigenen Anteil ${fmtE(mine, 0)}.` }); }
-  note(A, `Exit! Du erhältst ${fmtE(mine, 0)} für deinen Anteil an ${v.name}.`, 'tier'); ENV.event(A, 'exit'); ENV.dirty(A); return null;
+  note(A, `Exit! ${P !== A ? P.name + ' erhält' : 'Du erhältst'} ${fmtE(mine, 0)} für deinen Anteil an ${v.name}.`, 'tier'); ENV.event(A, 'exit'); ENV.dirty(A); return null;
 }
 
 /* ---------- Börsengang ---------- */
@@ -1543,9 +1546,10 @@ export function vIpo(A, b) {
   x.fin = { g: clamp(gQ * 4, -0.2, 1.2), fy: 0, rev: v.arr / 4, eps: ebitA * 0.75 / 4 / q.shares, hist, next: 0, nq: 0, fv: 1 };
   scheduleReport(x); M.idsV = (M.idsV || 0) + 1; recomputeDerived();
   v.cash += q.raise; if (ENV.ipoMandate) v.cash -= ENV.ipoMandate(A, id, v.name, q.raise); v.status = 'public_listed'; v.listedId = id; v.ipoT = M.t; v.ipoP = q.P; v.ipoIx = M.inst.WELTIX ? M.inst.WELTIX.price : 0; v.lockUntil = addTradingDays(M.t, lock) + 8 * 3600000;
-  A.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
+  const P = payee(A); // gehört das Startup einer Holding, landen die Gründeraktien in deren Depot
+  P.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
   if (ENV.vxIpo) ENV.vxIpo(A, v, id, VENTURE_SHARES); // Mitspieler-Anteile werden zu Aktien
-  book(A, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`);
+  book(P, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`); if (P !== A) { ENV.dirty(P); if (ENV.unlink) ENV.unlink(A, 'v'); }
   setWhy(x, `Börsengang zu ${fmt(q.P, 2)} €`, 0);
   addNews(`Börsengang: ${v.name} läutet die Glocke`, 1, [id], { cat: 'ma', sub: `${fmt(float * 100, 0)} % der Aktien gehen zu ${fmt(q.P, 2)} € an die Börse. Bewertung: ${fmtE(q.P * q.shares, 0)}. Gründer ${A.name} hält ${fmt(founderPct(v) * 100 * (1 - float), 1)} % und darf bis ${new Date(v.lockUntil).toISOString().slice(8, 10)}.${new Date(v.lockUntil).toISOString().slice(5, 7)}. nicht verkaufen (Lock-up).` });
   // Bookbuilding: Zeichnung und erster Handelstag hängen von Preisspanne, Produktstärke, Autorität und Marktlage ab

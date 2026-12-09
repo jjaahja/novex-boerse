@@ -64,7 +64,7 @@ export function render() {
   for (const k in last) delete last[k];
   const A = S.A, b = A.bk; if (!b || b.dead) return foundHTML();
   const u = U();
-  return `<div class="stack" style="gap:16px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="label">Meine Bank ${info('bank')} · <span id="bk-rk">${esc(E.rankOf(b).nm)}</span> ${info('bkrank')} · <button class="link" data-a="bkco" data-v="0">Tutorial</button></span><h1 class="h1" style="margin:2px 0 0">${esc(b.nm)}</h1></div>
+  return `<div class="stack" style="gap:16px"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap"><div><span class="label">Meine Bank ${info('bank')} · <span id="bk-rk">${esc(E.rankOf(b).nm)}</span> ${info('bkrank')} · <button class="link" data-a="bkco" data-v="0">Tutorial</button></span><h1 class="h1" style="margin:2px 0 0">${esc(b.nm)}</h1>${E.ownerHold(A, 'b') ? `<div class="small fg2" style="margin-top:4px">gehört ${esc(E.ownerHold(A, 'b').name)} – Kapitalerhöhungen und Dividenden laufen über die Holding</div>` : ''}</div>
     <div class="seg">${TABS.map(([k, l]) => `<button data-a="bktab" data-v="${k}" class="${u.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div id="bk-kpi"></div><div id="bk-ev"></div><div id="bk-tab">${tabHTML(u.tab)}</div></div>`;
 }
