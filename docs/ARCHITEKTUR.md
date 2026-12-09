@@ -48,7 +48,7 @@
 
 ## Holdings (`public/holding.js`)
 
-Umsetzung in Phasen. Phase 1 (fertig): Gründung, Einlage/Entnahme, Auflösung, Handel als Holding, Bewertung, Verwaltungsgebühr. Phase 2 (fertig): Wertpapiere, übernommene Firmen, Startup und Bank einbringen und zurückholen, Übernahmen durch die Holding, Steuervorteil. Phase 3: Kredite, Insolvenz, Durchgriffshaftung, Admin-Werkzeuge. Phase 4: Mitgesellschafter, Holding in Holding, Börsengang.
+Umsetzung in Phasen. Phase 1 (fertig): Gründung, Einlage/Entnahme, Auflösung, Handel als Holding, Bewertung, Verwaltungsgebühr. Phase 2 (fertig): Wertpapiere, übernommene Firmen, Startup und Bank einbringen und zurückholen, Übernahmen durch die Holding, Steuervorteil. Phase 3 (fertig): Kredite, Insolvenz, Durchgriffshaftung, Admin-Werkzeuge. Phase 4: Mitgesellschafter, Holding in Holding, Börsengang.
 
 - Eine Holding `H` ist ein kontoähnliches Objekt (`newAccount` + `kind: 'hold'`, `own`, `gf`, `fd`, `hs`). Deshalb laufen Orders, Dividenden, Kupons, Zinsen, Squeeze-out und Bezugsrechte ohne Sonderfall.
 - Gespeichert in der SQLite-Tabelle `holdings(id, v)`. `ENV.accounts()` liefert Spieler **und** Holdings; Rangliste, Liga, Saison und `MAX_USERS` sehen nur `this.accts`.
@@ -58,6 +58,9 @@ Umsetzung in Phasen. Phase 1 (fertig): Gründung, Einlage/Entnahme, Auflösung, 
 - Einbringen/Zurückholen (`hput`/`htake` Wertpapiere, `hputpe`/`htakepe` Firmen, `hputl`/`htakel` mit `k: 'v'|'b'` Startup/Bank): nur Alleingesellschafter und Geschäftsführer. Für den Spieler vermögensneutral, für die Holding Kapitalfluss (`cap`). Zurückholen: `HOLD.backFee` (2 %) vom aktuellen Wert aus dem Guthaben der Holding.
 - Startup und Bank bleiben in `A.venture`/`A.bk` (Steuerung über `A.uid`), Eigentum über den Verweis `o.hold = H.hid` und `H.lnk = { v, b }`. `holding.js` umhüllt `ENV.ventVal`, `ENV.bankVal`, `ENV.ventLV` (Wert zählt genau einmal, Kreditsicherheit nur ohne Verweis). `ENV.payee(A, 'v'|'b')` lenkt Gehalt, Secondary, Exit, Einlage, Börsengang (Gründeraktien) und `bankCapital` an die Holding; `ENV.unlink` löst den Verweis nach Exit/Börsengang, veraltete Verweise räumt der `open`-Hook auf. Beim Einbringen gleicht `coreFlow` die Kernrendite des Spielers aus.
 - Übernahmen: `bid`, `vote`, `strat`, `ipo` gehen mit `as` an die Holding (`ma.js` arbeitet mit jedem kontoähnlichen Objekt). `taxOf(A)`: 15 % (`PE_TAX_HOLD`) statt 25 % (`PE_TAX`). `sectorControl` summiert über `ENV.group(A)` (Spieler + Holdings). Ereignisse `takeover`/`ipo` einer Holding zählen für den Geschäftsführer.
+- Kredite: `credit`, `loan`, `repay` mit `as`. `creditRate` schlägt für Holdings `HOLD_CREDIT_ADD` auf; Margin Call (`credit.js`) und Zinsen (`wealth.js`) laufen über `ENV.accounts()`. `ENV.insMalus` verschlechtert das Rating (`bonity`) ein Jahr nach einer Insolvenz.
+- Haftung: Monatlich (mit der Verwaltungsgebühr) wird `H.ekq = { t, q }` gespeichert. Der `step`-Hook von `holding.js` (nach dem Margin Call) löst bei `totals(H).total < 0` `holdInsolvency` aus: verwerten (`realize`), Kredite tilgen, Fehlbetrag an den Geschäftsführer (Durchgriff bei `ekq.q < HOLD.pierce`) oder an die Reserve (`ENV.loss`), Rest an die Gesellschafter, dann `dropHold`; beim Gründer `hft` (Sperrfrist) und `hIns` (Malus).
+- Admin (`/api/admin`): `holds`, `hold`, `hset`, `hpos`, `hins` (Insolvenz), `hdrop` (`holdForceClose`, ohne Durchgriff und Malus); Tab „Holdings“ in der Admin-Konsole.
 - Browser: `S.H` (Holdings des Spielers) aus `/api/state`, Aktionsantworten (`holds`) und WebSocket `{ type: 'hold' }`; `ENV.hold` zeigt darauf, damit `totals()` im Browser gleich rechnet.
 
 ## Vermögensmodell

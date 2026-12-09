@@ -1,9 +1,9 @@
-// NOVEX Börse – Holdings (Phase 1–2): eigene juristische Personen der Spieler mit eigenem Depot, Firmen, Startup und Bank.
+// NOVEX Börse – Holdings (Phase 1–3): eigene juristische Personen der Spieler mit eigenem Depot, Firmen, Startup, Bank, Krediten und beschränkter Haftung.
 // Eine Holding H ist ein kontoähnliches Objekt (gleiche Felder wie ein Spielerkonto, dazu kind: 'hold'). Dadurch laufen Orders,
 // Dividenden, Kupons, Zinsen, Squeeze-out und Bezugsrechte ohne Sonderfälle – alle Schleifen über ENV.accounts() sehen auch Holdings.
 // Der Server hält Holdings in einer eigenen Tabelle; Spieler kennen ihre Holdings über A.hs (IDs), der Browser über ENV.hold(id).
 // Gesellschafterregister: H.own = [{ o: 'u<uid>', s: Anteil }] (Summe 1). Geschäftsführer H.gf darf für die Holding handeln.
-import { M, hook, ENV, I, TIERS, newAccount, normalizeAccount, totals, availCash, book, extFlow, coreFlow, logHist, isOpen, reservedUnits, posValue, roundQty, coValue, fmtE, fmt, fmtQty, r2, DAY } from './engine.js';
+import { M, hook, ENV, I, TIERS, newAccount, normalizeAccount, totals, availCash, book, extFlow, coreFlow, logHist, isOpen, reservedUnits, posValue, roundQty, coValue, fmtE, fmt, fmtQty, r2, DAY, YR, derivValue, fxValue, depValue, addNews, CCYS } from './engine.js';
 import { vxHoldValue } from './venture.js';
 import { PE_TAX, PE_TAX_HOLD } from './data.js';
 import { cleanAuto } from './auto.js';
@@ -20,11 +20,15 @@ export const HOLD = {
   mFeeMin: 500,
   outFee: 0.02,        // Ausschüttungsgebühr bei Entnahme und Auflösung
   backFee: 0.02,       // Gebühr beim Zurückholen eingebrachter Werte (auf den aktuellen Wert, zahlt die Holding)
+  pierce: 0.2,         // Durchgriffshaftung, wenn die EK-Quote zum letzten Monatsstichtag darunter lag
+  haircut: 0.9,        // Verwertung von Wertpapieren und Hebelprodukten in der Insolvenz
+  peHaircut: 0.7,      // Verwertung eigener Firmen, Startup und Bank in der Insolvenz
+  malus: YR,           // Ratingmalus nach einer Insolvenz
   nameMin: 3, nameMax: 40
 };
 export const HOLD_TIER = Math.max(0, TIERS.findIndex(t => t.name === HOLD.tier));
 // Aktionen, die ein Geschäftsführer im Namen einer Holding ausführen darf (Feld „as“ der Anfrage)
-export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'vote', 'strat', 'ipo'];
+export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay'];
 
 const monthKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 export const isHold = A => !!A && A.kind === 'hold';
@@ -120,7 +124,7 @@ export function newHolding(name, gf, cap) {
 // Migration/Absicherung beim Laden: Holding-Felder ergänzen, Stufe fest auf die höchste (Ordergebühr)
 export function normalizeHolding(H) {
   normalizeAccount(H); H.kind = 'hold'; if (!Array.isArray(H.own)) H.own = []; if (!Array.isArray(H.hs)) H.hs = []; if (!H.lnk) H.lnk = { v: null, b: null };
-  H.tier = H.tierMax = TIERS.length - 1; H.credit = false; H.drip = !!H.drip;
+  H.tier = H.tierMax = TIERS.length - 1; H.credit = !!H.credit; H.drip = !!H.drip; if (!H.ekq) H.ekq = { t: H.cr || M.t, q: 1 };
   return H;
 }
 export function holdFound(A, b) {
@@ -330,6 +334,77 @@ hook('open', () => {
     if (H.feeM === mk) continue;
     const f = mgmtFee(H); H.cash -= f; ENV.fee(f); book(H, 'fee', -f, 'Verwaltungsgebühr');
     logHist(H, { t: M.t, id: '', nm: 'Verwaltungsgebühr', side: 'Gebühr', q: 1, px: f, amt: f, fee: 0, pnl: null });
-    H.feeM = mk; ENV.note(H, `Monatliche Verwaltungsgebühr: ${fmtE(f, 0)}.`, '', 'money'); ENV.dirty(H);
+    H.feeM = mk; H.ekq = { t: M.t, q: r2(ekQuote(H) * 1e4) / 1e4 }; // Stichtag für die Durchgriffshaftung
+    ENV.note(H, `Monatliche Verwaltungsgebühr: ${fmtE(f, 0)}. EK-Quote zum Stichtag: ${fmt(H.ekq.q * 100, 1)} %.`, '', 'money'); ENV.dirty(H);
   }
 });
+
+/* ---------- Haftung und Insolvenz (Phase 3) ---------- */
+// EK-Quote = Eigenkapital ÷ Bruttovermögen. Liegt sie zum letzten Monatsstichtag unter HOLD.pierce, haftet der Geschäftsführer bei einer Insolvenz persönlich.
+export function ekQuote(H, T) { T = T || totals(H); return T.gross > 0 ? Math.max(0, T.total) / T.gross : 1; }
+export const pierced = H => !!H.ekq && H.ekq.q < HOLD.pierce;
+ENV.insMalus = A => { const t = isHold(A) ? (acctOf(A.gf) || {}).hIns : A.hIns; return !!t && M.t - t < HOLD.malus; };
+// Laufende Prüfung nach Margin Call und Notverkauf (credit.js läuft vorher): Warnung unter der Schwelle, Insolvenz bei negativem Eigenkapital
+hook('step', () => {
+  for (const H of ENV.accounts()) {
+    if (!isHold(H) || H.dead) continue;
+    const T = totals(H), q = ekQuote(H, T);
+    if (T.total < -0.5) { holdInsolvency(H, 'Überschuldung'); continue; }
+    if (q < HOLD.pierce && !H.ekw) { H.ekw = 1; ENV.note(H, `Warnung: EK-Quote nur noch ${fmt(q * 100, 1)} %. Liegt sie zum Monatsstichtag unter ${fmt(HOLD.pierce * 100, 0)} %, haftest du bei einer Insolvenz mit deinem Privatvermögen.`, 'dn', 'risk'); ENV.dirty(H); }
+    else if (q >= HOLD.pierce + 0.05 && H.ekw) { H.ekw = 0; ENV.dirty(H); }
+  }
+});
+// Verwertung aller Werte: Wertpapiere und Hebel mit Abschlag, Firmen, Startup und Bank zu 70 %. Gibt die Erlöse zurück.
+function realize(H, why) {
+  let got = 0; const add = (v, txt) => { v = r2(Math.max(0, v)); if (v > 0) { H.cash += v; got += v; } };
+  for (const o of H.orders) if (isOpen(o)) { o.status = 'gestrichen'; o.note = why; }
+  H.auto = []; H.plans = [];
+  for (const p of H.derivs) add(derivValue(p) * HOLD.haircut, 'Verwertung Hebelprodukt'); H.derivs = [];
+  for (const id in H.pos) { const x = M.inst[id], v = x ? posValue(id, H.pos[id]) : 0, p = H.pos[id]; add(v * HOLD.haircut, `Verwertung ${x ? x.name : id}`); if (x) logHist(H, { t: M.t, id, nm: x.name, side: 'Verwertung', q: p.qty, px: x.price * HOLD.haircut, amt: r2(v * HOLD.haircut), fee: 0, pnl: null }); }
+  H.pos = {}; H.co = [];
+  const fx = fxValue(H); if (fx > 0) add(fx, 'Fremdwährung umgetauscht'); for (const c of CCYS) { if (H.fxc) H.fxc[c] = 0; if (H.fxCost) H.fxCost[c] = 0; }
+  const dep = depValue(H); if (dep > 0) add(dep, 'Festgeld aufgelöst'); H.deps = [];
+  for (const co of H.pe || []) add(coValue(co) * HOLD.peHaircut, `Verkauf ${co.name}`); H.pe = [];
+  // Startup und Bank fallen an den Gründer zurück – er zahlt ihren Verwertungswert in die Masse
+  for (const k of ['v', 'b']) {
+    const A = linkAcct(H, k); if (!A) continue; const o = objOf(A, k), nm = k === 'v' ? o.name : o.nm, v = r2(linkVal(A, k) * HOLD.peHaircut);
+    unlink(A, k); if (v > 0) { A.cash -= v; book(A, 'venture', -v, `${nm} aus der Insolvenzmasse von ${H.name} ausgelöst`); add(v, `Auslösung ${nm}`); } // wie eine Einlage ins eigene Startup: neutral für die Depotrendite
+    ENV.note(A, `${nm} gehört wieder dir. Für die Insolvenzmasse von ${H.name} wurden dir ${fmtE(v, 0)} (${fmt(HOLD.peHaircut * 100, 0)} % des Werts) belastet.`, 'dn', 'risk'); ENV.dirty(A);
+  }
+  return got;
+}
+// Masse verteilen: Kredite tilgen, Fehlbetrag (Durchgriff oder Reserve), Überschuss an die Gesellschafter
+function settle(H, pierce) {
+  const loans = (H.loans || []).reduce((s, l) => s + l.amt, 0); H.cash = r2(H.cash - loans); if (loans > 0) book(H, 'loan', -loans, 'Tilgung aus der Insolvenzmasse'); H.loans = [];
+  const D = r2(Math.max(0, -H.cash)), G = acctOf(H.gf); let by = null;
+  if (D > 0) {
+    if (pierce && G) { G.cash -= D; book(G, 'hold', -D, `Durchgriffshaftung ${H.name}`); logHist(G, { t: M.t, id: '', nm: H.name, side: 'Durchgriffshaftung', q: 1, px: D, amt: D, fee: 0, pnl: null }); ENV.dirty(G); by = 'gf'; }
+    else { if (ENV.loss) ENV.loss(D); by = 'reserve'; }
+    H.cash = 0;
+  }
+  let rest = 0;
+  if (H.cash > 0.005) { rest = r2(H.cash); for (const o of H.own) { const B = o.o[0] === 'u' ? acctOf(Number(o.o.slice(1))) : holdOf(o.o.slice(1)); if (!B) continue; const g = r2(rest * o.s); B.cash += g; book(B, 'hold', g, `Restverteilung ${H.name}`); ENV.dirty(B); } H.cash = 0; }
+  return { D, by, rest };
+}
+function bury(H) {
+  H.dead = true; const G = acctOf(H.fd);
+  for (const o of H.own) { const B = o.o[0] === 'u' ? acctOf(Number(o.o.slice(1))) : holdOf(o.o.slice(1)); if (B && B.hs) { B.hs = B.hs.filter(id => id !== H.hid); ENV.dirty(B); } }
+  if (ENV.dropHold) ENV.dropHold(H);
+  return G;
+}
+export function holdInsolvency(H, why) {
+  if (!H || H.dead) return 'Diese Holding gibt es nicht mehr.';
+  const pierce = pierced(H), q0 = H.ekq ? H.ekq.q : 1;
+  realize(H, 'Insolvenz der Holding'); const r = settle(H, pierce), G = bury(H);
+  if (G) { G.hft = M.t; G.hIns = M.t; ENV.dirty(G); }
+  addNews(`${H.name} ist insolvent`, -1, [], { cat: 'company', sub: `Der Insolvenzverwalter hat alle Werte verwertet.${r.D > 0 ? ` Fehlbetrag ${fmtE(r.D, 0)} – ${r.by === 'gf' ? 'der Geschäftsführer haftet persönlich (Durchgriff)' : 'getragen von der Zentralbankreserve'}.` : ''}` });
+  if (G) ENV.note(G, `${H.name} ist insolvent (${why}).${r.D > 0 ? r.by === 'gf' ? ` Die EK-Quote lag zum Stichtag bei ${fmt(q0 * 100, 1)} % – unter ${fmt(HOLD.pierce * 100, 0)} %: Du haftest persönlich und zahlst den Fehlbetrag von ${fmtE(r.D, 0)}.` : ` Den Fehlbetrag von ${fmtE(r.D, 0)} trägt die Zentralbankreserve – deine Haftung ist auf das Kapital der Holding beschränkt.` : ''}${r.rest > 0 ? ` Restverteilung an dich: ${fmtE(r.rest, 0)}.` : ''} Neugründung frühestens in vier Wochen, Ratingmalus für ein Jahr.`, 'dn', 'risk');
+  return null;
+}
+// Admin: Zwangsauflösung – verwerten wie bei einer Insolvenz, aber ohne Durchgriff und ohne Malus
+export function holdForceClose(H) {
+  if (!H || H.dead) return 'Diese Holding gibt es nicht mehr.';
+  realize(H, 'Auflösung durch den Betreiber'); const r = settle(H, false), G = bury(H);
+  if (G) ENV.note(G, `${H.name} wurde vom Betreiber aufgelöst. ${r.rest > 0 ? `Ausgezahlt: ${fmtE(r.rest, 0)}.` : ''}${r.D > 0 ? ` Fehlbetrag ${fmtE(r.D, 0)} trägt die Zentralbankreserve.` : ''}`, '', 'info');
+  return null;
+}

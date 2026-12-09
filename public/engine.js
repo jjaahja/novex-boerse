@@ -1,7 +1,7 @@
 // NOVEX Börse – gemeinsame Engine für Browser (Vorschau) und Cloudflare Worker (verbindliche Ausführung).
 // Alle Unternehmen, Staaten, Fonds und Emittenten sind frei erfunden.
 
-import { SECTORS, CSECT, STOCKS, CORE, BONDS, CMDS, CMDNEWS, FXP, ETFS, FUNDS, POSN, NEGN, LIC, LUX, LUX_BUYBACK, ACH, TIERS, LOMBARD } from './data.js';
+import { SECTORS, CSECT, STOCKS, CORE, BONDS, CMDS, CMDNEWS, FXP, ETFS, FUNDS, POSN, NEGN, LIC, LUX, LUX_BUYBACK, ACH, TIERS, LOMBARD, HOLD_CREDIT_ADD } from './data.js';
 export * from './data.js';
 
 export const VERSION = 2;
@@ -664,7 +664,7 @@ export function lombardValue(A) {
   return v + fxValue(A) * LTV_FX + depValue(A) * LTV_DEP + (ENV.ventLV ? ENV.ventLV(A) : 0); // Startup: 0–20 % je Phase
 }
 export const creditLimit = A => (A.credit ? lombardValue(A) : 0);
-export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03);
+export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03) + (A.kind === 'hold' ? HOLD_CREDIT_ADD : 0); // Holdings: Aufschlag
 // Eigene Unternehmen: Eigenkapitalwert = operativer Gewinn × Bewertungsmultiple − Schulden (nie negativ)
 export const coEbit = co => co.rev * co.m;
 // Kapitalerhöhung: neue Aktien an einen Mehrheitseigner nie unter dem aktuellen Börsenkurs (Schutz der übrigen Aktionäre)

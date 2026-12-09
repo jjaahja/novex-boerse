@@ -31,7 +31,10 @@ export function render() {
       <div><span>Unter ${big(HOLD.minRun)} Eigenkapital</span><b>keine neuen Käufe</b></div>
       <div><span>Höchstens</span><b>${HOLD.max} Holdings, 4 Wochen Abstand</b></div>
       <div><span>Steuer auf Firmengewinne</span><b>${fmt(E.PE_TAX_HOLD * 100, 0)} % statt ${fmt(E.PE_TAX * 100, 0)} %</b></div>
-      <div><span>Zurückholen eingebrachter Werte</span><b>${fmt(HOLD.backFee * 100, 0)} % vom aktuellen Wert</b></div></div>
+      <div><span>Zurückholen eingebrachter Werte</span><b>${fmt(HOLD.backFee * 100, 0)} % vom aktuellen Wert</b></div>
+      <div><span>Haftung</span><b>nur das Kapital der Holding</b></div>
+      <div><span>Durchgriff auf dich</span><b>EK-Quote zum Monatsstichtag unter ${fmt(HOLD.pierce * 100, 0)} %</b></div></div>
+      <p class="note">Wird eine Holding überschuldet, verwertet der Insolvenzverwalter alles (Wertpapiere mit ${fmt((1 - HOLD.haircut) * 100, 0)} %, Firmen, Startup und Bank mit ${fmt((1 - HOLD.peHaircut) * 100, 0)} % Abschlag). Startup und Bank bekommst du zurück, zahlst aber ihren Verwertungswert. Danach: vier Wochen Gründungssperre und ein Jahr Ratingmalus.</p>
       <p class="note">Liquide heißt: freies Euro-Guthaben. Wertpapiere, Kreditrahmen, Festgeld, Fremdwährung sowie Startup-, Bank- und Firmenwerte zählen nicht.</p></section>
     <section class="sec"><h2>So handelst du als Holding</h2><p class="note">Öffne ein Wertpapier und wähle im Order-Sheet oben das Depot der Holding. Käufe zahlt die Holding aus ihrem Guthaben, Erlöse und Dividenden fließen an sie. Dein Anteil zählt mit seinem Eigenkapitalwert zu deinem Vermögen.</p>
       <p class="note">Mit „Als Holding handeln“ gelten auch Übernahmeangebote, Abstimmungen, Strategien und Börsengänge eigener Firmen für die Holding. Die Kartellgrenze zählt deinen ganzen Konzern.</p></section>
@@ -67,6 +70,7 @@ function cardHTML(A, H) {
     ${gf ? `<h3 class="sh" style="margin-top:16px">Kapital</h3>
     <div class="row2"><label class="field"><span>Betrag</span><input class="inp" id="ho-amt-${H.hid}" inputmode="decimal" placeholder="z. B. 10 Mio"></label><div class="btns" style="align-self:end"><button class="btn sm" data-a="hodep" data-h="${H.hid}">Einlegen</button><button class="btn sm ghost" data-a="howd" data-h="${H.hid}">Entnehmen</button></div></div>
     <p class="note">Einlagen kommen aus deinem freien Guthaben. Entnahmen zahlen ${fmt(HOLD.outFee * 100, 0)} % Ausschüttungsgebühr und gehen nur bis ${big(HOLD.minRun)} Eigenkapital – darunter bleibt nur die Auflösung.</p>
+    ${riskHTML(H)}
     ${putHTML(A, H)}
     <h3 class="sh" style="margin-top:16px">Verwaltung</h3>
     <div class="row2"><label class="field"><span>Name</span><input class="inp" id="ho-rn-${H.hid}" maxlength="${HOLD.nameMax}" value="${esc(H.name)}"></label><div class="btns" style="align-self:end"><button class="btn sm ghost" data-a="horen" data-h="${H.hid}">Umbenennen</button></div></div>
@@ -83,6 +87,21 @@ function ownedHTML(A, H, gf) {
   if (!rows.length) return '';
   return `<h3 class="sh" style="margin-top:16px">Beteiligungen</h3><div class="lines">${rows.join('')}</div>
     <p class="note">${(H.pe || []).length ? `Firmengewinne versteuert die Holding mit ${fmt(E.PE_TAX_HOLD * 100, 0)} % statt ${fmt(E.PE_TAX * 100, 0)} %. ` : ''}Zurückholen kostet ${fmt(HOLD.backFee * 100, 0)} % vom aktuellen Wert, bezahlt aus dem Guthaben der Holding.</p>`;
+}
+// Kredite und Haftung: Wertpapierkredit, Unternehmenskredit, EK-Quote mit Stichtag
+function riskHTML(H) {
+  const T = E.totals(H), q = E.ekQuote(H, T), qs = H.ekq ? H.ekq.q : 1, ci = E.creditInfo(H), bo = E.bonity(H), pc = v => fmt(v * 100, 1) + ' %';
+  const warn = qs < HOLD.pierce ? `<div class="alert"><div class="t"><b>Durchgriffshaftung aktiv</b>Die EK-Quote lag zum letzten Stichtag bei ${pc(qs)}. Würde ${esc(H.name)} jetzt insolvent, zahlst du den Fehlbetrag aus deinem Privatvermögen. Neuer Stichtag: Monatsanfang.</div></div>`
+    : q < HOLD.pierce ? `<div class="alert amb"><div class="t"><b>EK-Quote unter ${fmt(HOLD.pierce * 100, 0)} %</b>Bleibt sie bis zum Monatsstichtag so niedrig, haftest du bei einer Insolvenz persönlich. Kredite tilgen oder Kapital einlegen.</div></div>` : '';
+  const mc = H.mc ? `<div class="alert"><div class="t"><b>Margin Call</b>Fehlbetrag ${big(H.mc.need)} – sonst verkauft die Bank Positionen der Holding.</div></div>` : '';
+  return `<h3 class="sh" style="margin-top:16px">Kredit &amp; Risiko</h3>${mc}${warn}
+    <div class="lines"><div><span>EK-Quote heute / zum Stichtag</span><b class="${q < HOLD.pierce ? 'dn' : ''}">${pc(q)} / <span class="${qs < HOLD.pierce ? 'dn' : ''}">${pc(qs)}</span></b></div>
+      <div><span>Wertpapierkredit (${fmt(E.creditRate(H) * 100, 2)} % p. a.)</span><b>${H.credit ? `Rahmen ${big(ci.lv)}` : 'aus'} <button class="btn sm ghost" data-a="hocred" data-h="${H.hid}">${H.credit ? 'Ausschalten' : 'Einschalten'}</button></b></div>
+      ${ci.debt > 0 ? `<div><span>Genutzt / Puffer</span><b class="${ci.status === 'ok' ? '' : 'dn'}">${big(ci.debt)} · ${pc(ci.use)} / ${pc(ci.buffer)}</b></div>` : ''}
+      <div><span>Unternehmenskredit · Rating ${esc(bo.rating)}${E.ENV.insMalus && E.ENV.insMalus(H) ? ' (Malus)' : ''}</span><b>frei ${big(bo.limit)}</b></div>
+      ${(H.loans || []).map(l => `<div><span>Kredit #${l.id} · ${esc(l.rating)} · seit ${fDate(l.t0)}</span><b>${big(l.amt)} <button class="btn sm ghost" data-a="horepay" data-h="${H.hid}" data-id="${l.id}">Tilgen</button></b></div>`).join('')}</div>
+    <div class="row2"><label class="field"><span>Kreditbetrag</span><input class="inp" id="ho-ln-${H.hid}" inputmode="decimal" placeholder="z. B. 20 Mio"></label><div class="btns" style="align-self:end"><button class="btn sm ghost" data-a="holoan" data-h="${H.hid}">Kredit aufnehmen</button></div></div>
+    <p class="note">Tilgen ohne Betrag zahlt den ganzen Kredit zurück. Zinsen und Margin Call gelten wie bei dir privat; der Wertpapierkredit kostet die Holding ${fmt(E.HOLD_CREDIT_ADD * 100, 0)} % Aufschlag.</p>`;
 }
 // Einbringen aus dem Privatvermögen (nur Alleingesellschafter)
 function putHTML(A, H) {
@@ -154,4 +173,16 @@ actions.hoputl = el => {
 actions.hotakel = el => {
   const H = hOf(el), k = el.dataset.k; if (!H) return; const T = E.totals(H), v = k === 'v' ? T.vent : T.bank;
   openReview({ title: k === 'v' ? 'Startup zurückholen' : 'Bank zurückholen', lines: [['Aus', esc(H.name)], ['Wert', fmtE(v, 0)], [`Gebühr ${fmt(HOLD.backFee * 100, 0)} % (zahlt die Holding)`, fee2(v)]], confirm: 'Zurückholen', run: () => act({ type: 'htakel', hid: H.hid, k }, true) });
+};
+
+// Kredite der Holding (Feld „as“)
+const lnAmt = H => parseNum(($('#ho-ln-' + H.hid) || {}).value || '');
+actions.hocred = el => { const H = hOf(el); if (H) act({ type: 'credit', on: !H.credit, as: H.hid }); };
+actions.holoan = el => {
+  const H = hOf(el), amt = H && lnAmt(H); if (!H) return; if (!(amt > 0)) { S.toast('Bitte einen Kreditbetrag eingeben.', 'dn'); return; } const bo = E.bonity(H);
+  openReview({ title: 'Unternehmenskredit für die Holding', lines: [['Holding', esc(H.name)], ['Betrag', fmtE(amt, 0)], ['Rating', esc(bo.rating)], ['Zins', `Leitzins + ${fmt(bo.spread * 100, 1)} %`]], warn: `Kredite senken die EK-Quote. Unter ${fmt(HOLD.pierce * 100, 0)} % zum Monatsstichtag haftest du bei einer Insolvenz persönlich.`, confirm: 'Aufnehmen', run: () => act({ type: 'loan', amt, as: H.hid }, true) });
+};
+actions.horepay = el => {
+  const H = hOf(el), l = H && (H.loans || []).find(k => k.id === +el.dataset.id); if (!l) return; const a = lnAmt(H), amt = a > 0 ? Math.min(a, l.amt) : l.amt;
+  openReview({ title: 'Kredit tilgen', lines: [['Holding', esc(H.name)], ['Kredit', `#${l.id} (${fmtE(l.amt, 0)})`], ['Tilgung', fmtE(amt, 0)]], confirm: 'Tilgen', run: () => act({ type: 'repay', id: l.id, amt, as: H.hid }, true) });
 };
