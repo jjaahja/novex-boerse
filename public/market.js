@@ -14,6 +14,7 @@ export * from './venture-ops.js';
 export * from './pulse.js';
 export * from './issuers.js';
 export * from './bank.js';
+export * from './bank-play.js';
 export * from './admin.js';
 export * from './vforecast.js';
 export * from './vadvisor.js';

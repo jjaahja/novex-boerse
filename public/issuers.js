@@ -84,8 +84,32 @@ export function productCard(p) {
 }
 
 /* ---------- Kauf eines Katalogprodukts ---------- */
-DX.open = (A, d, L, av) => {
-  const p = productById(String(d.prod)); if (!p) return 'Dieses Produkt ist nicht mehr im Angebot.';
+DX.open = (A, d, L, av) => { const p = productById(String(d.prod)); if (!p) return 'Dieses Produkt ist nicht mehr im Angebot.'; return buy(A, p, d, L, av); };
+// Hebel auf Anfrage: Turbo/Faktor/Option nach Wunsch-Parametern, ausgegeben von einer gewählten Bank (NPC-Emittent oder Spielerbank mit Hebel-Angebot).
+// Das Produkt kommt nicht in den Katalog – die Position trägt iss/fin und wird danach wie ein Katalogprodukt bewertet, abgesichert und abgewickelt.
+DX.openSpec = (A, spec, d, L, av) => {
+  const i = issuer(String(d.iss || '')); if (!i) return 'Bitte eine Bank (Emittent) wählen.';
+  if (!levIssuers(spec.und, spec.kind).some(x => x.id === i.id)) return `${i.nm} bietet dieses Produkt gerade nicht an.`;
+  const p = Object.assign({ id: null, iss: i.id, t: M.t }, spec); if (p.kind === 'fac') Object.assign(p, { val: FAC_PX, ref: I(spec.und).price });
+  return buy(A, p, d, L, av);
+};
+// Welche Banken bieten Hebel (ko/opt/fac) auf diesen Basiswert an? NPC-Emittenten immer, Spielerbanken mit passendem Hebel-Angebot (iss.lo)
+export function levIssuers(und, kind) {
+  const out = []; for (const k in dx().iss) { const i = dx().iss[k], rt = ratingOf(i.cet1);
+    if (i.own ? !(i.lo && (i.lo[und] || []).includes(kind) && !i.off) : !i.kinds.includes(kind)) continue;
+    out.push({ id: i.id, nm: i.nm, rating: rt[0], disc: rt[2], spr: i.spr, fin: i.fin, own: i.own || null }); }
+  return out.sort((a, b) => (a.spr + a.disc) - (b.spr + b.disc));
+}
+// Vorschau für eine gewählte Bank: Stückzahl, Preis je Zertifikat, Spanne, Hebel
+export function dxEst(spec, iss, budget) {
+  const i = issuer(iss), u = I(spec.und); if (!i || !u || !(budget > 0)) return null; const p = Object.assign({ iss, t: M.t }, spec);
+  if (p.kind === 'fac') { const unit = FAC_PX * (1 + FAC_SPR + i.spr), n = Math.floor(budget / unit + 1e-9); return { n, px: unit, cost: n * unit, spr: FAC_SPR + i.spr, lev: p.F }; }
+  const q1 = dxQuote(p, 1, 1); if (!(q1.px > 0)) return null; let n = Math.floor(budget / q1.px); const cap = maxQ(u) / Math.max(1e-6, Math.abs(deltaOf(p, u.price)) * u.price * q2e(u)); n = Math.min(n, Math.floor(cap));
+  let q = n > 0 ? dxQuote(p, n, 1) : q1; while (n > 0 && n * q.px > budget + 1e-6) { n = Math.floor(n * 0.97); q = dxQuote(p, Math.max(1, n), 1); }
+  const fair = priceDerivative(p, u.price, volOf(p, u), M.t), bid = Math.max(0, fair * (1 - sprOf(p)) * multOf(p));
+  return { n, px: q.px, cost: n * q.px, spr: q.px > 0 ? (q.px - bid) / q.px : 0, lev: fair > 0 ? Math.abs(deltaOf(p, u.price)) * u.price * q2e(u) / fair : 0 };
+}
+function buy(A, p, d, L, av) {
   const u = I(p.und); if (!isUnd(u)) return 'Ungültiger Basiswert.';
   if (!(d.budget > 0)) return 'Bitte einen Anlagebetrag eingeben.'; if (d.budget > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;
   if (p.kind === 'ko') { const lev = u.price / Math.abs(u.price - p.K); if (lev > L.ko) return `Hebel ${fmt(lev, 1)} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.ko}).`; }
@@ -96,7 +120,7 @@ DX.open = (A, d, L, av) => {
     const unit = FAC_PX * (1 + FAC_SPR + issuer(p.iss).spr), n = Math.floor(d.budget / unit + 1e-9); if (n < 1) return `Ein Faktor-Zertifikat kostet ${fmtE(unit)}.`;
     if (own) { const e = DX.own(p, 0, p.dir * p.F * n * FAC_PX); if (e) return e; }
     const Q = p.F * n * FAC_PX, Se = u.price * avgRatio(u, p.dir, Q); applyTrade(u, p.dir, Q, true); A.cash -= n * unit;
-    const pos = { pid: A.seq++, kind: 'fac', und: u.id, dir: p.dir, F: p.F, n, val: FAC_PX, ref: Se, cost: r2(n * unit), t: M.t, entryPx: unit, S0: Se, iss: p.iss, pr: p.id, fin: issuer(p.iss).fin };
+    const pos = { pid: A.seq++, kind: 'fac', und: u.id, dir: p.dir, F: p.F, n, val: FAC_PX, ref: Se, cost: r2(n * unit), t: M.t, entryPx: unit, S0: Se, iss: p.iss, fin: issuer(p.iss).fin }; if (p.id) pos.pr = p.id;
     A.derivs.push(pos); booked(A, pos, n, unit); gammaPush(u, p.dir * Q); if (own) DX.own(p, n * FAC_PX * issuer(p.iss).spr); return null;
   }
   // Stückzahl so, dass der Betrag inklusive Hedge-Slippage reicht
@@ -106,12 +130,12 @@ DX.open = (A, d, L, av) => {
   const q = dxQuote(p, n, 1), cost = n * q.px; if (cost > av + 1e-6) return 'Nicht genug Guthaben.';
   if (own) { const e = DX.own(p, 0, deltaOf(p, u.price) * n * u.price * q2e(u)); if (e) return e; }
   applyTrade(u, q.hd, q.Q, true); A.cash -= cost;
-  const spec = { kind: p.kind, und: u.id, r: p.r, iss: p.iss, pr: p.id };
+  const spec = { kind: p.kind, und: u.id, r: p.r, iss: p.iss }; if (p.id) spec.pr = p.id;
   for (const k of ['dir', 'cp', 'K', 'cap', 'B', 'bar', 'exp']) if (p[k] !== undefined) spec[k] = p[k];
   if (p.kind === 'ko') spec.fin = issuer(p.iss).fin;
   const pos = Object.assign({ pid: A.seq++, n, cost: r2(cost), t: M.t, entryPx: q.px, S0: u.price, hu: q.hu }, spec);
   A.derivs.push(pos); booked(A, pos, n, q.px); gammaPush(u, q.hd * q.Q); if (own) DX.own(p, n * Math.max(0, q.px - q.fair)); return null;
-};
+}
 function booked(A, pos, n, px) {
   logHist(A, { t: M.t, id: pos.und, nm: productName(pos) + ' · ' + issuer(pos.iss).nm, side: 'Kauf', q: n, px, amt: r2(n * px), fee: 0, pnl: null });
   ENV.note(A, `Gekauft: ${fmt(n, 0)} × ${productName(pos)} (${issuer(pos.iss).nm}) zu ${fmtE(px)}`, 'up');

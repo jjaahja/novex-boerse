@@ -1,6 +1,6 @@
 // NOVEX – „Meine Bank“: Vollbank im Endgame. Aggregierte Bilanz-Pools (O(1)), Rechnung nur im Tages-/Wochen-Hook oder bei Ereignissen.
 // Etappe 2: Geschäftsbank mit zweistufigem Geldsystem – Kredite schaffen Einlagen, begrenzt durch Kernkapital und Zentralbankgeld.
-import { M, hook, ENV, I, DX, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, addEtf, addStock, recomputeDerived, availCash } from './engine.js';
+import { M, hook, ENV, I, DX, minuteOfDay, OPEN_MIN, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, addEtf, addStock, recomputeDerived, availCash } from './engine.js';
 import { scheduleReport } from './events.js';
 import { SECTORS, SECTOR_SENS } from './data.js';
 import { bookbuild } from './venture-play.js';
@@ -27,6 +27,17 @@ export const SLIDERS = {
   risk: { name: 'Risikoprofil', min: 0, max: 1, step: 0.05, desc: 'Anteil der Neukredite an riskantere Firmen und Startups (High Yield): mehr Zins, mehr Ausfälle, mehr Kapitalbindung.' },
   bq: { name: 'Anleihequote', min: 0, max: 0.6, step: 0.05, desc: 'Anteil der Einlagen, der in Staatsanleihen fließt: sichere Zinsen, aber Kursrisiko bei Zinserhöhungen.' }
 };
+
+/* ---------- Ränge: Bilanzsumme und Ruf; jeder Rang schaltet mehr Hebel-Angebote, Desk-Produkte und ETFs frei ---------- */
+export const RANKS = [
+  { nm: 'Volksbank', a: 0, rep: 0, lo: 2, desk: 0, etf: 0 },
+  { nm: 'Regionalbank', a: 5e7, rep: 45, lo: 4, desk: 0, etf: 0 },
+  { nm: 'Privatbank', a: 2.5e8, rep: 55, lo: 6, desk: 1, etf: 1 },
+  { nm: 'Großbank', a: 1.5e9, rep: 60, lo: 8, desk: 2, etf: 1 },
+  { nm: 'Systembank', a: 1e10, rep: 70, lo: 10, desk: 4, etf: 2 }
+];
+export const rankIdx = b => { let i = 0; for (let j = 0; j < RANKS.length; j++) if (assets(b) >= RANKS[j].a && b.rep >= RANKS[j].rep) i = j; return i; };
+export const rankOf = b => RANKS[rankIdx(b)];
 
 /* ---------- Kennzahlen (rein) ---------- */
 export const lzNow = () => M.lz === undefined ? M.r : M.lz;
@@ -58,7 +69,7 @@ export function foundBank(A, b) {
   A.cash -= amt; book(A, 'venture', -amt, `Gründung ${nm}`);
   // Startbilanz: Eigenkapital als Zentralbankgeld, erste Einlagen und Kredite aus dem Kundenstamm
   const dep = amt * 3, ig = amt * 2.2, hy = amt * 0.6, gov = dep * 0.25;
-  A.bk = { nm, t0: M.t, cet1: amt, dep, repo: 0, bnd: 0, bc: 0.04, gov, dur: BANK.dur, ig, hy, mrg: 0, cbRes: 0, set: { dr: 0.002, ls: 0.025, risk: 0.25, bq: 0.25 }, rep: 50, lz: lzNow(), wk: { k: weekStart(M.t), p: 0 }, pnl: [], run: 0, cpl: 0, days: 0, lastP: 0 };
+  A.bk = { nm, t0: M.t, cet1: amt, dep, repo: 0, bnd: 0, bc: 0.04, gov, dur: BANK.dur, ig, hy, mrg: 0, cbRes: 0, set: { dr: 0.002, ls: 0.025, risk: 0.25, bq: 0.25 }, rep: 50, lz: lzNow(), wk: { k: weekStart(M.t), p: 0 }, pnl: [], run: 0, cpl: 0, days: 0, lastP: 0, sd: dayStart(M.t), sl: clamp(Math.floor((minuteOfDay(M.t) - OPEN_MIN) / 60), 0, BK_SLICES), hp: [] };
   A.bk.cbRes = liabs(A.bk) - (A.bk.gov + A.bk.ig + A.bk.hy + A.bk.mrg);
   ENV.note(A, `${nm} ist gegründet – Banklizenz erteilt. Kernkapital ${fmtE(amt, 0)}, CET1-Quote ${fmt(cet1Ratio(A.bk) * 100, 1)} %.`, 'tier', 'info');
   addNews(`Neue Bank am Markt: ${nm}`, 1, [], { cat: 'company', sub: `Gründer ${A.name} startet mit ${fmtBig(amt)} € Kernkapital.` });
@@ -106,6 +117,7 @@ export function bankDay(A, days) {
   // Zinsen, Ausfälle, Kosten
   const ii = (k.ig * r.ig + k.hy * r.hy + k.gov * r.gov + Math.max(0, k.cbRes - BANK.minRes * k.dep) * r.dfr) * f, ie = (k.dep * r.dep + k.repo * (r.repo + (k.run ? 0.02 : 0)) + k.bnd * k.bc) * f;
   const dIG = k.ig * pd.ig * f, dHY = k.hy * pd.hy * f * (1 + 0.6 * k.set.risk); k.ig -= dIG; k.hy -= dHY; const loss = (dIG + dHY) * BANK.lgd, opex = (k.dep * BANK.opex + 20000) * f;
+  k.lb = { ii, ie, loss, opex, dD, dL, f: days }; // Einzelposten für Live-Tagesbilanz und Ticker
   p += ii - ie - loss - opex; k.cet1 += ii - ie - loss - opex - (dIG + dHY) * (1 - BANK.lgd) * 0; // Restwert der Ausfälle fließt in die Liquidität
   // Liquidität: Zentralbankgeld ist die Ausgleichsposition; Mindestreserve über Repo, Überschuss tilgt Repo
   k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + k.mrg + (k.sec || 0));
@@ -131,13 +143,17 @@ function bankRun(A, k, ratio) {
     const sell = Math.min(k.gov, -k.cbRes / 0.97); k.gov -= sell; k.cet1 -= sell * 0.03; k.cbRes += sell * 0.97;
     if (k.cbRes < 0) { k.repo += -k.cbRes; k.cbRes = 0; }
   }
-  if (k.cet1 <= 0) { k.dead = M.t; ENV.note(A, `${k.nm} ist insolvent – die Bankenaufsicht wickelt die Bank ab. Dein Kernkapital ist verloren.`, 'dn', 'risk'); addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro', sub: 'Die Bankenaufsicht übernimmt.' }); }
+  if (k.cet1 <= 0) { k.dead = M.t; if (M.dx && M.dx.iss['b' + A.uid]) M.dx.iss['b' + A.uid].off = 1; ENV.note(A, `${k.nm} ist insolvent – die Bankenaufsicht wickelt die Bank ab. Dein Kernkapital ist verloren.`, 'dn', 'risk'); addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro', sub: 'Die Bankenaufsicht übernimmt.' }); }
 }
 function syncIssuer(A) { const i = issuer('b' + A.uid); if (i) i.cet1 = cet1Ratio(A.bk) * 0.9; }
 
+// Stündlich: tagsüber rechnet bank-play.js die Bilanz in 14 Teilschritten (je Handelsstunde 1/14 Tag); hier nur Nacht und Wochenende.
+export const BK_SLICES = 14;
 hook('open', days => {
-  M.bkFlow = 0;
-  for (const A of ENV.accounts()) if (A.bk && !A.bk.dead) { bankDay(A, days); ENV.dirty(A); }
+  M.bkFlow = 0; const today = dayStart(M.t);
+  for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead || k.sd === today) continue;
+    if (k.sd !== undefined && (k.sl || 0) < BK_SLICES) bankDay(A, (BK_SLICES - (k.sl || 0)) / BK_SLICES); // Reste des Vortags (z. B. Handelsstopp)
+    bankDay(A, Math.max(0, days - 1)); k.sd = today; k.sl = 0; k.hp = []; ENV.dirty(A); }
   // Makro-Rückkopplung: Kreditwachstum der Spielerbanken erhöht die Geldmenge (gedeckelt)
   if (M.mac && M.bkFlow) M.mac.m2 = clamp(M.mac.m2 + clamp(M.bkFlow / 2e10, -0.3, 0.3), -4, 14);
 });
@@ -198,7 +214,7 @@ function npcRatings() {
 /* ================= Etappe 3: Produkt-Fabrik (ETFs, Bank-Anleihen) ================= */
 export const FAB = { maxEtf: 3, ter: [0.0015, 0.012], seed: 1e6, bondYrs: [2, 5, 10] };
 export function createEtf(A, b) {
-  const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.etf = k.etf || {}; if (Object.keys(k.etf).length >= FAB.maxEtf) return `Höchstens ${FAB.maxEtf} eigene ETFs.`;
+  const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.etf = k.etf || {}; const mxE = FAB.maxEtf + rankOf(k).etf; if (Object.keys(k.etf).length >= mxE) return `Höchstens ${mxE} eigene ETFs (mehr mit dem nächsten Bank-Rang).`;
   const tk = String(b.tk || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), nm = String(b.nm || '').trim().replace(/\s+/g, ' ').slice(0, 40), ter = Number(b.ter), comp = Array.isArray(b.comp) ? b.comp : [];
   if (tk.length < 3 || tk.length > 6) return 'Ticker: 3–6 Buchstaben oder Ziffern.'; if (M.inst[tk]) return `Den Ticker ${tk} gibt es schon.`; if (nm.length < 4) return 'Bitte einen Namen eingeben.';
   if (!(ter >= FAB.ter[0] - 1e-9 && ter <= FAB.ter[1] + 1e-9)) return 'TER zwischen 0,15 % und 1,20 %.';
@@ -327,7 +343,7 @@ function ownIssuer(A) { const k = A.bk, id = 'b' + A.uid; if (!M.dx) return null
 export function issueDerivative(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const i = ownIssuer(A), u = I(String(b.und || '')); if (!i) return 'Derivate-Markt nicht bereit.';
   if (!u || (u.cls !== 'stock' && u.cls !== 'index') || u.delisted) return 'Basiswert: gelistete Aktie oder Index.'; const kind = String(b.kind); if (!['ko', 'opt', 'fac', 'disc', 'bonus'].includes(kind)) return 'Unbekannter Produkttyp.';
-  const own = M.dx.prod.filter(p => p.iss === i.id); if (own.length >= DESK.maxOwn) return `Höchstens ${DESK.maxOwn} eigene Produkte gleichzeitig.`; if (M.dx.prod.length >= 40) { const old = M.dx.prod.filter(q => q.iss[0] !== 'b').sort((a, b) => a.t - b.t)[0]; if (!old) return 'Der Markt ist voll (40 Produkte) – warte auf Fälligkeiten.'; M.dx.prod.splice(M.dx.prod.indexOf(old), 1); } // Spieler-Produkte verdrängen das älteste KI-Produkt
+  const own = M.dx.prod.filter(p => p.iss === i.id); const mxD = DESK.maxOwn + rankOf(k).desk; if (own.length >= mxD) return `Höchstens ${mxD} eigene Produkte gleichzeitig (mehr mit dem nächsten Bank-Rang).`; if (M.dx.prod.length >= 40) { const old = M.dx.prod.filter(q => q.iss[0] !== 'b').sort((a, b) => a.t - b.t)[0]; if (!old) return 'Der Markt ist voll (40 Produkte) – warte auf Fälligkeiten.'; M.dx.prod.splice(M.dx.prod.indexOf(old), 1); } // Spieler-Produkte verdrängen das älteste KI-Produkt
   const spr = clamp(Number(b.spr) || 0.003, 0.001, 0.02), fin = clamp(Number(b.fin) || 0.03, 0.005, 0.08); i.spr = spr; i.fin = fin;
   const S = u.price, t0 = dayStart(M.t), h = [4, 8, 12].includes(Number(b.h)) ? Number(b.h) : 8, exp = t0 + h * 7 * DAY + FUND_CUT * MIN, dir = Number(b.dir) === -1 ? -1 : 1, p = { id: 'D' + M.dx.seq++, iss: i.id, und: u.id, kind, r: ratioFor(u), t: M.t };
   if (kind === 'ko') { const lev = clamp(Number(b.lev) || 5, 2, 20); Object.assign(p, { dir, K: sig(S * (1 - dir / lev)) }); }
@@ -337,6 +353,19 @@ export function issueDerivative(A, b) {
   else Object.assign(p, { B: sig(S * 1.1), cap: sig(S * 1.18), bar: sig(S * clamp(Number(b.mny) || 0.8, 0.65, 0.9)), exp });
   M.dx.prod.push(p); M.dxDirty = 1;
   addNews(`${k.nm} emittiert ${productName(p)}`, 0, [u.id], { cat: 'company', sub: `Spread ${fmt(spr * 100, 2)} %, Finanzierung ${fmt(fin * 100, 1)} % p. a.` }); ENV.dirty(A); return null;
+}
+// Hebel anbieten: Die Bank gibt Turbos, Faktoren und Optionsscheine auf diese Aktie auf Anfrage aus und erscheint bei allen Spielern in der Bankauswahl
+export const LEV_KINDS = ['ko', 'fac', 'opt'];
+export function syncLevOffer(A) { const k = A.bk, i = ownIssuer(A); if (!i) return; i.lo = {}; for (const o of k.lo || []) i.lo[o.und] = o.kinds.slice(); i.off = k.dead ? 1 : 0; M.dxDirty = 1; }
+export function setLevOffer(A, b) {
+  const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; if (!M.dx) return 'Derivate-Markt nicht bereit.'; const u = I(String(b.und || ''));
+  if (!u || (u.cls !== 'stock' && u.cls !== 'index') || u.delisted) return 'Hebel anbieten geht für gelistete Aktien und den Index.';
+  const i = ownIssuer(A); if (b.spr > 0) i.spr = clamp(Number(b.spr), 0.001, 0.02); if (b.fin > 0) i.fin = clamp(Number(b.fin), 0.005, 0.08);
+  const kinds = [...new Set((b.kinds || []).filter(x => LEV_KINDS.includes(x)))]; k.lo = (k.lo || []).filter(o => o.und !== u.id);
+  if (kinds.length) { const mx = rankOf(k).lo; if (k.lo.length >= mx) return `Als ${rankOf(k).nm} kannst du Hebel auf höchstens ${mx} Basiswerte anbieten.`; k.lo.push({ und: u.id, kinds }); }
+  syncLevOffer(A); ENV.note(A, kinds.length ? `${k.nm} bietet jetzt Hebel auf ${u.name} an (${kinds.map(x => ({ ko: 'Turbo', fac: 'Faktor', opt: 'Option' })[x]).join(', ')}).` : `${k.nm}: Hebel-Angebot für ${u.name} beendet.`, 'info');
+  if (kinds.length) addNews(`${k.nm} bietet Hebelprodukte auf ${u.name} an`, 0, [u.id], { cat: 'company', sub: `Spread ${fmt(issuer(k.iss).spr * 100, 2)} %, Finanzierung ${fmt(issuer(k.iss).fin * 100, 1)} % p. a.` });
+  ENV.dirty(A); return null;
 }
 export function setDesk(A, b) { const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.desk = k.desk || { hedge: 1, lim: DESK.lim }; if (b.hedge !== undefined) k.desk.hedge = Number(b.hedge) >= 0.99 ? 1 : 0.5; if (b.lim !== undefined) k.desk.lim = clamp(Number(b.lim) || DESK.lim, 1e6, 2e8); ENV.dirty(A); return null; }
 // Spread-Ertrag beim Kundenhandel mit eigenen Produkten und Exposure-Limit (aus issuers.js über DX.own)
