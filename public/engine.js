@@ -1002,8 +1002,8 @@ function maxN(quote, budget, cap) {
   let lo = 0; for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (cost(m) <= budget) lo = m; else hi = m; } return Math.floor(lo);
 }
 export const EXPIRIES = [{ l: '1 Woche', d: 7 }, { l: '1 Monat', d: 30 }, { l: '3 Monate', d: 91 }, { l: '6 Monate', d: 182 }, { l: '1 Jahr', d: 365 }];
-function koSpec(uid, dir, lev) { const u = I(uid); return { kind: 'ko', und: uid, dir, K: sig(u.price * (1 - dir / lev)), r: ratioFor(u) }; }
-function optSpec(uid, cp, K, expIdx) { const u = I(uid), e = EXPIRIES[expIdx]; let exp = dayStart(M.t) + e.d * DAY; while (!isTradingDay(exp)) exp += DAY; return { kind: 'opt', und: uid, cp, K, exp: exp + FUND_CUT * MIN, r: ratioFor(u) }; }
+export function koSpec(uid, dir, lev) { const u = I(uid); return { kind: 'ko', und: uid, dir, K: sig(u.price * (1 - dir / lev)), r: ratioFor(u) }; }
+export function optSpec(uid, cp, K, expIdx) { const u = I(uid), e = EXPIRIES[expIdx]; let exp = dayStart(M.t) + e.d * DAY; while (!isTradingDay(exp)) exp += DAY; return { kind: 'opt', und: uid, cp, K, exp: exp + FUND_CUT * MIN, r: ratioFor(u) }; }
 export function strikeList(u) {
   const S = u.price, pw = Math.pow(10, Math.floor(Math.log10(S))), stp = pw / 100 * (S / pw >= 5 ? 5 : 1), out = [];
   for (const m of [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2]) { const k = sig(Math.round(S * m / stp) * stp, 6); if (!out.includes(k)) out.push(k); }
@@ -1038,6 +1038,17 @@ export function openDeriv(A, d) {
   if (A.derivs.length >= 50) return 'Maximal 50 offene Hebelpositionen.';
   const L = LIC[A.lic || 0], av = availCash(A, undefined, true); // Hebelprodukte nur mit eigenem Geld
   if (d.prod && DX.open) { const e = DX.open(A, d, L, av); if (e) return e; M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null; }
+  if (d.iss && DX.openSpec && (d.kind === 'ko' || d.kind === 'opt' || d.kind === 'fac')) { // Hebel auf Anfrage bei einer gewählten Bank
+    if (d.kind !== 'opt' && d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
+    let spec;
+    if (d.kind === 'ko') { if (!okNum(d.lev, 500) || d.lev < 2) return 'Ungültiger Hebel.'; if (d.lev > L.ko) return `Hebel ${d.lev} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.ko}).`; spec = koSpec(d.und, d.dir, d.lev); }
+    else if (d.kind === 'opt') {
+      if (!L.opt) return 'Optionsscheine brauchen die Derivate-Lizenz (Bank → Lizenzen).'; if (d.cp !== 'C' && d.cp !== 'P') return 'Call oder Put wählen.'; if (!EXPIRIES[d.exp]) return 'Ungültige Laufzeit.';
+      if (!okNum(d.K) || !strikeList(u).some(k => Math.abs(k / d.K - 1) < 0.2)) return 'Bitte einen gültigen Basispreis wählen.'; spec = optSpec(d.und, d.cp, d.K, d.exp); }
+    else { if (!FACTORS.includes(d.fac)) return 'Ungültiger Faktor.'; if (d.fac > (L.fac || 3)) return `Faktor ${d.fac} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.fac || 3}).`; spec = { kind: 'fac', und: u.id, dir: d.dir, F: d.fac }; }
+    if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
+    const e = DX.openSpec(A, spec, d, L, av); if (e) return e; M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
+  }
   if (d.kind === 'ko' || d.kind === 'opt') {
     if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
     if (d.budget > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;

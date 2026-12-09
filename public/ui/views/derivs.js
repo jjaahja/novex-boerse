@@ -6,6 +6,26 @@ import { av } from '../parts.js';
 import { openReview } from './order.js';
 const { fmt, fmtE, fmtD, fmtBig, fmtPx, dig, fDate, chg, LIC, FACTORS, EXPIRIES, strikeList, estDeriv, derivValue, derivLev, derivName, optT, facRate, facMark, undCarry, cfdRate, availCash } = E;
 const KINDS = [['ko', 'Turbo'], ['fac', 'Faktor'], ['opt', 'Option'], ['cfd', 'CFD']];
+const RT_ORD = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC'];
+// Bankauswahl (Emittent): Turbo, Faktor und Option auf Aktien und den Index – jede Bank, die das Produkt anbietet
+const issOk = (u, kind) => u && (u.cls === 'stock' || u.cls === 'index') && ['ko', 'fac', 'opt'].includes(kind) && E.levIssuers;
+function issList(d) { const u = E.I(d.und); if (!issOk(u, d.kind) || !E.M.dx) return []; try { return E.levIssuers(d.und, d.kind); } catch { return []; } }
+function issPick(d) {
+  const L = issList(d); if (!L.length) return null; d.iss = d.iss || {}; const cur = d.iss[d.kind];
+  if (cur && L.some(i => i.id === cur)) return cur;
+  const best = L.find(i => RT_ORD.indexOf(i.rating) <= 2 && !i.own) || L[0]; return best.id;
+}
+function specOf(s) { if (s.kind === 'ko') return E.koSpec(s.und, s.dir, s.lev); if (s.kind === 'opt') return s.K ? E.optSpec(s.und, s.cp, s.K, s.exp) : null; if (s.kind === 'fac') return { kind: 'fac', und: s.und, dir: s.dir, F: s.fac }; return null; }
+function issCards(s) {
+  const d = S.UI.dv, L = issList(d); if (!L.length) return '';
+  const sp = (() => { try { return specOf(s); } catch { return null; } })();
+  return `<div class="label">Bank (Emittent) ${info('emittent')}</div><div class="isscards" role="radiogroup" aria-label="Bank wählen">${L.map(i => {
+    let est = null; try { est = sp && s.budget > 0 ? E.dxEst(sp, i.id, s.budget) : null; } catch { est = null; }
+    const on = s.iss === i.id, mine = i.own && i.own === 'u' + S.A.uid;
+    return `<button class="isscard${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-a="dviss" data-v="${esc(i.id)}"><b>${esc(i.nm)}${i.own ? ` <small class="tag">${mine ? 'deine Bank' : 'Spielerbank'}</small>` : ''}</b>
+      <span class="sub">Rating <b class="${RT_ORD.indexOf(i.rating) > 3 ? 'dn' : ''}">${esc(i.rating)}</b> · Spread ${fmt(i.spr * 100, 2)} %${s.kind !== 'opt' ? ` · Finanz. ${fmt(i.fin * 100, 1)} %` : ''}</span>
+      ${est && est.n > 0 ? `<span class="sub">${fmt(est.n, 0)} Stück à ${fmtD(est.px)} · Spanne ${fmt(est.spr * 100, 2)} %</span>` : ''}</button>`; }).join('')}</div>`;
+}
 const LEVS = [2, 3, 5, 10, 15, 20, 25, 30, 50, 75, 100, 150, 200, 300, 500], CLEV = [1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200];
 
 export function render(fixed) {
@@ -38,7 +58,7 @@ function form(fixed) {
     <label class="field"><span>Sicherheit (Margin)</span><input class="inp" id="dv-margin" inputmode="decimal" autocomplete="off" value="${esc(d.margin)}"></label></div>
     <div class="row2"><label class="field"><span>Stop-Loss (optional)</span><input class="inp" id="dv-sl" inputmode="decimal" autocomplete="off"></label><label class="field"><span>Take-Profit (optional)</span><input class="inp" id="dv-tp" inputmode="decimal" autocomplete="off"></label></div>`;
   return `${und}<div class="seg" role="tablist" aria-label="Produkt">${KINDS.map(k => `<button data-a="dvkind" data-v="${k[0]}" class="${d.kind === k[0] ? 'on' : ''}" ${k[0] === 'opt' && !L.opt ? 'title="Braucht die Derivate-Lizenz"' : ''}>${k[1]}</button>`).join('')}</div>
-    ${body}<div class="chips">${[['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €'], ['5000', '5.000 €'], ['max', 'Alles']].map(c => `<button class="chip" data-a="dvamt" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
+    ${body}<div id="dv-iss" class="stack" style="gap:6px"></div><div class="chips">${[['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €'], ['5000', '5.000 €'], ['max', 'Alles']].map(c => `<button class="chip" data-a="dvamt" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
     <div class="lines" id="dv-est"></div>
     <button class="btn full" data-a="dvreview">Prüfen</button>
     ${(S.A.lic || 0) < 2 ? `<p class="note">Deine Lizenz: ${esc(L.name)}. Höhere Hebel und Optionsscheine schaltest du unter <button class="link" data-go="fortschritt">Fortschritt</button> frei.</p>` : ''}`;
@@ -46,6 +66,7 @@ function form(fixed) {
 export function readDv() {
   const d = S.UI.dv, b = $('#dv-budget'), m = $('#dv-margin'); if (b) d.budget = b.value; if (m) d.margin = m.value;
   const s = { kind: d.kind, und: d.und, dir: d.dir, lev: d.lev, fac: d.fac, cp: d.cp, exp: d.exp, K: (S.dvStrikes || [])[d.strike], cfdLev: d.cfdLev, budget: parseNum(d.budget), margin: parseNum(d.margin) };
+  const iss = issPick(d); if (iss) s.iss = iss;
   if (d.kind === 'cfd') { s.sl = parseNum(($('#dv-sl') || {}).value) || 0; s.tp = parseNum(($('#dv-tp') || {}).value) || 0; }
   return s;
 }
@@ -58,16 +79,20 @@ export function estLines(s) {
     if (s.kind === 'opt' && e.n > 0) rv = e.n * E.optQuote(e.p, e.n, -1).px;
     if (s.kind === 'fac' && e.n > 0) { const Sx = u.price * E.avgRatio(u, -s.dir, e.exposure); rv = e.n * E.FAC_PX * Math.max(0.02, 1 + s.fac * s.dir * (Sx / e.Se - 1)) * (1 - E.FAC_SPR); }
   } catch { rv = null; }
+  let dx = null; if (s.iss) { try { const sp = specOf(s); dx = sp ? E.dxEst(sp, s.iss, s.budget) : null; } catch { dx = null; } }
+  if (dx && dx.n > 0) { e.n = dx.n; e.px = dx.px; e.cost = dx.cost; rv = dx.cost * (1 - dx.spr); if (s.kind === 'ko') e.lev = dx.lev; }
   const rx = rv !== null && e.cost > 0 ? rv / e.cost - 1 : null, RT = rx === null ? [] : [['Sofort wieder verkauft', `${fmtE(rv)} <small class="${rx < -0.05 ? 'dn' : 'fg2'}">(${pctS(rx, 1)})</small>`, 'exitval']];
   const rtw = rx !== null && rx < -0.1 ? ` Sofort wieder verkauft bekämst du nur ${fmt((1 + rx) * 100, 0)} % zurück: Der Basiswert muss sich erst um diese Kosten in deine Richtung bewegen. Ein kleinerer Hebel oder Betrag senkt sie.` : '';
-  if (s.kind === 'ko') return { e, cost: e.cost, lines: [['Knock-out-Schwelle', `${fmtPx(u, e.p.K)} (${pctS((e.p.K - u.price) / u.price, 1)})`, 'ko'], ['Hebel', fmt(e.lev, 1) + '×', 'lever'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], ['Kurs bewegt sich durch Absicherung um', pctS(e.move, 3), 'impact'], ...RT], warn: (e.capped ? 'Begrenzt durch die Markttiefe des Basiswerts.' : `${e.p.dir > 0 ? 'Fällt' : 'Steigt'} der Kurs um ${fmt(Math.abs((e.p.K - u.price) / u.price) * 100, 1)} %, ist der Einsatz komplett weg.`) + rtw };
-  if (s.kind === 'fac') return { e, cost: e.cost, lines: [['Hebel (täglich angepasst)', s.fac + '×', 'fac'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], [e.rate >= 0 ? 'Laufende Kosten' : 'Zinsertrag', fmt(Math.abs(e.rate) * 100, 2) + ' % p. a.'], ...RT], warn: `Bewegt sich der Basiswert um ${fmt(100 / s.fac, 1)} % gegen dich, droht Totalverlust. In Seitwärtsphasen verliert das Zertifikat an Wert.` };
-  if (s.kind === 'opt') return { e, cost: e.cost, lines: [['Basispreis', fmtPx(u, e.p.K)], ['Fälligkeit', fDate(e.p.exp, true)], ['Effektiver Hebel', fmt(e.omega, 1) + '×', 'opt'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Lohnt sich ab Kurs', fmt(e.be, dg)], ['Volatilität (IV)', fmt(e.iv * 100, 1) + ' %' + (e.evd ? ` <small class="amb">inkl. Zahlen-Aufschlag ${fmt((e.iv - e.iv0) * 100, 1)} Pkt.</small>` : ''), 'ivcrush'], ...RT], warn: 'Bewegt sich bis zur Fälligkeit zu wenig, verfällt der Schein wertlos.' + (e.evd ? ` Achtung: ${u.name} legt am ${fDate(e.evd).slice(0, 6)} Quartalszahlen vor. Der Preis enthält einen Aufschlag für den erwarteten Kurssprung – nach den Zahlen fällt er weg (IV-Crush), auch wenn der Kurs sich kaum bewegt.` : '') + rtw };
+  const BK = s.iss && E.M.dx && E.M.dx.iss[s.iss] ? [['Bank (Emittent)', esc(E.M.dx.iss[s.iss].nm), 'emittent']] : [];
+  if (s.kind === 'ko') return { e, cost: e.cost, lines: [...BK, ['Knock-out-Schwelle', `${fmtPx(u, e.p.K)} (${pctS((e.p.K - u.price) / u.price, 1)})`, 'ko'], ['Hebel', fmt(e.lev, 1) + '×', 'lever'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], ['Kurs bewegt sich durch Absicherung um', pctS(e.move, 3), 'impact'], ...RT], warn: (e.capped ? 'Begrenzt durch die Markttiefe des Basiswerts.' : `${e.p.dir > 0 ? 'Fällt' : 'Steigt'} der Kurs um ${fmt(Math.abs((e.p.K - u.price) / u.price) * 100, 1)} %, ist der Einsatz komplett weg.`) + rtw };
+  if (s.kind === 'fac') return { e, cost: e.cost, lines: [...BK, ['Hebel (täglich angepasst)', s.fac + '×', 'fac'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Wirkt wie', fmtBig(e.exposure) + ' € im Basiswert'], [e.rate >= 0 ? 'Laufende Kosten' : 'Zinsertrag', fmt(Math.abs(e.rate) * 100, 2) + ' % p. a.'], ...RT], warn: `Bewegt sich der Basiswert um ${fmt(100 / s.fac, 1)} % gegen dich, droht Totalverlust. In Seitwärtsphasen verliert das Zertifikat an Wert.` };
+  if (s.kind === 'opt') return { e, cost: e.cost, lines: [...BK, ['Basispreis', fmtPx(u, e.p.K)], ['Fälligkeit', fDate(e.p.exp, true)], ['Effektiver Hebel', fmt(e.omega, 1) + '×', 'opt'], ['Stückzahl', fmt(e.n, 0)], ['Preis je Stück', fmtD(e.px)], ['Lohnt sich ab Kurs', fmt(e.be, dg)], ['Volatilität (IV)', fmt(e.iv * 100, 1) + ' %' + (e.evd ? ` <small class="amb">inkl. Zahlen-Aufschlag ${fmt((e.iv - e.iv0) * 100, 1)} Pkt.</small>` : ''), 'ivcrush'], ...RT], warn: 'Bewegt sich bis zur Fälligkeit zu wenig, verfällt der Schein wertlos.' + (e.evd ? ` Achtung: ${u.name} legt am ${fDate(e.evd).slice(0, 6)} Quartalszahlen vor. Der Preis enthält einen Aufschlag für den erwarteten Kurssprung – nach den Zahlen fällt er weg (IV-Crush), auch wenn der Kurs sich kaum bewegt.` : '') + rtw };
   return { e, cost: s.margin, lines: [['Positionsgröße', fmtBig(e.Q) + ' €'], ['Einstieg ca.', fmt(e.Se, dg)], ['Zwangsschließung bei', fmt(e.liq, dg), 'cfd'], ['Finanzierung über Nacht', fmt(cfdRate(u, s.dir) * 100, 2) + ' % p. a.']], warn: e.tooBig ? 'Übersteigt die Markttiefe – nicht ausführbar.' : 'Fällt dein Kapital auf 50 % der Margin, wird automatisch geschlossen.' };
 }
 export function updateEst() {
   const box = $('#dv-est'); if (!box) return;
   const s = readDv(), r = (() => { try { return estLines(s); } catch { return null; } })();
+  const ib = $('#dv-iss'); if (ib) ib.innerHTML = issCards(s);
   const closed = E.M.isOpen ? '' : `<p class="warn">Börse geschlossen – Hebelprodukte gibt es ab ${E.fDate(E.nextOpenFrom(E.M.t), true).slice(0, 9)} 08:00.</p>`;
   if (!r) { box.innerHTML = `<p class="note">Betrag eingeben, um die Vorschau zu sehen.</p>${closed}`; return; }
   box.innerHTML = r.lines.map(l => `<div><span>${l[0]} ${l[2] ? info(l[2]) : ''}</span><b>${l[1]}</b></div>`).join('') + `<div class="tot"><span>Kosten</span><b>${fmtE(r.cost)}</b></div><p class="note">${esc(r.warn)}</p>${r.cost > availCash(S.A, undefined, true) + 1e-6 ? '<p class="warn">Übersteigt dein freies Guthaben.</p>' : ''}${closed}`;
@@ -86,6 +111,7 @@ export function update() {
 }
 export function rebuild() { const f = $('#dv-form'); if (!f) return; const fixed = S.UI.route.startsWith("i-") ? S.UI.route.slice(2) : null; f.innerHTML = form(fixed); update(); }
 actions.dvkind = el => { readDv(); const L = LIC[S.A.lic || 0]; if (el.dataset.v === 'opt' && !L.opt) { S.toast('Optionsscheine brauchen die Derivate-Lizenz (unter Fortschritt).', 'dn'); return; } S.UI.dv.kind = el.dataset.v; rebuild(); };
+actions.dviss = el => { readDv(); const d = S.UI.dv; d.iss = d.iss || {}; d.iss[d.kind] = el.dataset.v; updateEst(); };
 actions.dvdir = el => { readDv(); S.UI.dv.dir = +el.dataset.v; rebuild(); };
 actions.dvcp = el => { readDv(); S.UI.dv.cp = el.dataset.v; rebuild(); };
 actions.dvamt = el => { const f = S.UI.dv.kind === 'cfd' ? $('#dv-margin') : $('#dv-budget'); f.value = el.dataset.v === 'max' ? String(Math.floor(Math.max(0, availCash(S.A, undefined, true)) * 100) / 100).replace('.', ',') : el.dataset.v; readDv(); updateEst(); };
