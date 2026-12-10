@@ -510,7 +510,7 @@ export class Exchange extends DurableObject {
     if (t === 'delete') {
       if (row.id === A.uid) return bad('Du kannst dich nicht selbst löschen.');
       if (V) for (const [id, c] of Object.entries(V.lux || {})) { const it = E.LUX.find(i => i.id === id); if (it) { this.bank.lux[id] += c; this.bank.escrow -= c * it.price * E.LUX_BUYBACK; this.bank.reserve += c * it.price * E.LUX_BUYBACK; } }
-      for (const H of [...this.holds.values()]) if (H.fd === row.id) this.dropHold(H);
+      E.holdLeave(row.id);
       E.dropPlayer(row.id); this.hotDirty = true;
       this.accts.delete(row.id); this.dirty.delete(row.id); this.lazy.delete(row.id); this.bankDirty = true;
       this.sql.exec('DELETE FROM users WHERE id = ?', row.id); this.sql.exec('DELETE FROM sessions WHERE uid = ?', row.id); this.sql.exec('DELETE FROM accounts WHERE uid = ?', row.id); this.bump('wr', 3);
@@ -537,7 +537,7 @@ export class Exchange extends DurableObject {
       touchAcct(V); return ok(`${row.name}: ${amt > 0 ? '+' : ''}${amt} €`, { cash: V.cash });
     }
     if (t === 'reset') {
-      const cfg = this.cfg(); for (const H of [...this.holds.values()]) if (H.fd === row.id) this.dropHold(H); E.dropPlayer(row.id); this.hotDirty = true;
+      const cfg = this.cfg(); E.holdLeave(row.id); E.dropPlayer(row.id); this.hotDirty = true;
       const N = E.newAccount(row.id, row.name, cfg.start); N.week.k = M.week; E.book(N, 'start', cfg.start, 'Startkapital (Neustart durch den Betreiber)');
       this.accts.set(row.id, N); this.bank.minted += cfg.start; this.bankDirty = true; this.note(N, `Dein Konto wurde vom Betreiber zurückgesetzt. Startkapital: ${E.fmtE(cfg.start)}`, '');
       touchAcct(N); return ok(`${row.name} zurückgesetzt`);

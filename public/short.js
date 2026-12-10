@@ -38,7 +38,8 @@ export function shortRights(x, perShare, txt) {
     A.cash -= amt; book(A, 'corp', -amt, `Ausgleich Bezugsrecht ${x.name} (Leerverkauf)`);
     ENV.note(A, `${txt}: Als Leerverkäufer gleichst du den Wert des Bezugsrechts aus (−${fmtE(amt)}).`, 'dn'); ENV.dirty(A); }
 }
-// Übernahme / Squeeze-out: Leerverkäufe werden zum Abfindungspreis eingedeckt
-export function shortTakeover(x, P) { for (const A of ENV.accounts()) if (A.shorts && A.shorts[x.id]) { settleShort(A, x.id, P, 'Eindeckung (Übernahme)'); ENV.note(A, `${x.name} wurde übernommen – deine Leerverkaufsposition wurde zu ${fmt(P, 2)} € eingedeckt.`, 'dn'); } }
+// Übernahme / Squeeze-out / Liquidation: Leerverkäufe werden zum Abfindungspreis eingedeckt
+// liq: Liquidation (Insolvenz einer börsennotierten Holding) statt Übernahme
+export function shortTakeover(x, P, liq) { for (const A of ENV.accounts()) if (A.shorts && A.shorts[x.id]) { settleShort(A, x.id, P, liq ? 'Eindeckung (Liquidation)' : 'Eindeckung (Übernahme)'); ENV.note(A, liq ? `${x.name} wurde liquidiert und eingestellt – deine Leerverkaufsposition wurde zu ${fmt(P, 2)} € eingedeckt.` : `${x.name} wurde übernommen – deine Leerverkaufsposition wurde zu ${fmt(P, 2)} € eingedeckt.`, liq ? 'up' : 'dn'); } }
 // Anbindung ohne Import-Zyklus: events.js, corp.js und ma.js rufen über ENV (optional) – hier einmalig registriert
 Object.assign(ENV, { shortDiv: shortDividend, shortRights, shortTakeover }); // setEnv mischt nur zusammen – die Einträge bleiben erhalten
