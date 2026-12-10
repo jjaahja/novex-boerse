@@ -77,19 +77,20 @@ export const isListed = H => !!H && !!H.listed && !!I(H.listed) && !I(H.listed).
 // Töchter: Holdings, an denen H beteiligt ist
 const kidsOf = H => holdsOf(H).filter(C => C !== H && ownerOf(C, H));
 // Geschäftsführer = größter Gesellschafter (Anteile über Mutter-Holdings zählen für deren Geschäftsführer). Bei Gleichstand bleibt der bisherige.
-export function fixGf(H, depth = 0) {
+// skip: Spieler, der gerade entfernt wird (zählt nicht mehr mit)
+export function fixGf(H, depth = 0, skip) {
   if (!H || H.dead || depth > HOLD.depth + 1) return;
   let by = new Map();
-  if (isListed(H)) { const x = I(H.listed); for (const B of ENV.accounts()) { const p = B.pos && B.pos[x.id]; if (!p || !(p.qty > 0)) continue; const u = isHold(B) ? B.gf : B.uid; by.set(u, (by.get(u) || 0) + p.qty); } }
-  else for (const o of H.own) { const u = personOf(o.o); if (u !== null && u !== undefined) by.set(u, (by.get(u) || 0) + o.s); }
-  let best = H.gf, bv = by.get(H.gf) || 0; for (const [u, v] of by) if (v > bv + 1e-9) { best = u; bv = v; }
+  if (isListed(H)) { const x = I(H.listed); for (const B of ENV.accounts()) { const p = B.pos && B.pos[x.id]; if (!p || !(p.qty > 0)) continue; const u = isHold(B) ? B.gf : B.uid; if (u === skip) continue; by.set(u, (by.get(u) || 0) + p.qty); } }
+  else for (const o of H.own) { const u = personOf(o.o); if (u !== null && u !== undefined && u !== skip) by.set(u, (by.get(u) || 0) + o.s); }
+  let best = H.gf === skip ? null : H.gf, bv = best === null ? -1 : by.get(H.gf) || 0; for (const [u, v] of by) if (v > bv + 1e-9) { best = u; bv = v; }
   if (best !== H.gf && best !== null && best !== undefined && acctOf(best)) {
-    const old = acctOf(H.gf), nw = acctOf(best); H.gf = best;
+    const old = H.gf === skip ? null : acctOf(H.gf), nw = acctOf(best); H.gf = best;
     if (isListed(H)) { if (old && old.hs) old.hs = old.hs.filter(id => id !== H.hid); if (!(nw.hs || (nw.hs = [])).includes(H.hid)) nw.hs.push(H.hid); }
     if (old) { ENV.note(old, `Du bist nicht mehr Geschäftsführer von ${H.name} – ${nw.name} hält jetzt den größten Anteil.`, 'dn', 'info'); ENV.dirty(old); }
     ENV.note(nw, `Du bist jetzt Geschäftsführer von ${H.name} (größter Anteil).`, 'up', 'info'); ENV.dirty(nw); ENV.dirty(H);
   }
-  for (const C of kidsOf(H)) fixGf(C, depth + 1);
+  for (const C of kidsOf(H)) fixGf(C, depth + 1, skip);
 }
 // Konzern: Spieler und alle seine Holdings (für die Kartellgrenze in ma.js)
 export function groupOf(A) {
@@ -622,7 +623,7 @@ function delist(H) {
     if (B.pos && B.pos[x.id]) { const p = B.pos[x.id]; logHist(B, { t: M.t, id: x.id, nm: x.name, side: 'Ausgebucht (Liquidation)', q: p.qty, px: 0, amt: 0, fee: 0, pnl: r2(-p.cost) }); delete B.pos[x.id]; ENV.dirty(B); }
     for (const o of B.orders || []) if (isOpen(o) && o.iid === x.id) { o.status = 'gestrichen'; o.note = 'Aktie eingestellt'; }
   }
-  if (ENV.shortTakeover) ENV.shortTakeover(x, 0);
+  if (ENV.shortTakeover) ENV.shortTakeover(x, 0, true);
   removeFromBaskets(x.id); if (M.sec && M.sec.pre) delete M.sec.pre[x.id];
   M.ids = M.ids.filter(id => id !== x.id); x.delisted = { t: M.t, by: H.name, P: 0 }; x.gov = null; M.idsV = (M.idsV || 0) + 1; recomputeDerived();
 }
@@ -647,4 +648,30 @@ export function holdForceClose(H, why) {
   realize(H, why || 'Auflösung durch den Betreiber'); const r = settle(H, false), G = bury(H);
   if (G) ENV.note(G, `${H.name} wurde ${why ? `aufgelöst (${why})` : 'vom Betreiber aufgelöst'}. ${r.rest > 0 ? `Ausgezahlt: ${fmtE(r.rest, 0)}.` : ''}${r.D > 0 ? ` Fehlbetrag ${fmtE(r.D, 0)} trägt die Zentralbankreserve.` : ''}`, '', 'info');
   return null;
+}
+
+/* ---------- Spieler entfernt (Admin: Löschen oder Zurücksetzen) ---------- */
+// Eigene Holdings (Alleingesellschafter) verschwinden samt Töchtern. Bei gemeinsamen Holdings wird sein Anteil zum
+// Eigenkapitalwert an die Zentralbank abgefunden (soweit freies Guthaben reicht); die übrigen Gesellschafter behalten ihren Wert.
+function purge(H) { for (const C of kidsOf(H)) if (C.parent === H.hid) purge(C); H.dead = true; detach(H); if (ENV.dropHold) ENV.dropHold(H); }
+export function holdLeave(uid) {
+  const k = 'u' + uid, gone = acctOf(uid), nm = (gone && gone.name) || '#' + uid;
+  for (const H of allHolds().sort((a, b) => depthOf(a) - depthOf(b))) { // Mütter zuerst: ihr neuer Geschäftsführer gilt dann auch für die Töchter
+    if (H.dead) continue;
+    if (H.inv && H.inv.some(i => i.u === uid)) { H.inv = H.inv.filter(i => i.u !== uid); ENV.dirty(H); }
+    for (const l of ['v', 'b']) if (H.lnk && H.lnk[l] === uid) { if (gone) unlink(gone, l); H.lnk[l] = null; ENV.dirty(H); }
+    const o = H.own.find(e => e.o === k);
+    if (o && H.own.length === 1) { purge(H); continue; }
+    if (o) {
+      const v = r2(navOf(H) * o.s), pay = r2(Math.min(v, Math.max(0, availCash(H, null, true))));
+      if (pay > 0) { H.cash -= pay; ENV.fee(pay); book(H, 'cap', -pay, `Abfindung ${nm} (Zentralbank)`); H.week.flow -= pay; extFlow(H, -pay); }
+      H.own = H.own.filter(e => e !== o); const rest = H.own.reduce((t, e) => t + e.s, 0); for (const e of H.own) e.s = e.s / rest;
+      for (const e of H.own) { const B = entOf(e.o); if (B && !isHold(B)) ENV.note(B, `${nm} ist aus ${H.name} ausgeschieden (Konto vom Betreiber entfernt). Abfindung an die Zentralbank: ${fmtE(pay, 0)}${pay < v - 1 ? ` – ${fmtE(v - pay, 0)} verbleiben mangels freiem Guthaben in der Holding` : ''}.`, '', 'info'); }
+      ENV.dirty(H);
+    }
+    if (H.gf === uid || o) {
+      fixGf(H, 0, uid);
+      if (H.gf === uid) { if (isListed(H)) holdForceClose(H, 'kein Aktionär mehr übrig'); else purge(H); }
+    }
+  }
 }
