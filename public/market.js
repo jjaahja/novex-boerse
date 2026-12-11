@@ -24,3 +24,4 @@ export * from './season.js';
 export * from './corp.js';
 export * from './casino.js';
 export * from './short.js';
+export * from './holding.js';

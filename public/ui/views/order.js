@@ -1,10 +1,14 @@
 // Order-Sheet: Eingabe → Prüfen → Bestätigung. Für Wertpapiere, Fonds und als Prüfschritt für Hebelprodukte und Kontoaktionen.
-import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from '../store.js';
+import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $, myHolds } from '../store.js';
 import { info } from '../glossary.js';
 import { swipeHTML, bindSwipe, buzz } from '../fx.js';
 const { fmt, fmtE, fmtPx, fmtQty, dig, availCash, estimateExchange, maxBuyQty, roundQty, settleVal, reservedUnits, avgRatio, fDate } = E;
 
-let cur = null; // { kind: 'order'|'fund'|'review', ... }
+let cur = null; // { kind: 'order'|'fund'|'review', h: Holding-ID oder null (Depot der Order), ... }
+// Depot der Order: Privatkonto oder eine Holding, deren Geschäftsführer man ist (S.UI.as merkt die Wahl)
+const OA = () => (cur && cur.h && S.H[cur.h]) || S.A;
+const asNow = () => { const H = S.UI.as && S.H[S.UI.as]; return H && S.A && H.gf === S.A.uid ? H.hid : null; };
+const depotHTML = () => { const L = myHolds(); if (!L.length) return ''; return `<div class="chips" role="group" aria-label="Depot"><span class="small fg2" style="align-self:center">Depot:</span><button class="chip ${!cur.h ? 'on' : ''}" data-a="oas" data-v="">Privat</button>${L.map(H => `<button class="chip ${cur.h === H.hid ? 'on' : ''}" data-a="oas" data-v="${H.hid}">${esc(H.name)}</button>`).join('')}</div>`; };
 const SIDE = { buy: 'Kaufen', sell: 'Verkaufen', short: 'Leerverkauf', cover: 'Eindecken' }, DONE = { buy: 'Gekauft', sell: 'Verkauft', short: 'Leerverkauft', cover: 'Eingedeckt' };
 const upSide = s => s === 'buy' || s === 'cover'; // Richtung „zahlen“ (Brief) – Kauf und Eindecken
 const shortQ = (A, id) => A.shorts && A.shorts[id] ? A.shorts[id].q - E.reservedCover(A, id) : 0;
@@ -20,14 +24,14 @@ const doneHTML = (ok, title, text) => `<div class="done ${ok ? '' : 'fail'}"><sv
 export function openOrder(id, side, pre) { // pre: { qty } – z. B. aus der Befehlspalette
   const x = E.I(id); if (!x) return;
   S.lastFocus = document.activeElement;
-  if (x.cls === 'fund') { cur = { kind: 'fund', id, side: side || 'buy', step: 'form', val: '' }; renderFund(); return; }
-  cur = { kind: 'order', id, side: side || 'buy', mode: x.cls === 'bond' ? 'qty' : 'amt', type: E.M.isOpen ? 'market' : 'limit', val: '', limit: '', stop: '', gtc: false, step: 'form' };
+  if (x.cls === 'fund') { cur = { kind: 'fund', h: asNow(), id, side: side || 'buy', step: 'form', val: '' }; renderFund(); return; }
+  cur = { kind: 'order', h: asNow(), id, side: side || 'buy', mode: x.cls === 'bond' ? 'qty' : 'amt', type: E.M.isOpen ? 'market' : 'limit', val: '', limit: '', stop: '', gtc: false, step: 'form' };
   if (side === 'cover') cur.mode = 'qty';
   if (pre && pre.qty > 0) { cur.mode = 'qty'; cur.val = String(pre.qty); }
   renderOrder(); setTimeout(() => { const i = $('#o-amt'); if (i) i.focus(); }, 30);
 }
 function orderSpec() {
-  const o = cur, x = E.I(o.id), A = S.A, v = parseNum(o.val), lim = o.type === 'limit' || o.type === 'stoplimit' ? parseNum(o.limit) : 0;
+  const o = cur, x = E.I(o.id), A = OA(), v = parseNum(o.val), lim = o.type === 'limit' || o.type === 'stoplimit' ? parseNum(o.limit) : 0;
   let qty = 0;
   if (v > 0) {
     if (o.mode === 'qty') qty = roundQty(x, v);
@@ -41,9 +45,9 @@ function orderSpec() {
 function renderOrder() {
   const o = cur, x = E.I(o.id), buy = upSide(o.side), sd = o.side;
   if (o.step === 'form') {
-    const unit = o.mode === 'amt' ? '€' : x.cls === 'bond' ? '€ nom.' : 'Stk.', p = S.A.pos[x.id], shq = shortQ(S.A, x.id), canShort = (x.cls === 'stock' || x.cls === 'etf') && !p;
-    const sides = [['buy', !(S.A.shorts && S.A.shorts[x.id])], ['sell', !!p], ...(canShort ? [['short', true]] : []), ...(S.A.shorts && S.A.shorts[x.id] ? [['cover', true]] : [])];
-    frame(`${top(SIDE[sd], `${esc(x.name)} · ${fmtPx(x, x.price)}`)}
+    const unit = o.mode === 'amt' ? '€' : x.cls === 'bond' ? '€ nom.' : 'Stk.', p = OA().pos[x.id], shq = shortQ(OA(), x.id), canShort = (x.cls === 'stock' || x.cls === 'etf') && !p && !cur.h; // Holdings: keine Leerverkäufe
+    const sides = [['buy', !(OA().shorts && OA().shorts[x.id])], ['sell', !!p], ...(canShort ? [['short', true]] : []), ...(OA().shorts && OA().shorts[x.id] ? [['cover', true]] : [])];
+    frame(`${top(SIDE[sd], `${esc(x.name)} · ${fmtPx(x, x.price)}`)}${depotHTML()}
       <div class="seg" role="group">${sides.map(([k, en]) => `<button data-a="oside" data-v="${k}" class="${sd === k ? 'on' : ''}" aria-pressed="${sd === k}" ${en ? '' : 'disabled'}>${SIDE[k]}</button>`).join('')}</div>
       ${sd === 'short' ? `<p class="note" style="margin:0">Leerverkauf ${info('short')}: Du leihst dir die Aktien, verkaufst sie jetzt und kaufst sie später zurück. Du gewinnst, wenn der Kurs fällt – steigt er, wächst der Verlust ohne Obergrenze.</p>` : ''}
       <div><div class="amount-wrap"><input class="amount" id="o-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(o.val)}" aria-label="${o.mode === 'amt' ? 'Betrag in Euro' : 'Stückzahl'}"><span class="unit">${unit}</span></div>
@@ -57,10 +61,11 @@ function renderOrder() {
       <button class="btn full" id="o-go" data-a="oreview">Order prüfen</button>`);
     updateOrder();
   } else if (o.step === 'review') {
-    const s = orderSpec(), e = s.e, A = S.A, mr = E.shortMR(x), tot = e ? e.total : 0;
+    const s = orderSpec(), e = s.e, A = OA(), mr = E.shortMR(x), tot = e ? e.total : 0;
     const after = sd === 'buy' ? availCash(A) - tot : sd === 'sell' ? availCash(A) + tot : sd === 'short' ? availCash(A) - tot * mr : availCash(A) + (s.qty * x.price * (1 + mr) - tot);
     frame(`${top('Order prüfen', esc(x.name))}
       <div class="lines">
+        ${cur.h ? `<div><span>Depot</span><b>${esc(OA().name)}</b></div>` : ''}
         <div><span>Richtung</span><b>${E.SIDE_LBL[sd]}</b></div>
         <div><span>Ordertyp</span><b>${{ market: 'Market', limit: `Limit ${fmt(s.lim, dig(x))}`, stop: `Stop ${fmt(s.stop, dig(x))}`, stoplimit: `Stop ${fmt(s.stop, dig(x))} / Limit ${fmt(s.lim, dig(x))}` }[o.type]}</b></div>
         <div><span>Menge</span><b>${fmtQty(x, s.qty)}</b></div>
@@ -91,7 +96,7 @@ export function updateOrder() {
   if (cur.kind === 'auto') { if (cur.step === 'form') autoPrev(); return; }
   if (cur.kind !== 'order' || cur.step !== 'form') return;
   const box = $('#o-prev'); if (!box) return;
-  const s = orderSpec(), e = s.e, x = s.x, A = S.A, buy = cur.side === 'buy', av = availCash(A), p = A.pos[x.id];
+  const s = orderSpec(), e = s.e, x = s.x, A = OA(), buy = cur.side === 'buy', av = availCash(A), p = A.pos[x.id];
   if (cur.side === 'short' || cur.side === 'cover') { shortPrev(s, e, x, A, av); return; }
   const closed = !E.M.isOpen && cur.type === 'market' ? '<p class="warn">Die Börse ist geschlossen. Wähle unter „Ordertyp“ eine Limit-Order oder handle ab 08:00 Uhr.</p>' : '';
   let html = '', ok = false;
@@ -156,7 +161,7 @@ function bookHTML(x, buy, lim, qty) {
 actions.bookt = (el, ev) => { if (ev.target.closest('summary')) setTimeout(() => { S.UI.book = el.open; }, 0); };
 async function confirmOrder() {
   const s = orderSpec(), o = cur, btn = document.querySelector('[data-a="oconfirm"]'); if (btn) btn.disabled = true;
-  const r = await act({ type: 'order', iid: o.id, side: o.side, otype: o.type, qty: s.qty, limit: s.lim, stop: s.stop, val: o.gtc ? 'gtc' : 'day' }, true);
+  const r = await act({ type: 'order', iid: o.id, side: o.side, otype: o.type, qty: s.qty, limit: s.lim, stop: s.stop, val: o.gtc ? 'gtc' : 'day', as: o.h || undefined }, true);
   if (!cur) return;
   cur.step = 'done'; cur.ok = r.ok; cur.msg = r.ok ? esc((r.notes.find(n => /ausgeführt|liegt|angelegt|Stop/.test(n.msg)) || r.notes[0] || { msg: 'Order übermittelt.' }).msg) : esc(r.error || 'Fehler.');
   if (r.ok) buzz([12, 40, 18]);
@@ -167,8 +172,8 @@ async function confirmOrder() {
 function renderFund() {
   const o = cur, x = E.I(o.id), buy = o.side === 'buy';
   if (o.step === 'form') {
-    frame(`${top(buy ? 'Fondsanteile kaufen' : 'Fondsanteile verkaufen', `${esc(x.name)} · Inventarwert ${fmt(x.nav, 2)} €`)}
-      <div class="seg"><button data-a="oside" data-v="buy" class="${buy ? 'on' : ''}">Kaufen</button><button data-a="oside" data-v="sell" class="${!buy ? 'on' : ''}" ${S.A.pos[x.id] ? '' : 'disabled'}>Verkaufen</button></div>
+    frame(`${top(buy ? 'Fondsanteile kaufen' : 'Fondsanteile verkaufen', `${esc(x.name)} · Inventarwert ${fmt(x.nav, 2)} €`)}${depotHTML()}
+      <div class="seg"><button data-a="oside" data-v="buy" class="${buy ? 'on' : ''}">Kaufen</button><button data-a="oside" data-v="sell" class="${!buy ? 'on' : ''}" ${OA().pos[x.id] ? '' : 'disabled'}>Verkaufen</button></div>
       <div class="amount-wrap"><input class="amount" id="o-amt" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(o.val)}"><span class="unit">${buy ? '€' : 'Anteile'}</span></div>
       <div class="chips">${(buy ? [['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €']] : [['0.5', '50 %'], ['1', 'Alles']]).map(c => `<button class="chip" data-a="oquick" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
       <div class="lines" id="o-prev"></div>
@@ -183,7 +188,7 @@ function renderFund() {
 }
 function updateFund() {
   if (!cur || cur.kind !== 'fund' || cur.step !== 'form') return; const box = $('#o-prev'); if (!box) return;
-  const x = E.I(cur.id), v = parseNum(cur.val), A = S.A, buy = cur.side === 'buy', p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0;
+  const x = E.I(cur.id), v = parseNum(cur.val), A = OA(), buy = cur.side === 'buy', p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0;
   let ok = v > 0;
   if (!(v > 0)) box.innerHTML = `<div><span>${buy ? 'Verfügbar' : 'Im Depot'}</span><b>${buy ? fmtE(availCash(A)) : fmt(have, 3) + ' Anteile'}</b></div>`;
   else if (buy) { const net = v / (1 + x.aa), r = avgRatio(x, 1, net); box.innerHTML = `<div><span>Ausgabeaufschlag ${info('aa')}</span><b>${fmtE(v - net)}</b></div><div><span>Anteile ca.</span><b>${fmt(net / (x.nav * r), 3)}</b></div><div class="tot"><span>Betrag</span><b>${fmtE(v)}</b></div>`; if (v < 10) { ok = false; box.innerHTML += '<p class="warn">Mindestens 10 €.</p>'; } if (v > availCash(A) + 1e-6) { ok = false; box.innerHTML += '<p class="warn">Übersteigt dein Guthaben.</p>'; } }
@@ -192,7 +197,7 @@ function updateFund() {
 }
 async function confirmFund() {
   const btn = document.querySelector('[data-a="oconfirm"]'); if (btn) btn.disabled = true;
-  const r = await act({ type: 'fund', iid: cur.id, side: cur.side, val: parseNum(cur.val) }, true); if (!cur) return;
+  const r = await act({ type: 'fund', iid: cur.id, side: cur.side, val: parseNum(cur.val), as: cur.h || undefined }, true); if (!cur) return;
   cur.step = 'done'; cur.ok = r.ok; cur.msg = r.ok ? 'Abrechnung heute um 17:30 Uhr zum Inventarwert. Du findest die Order unter Konto → Orders.' : esc(r.error || 'Fehler.'); renderFund();
 }
 
@@ -214,10 +219,11 @@ actions.sheetx = () => close();
 actions.sheetbg = (el, ev) => { if (ev.target === el) close(); };
 actions.sheetback = () => { if (!cur) return; if (cur.kind === 'review') { close(); return; } cur.step = 'form'; cur.kind === 'fund' ? renderFund() : cur.kind === 'auto' ? renderAuto() : renderOrder(); };
 actions.oside = el => { cur.side = el.dataset.v; cur.val = ''; if (cur.kind === 'order' && cur.side === 'cover') cur.mode = 'qty'; cur.kind === 'fund' ? renderFund() : renderOrder(); };
+actions.oas = el => { if (!cur) return; cur.h = el.dataset.v ? +el.dataset.v : null; S.UI.as = cur.h; cur.val = ''; if (cur.kind === 'order' && cur.h && (cur.side === 'short' || cur.side === 'cover')) cur.side = 'buy'; if (cur.kind === 'order' || cur.kind === 'fund') { const p = OA().pos[cur.id]; if (cur.side === 'sell' && !p) cur.side = 'buy'; } cur.kind === 'fund' ? renderFund() : renderOrder(); };
 actions.omode = el => { cur.mode = el.dataset.v; cur.val = ''; renderOrder(); };
 actions.ogtc = el => { cur.gtc = !cur.gtc; el.classList.toggle('on', cur.gtc); el.setAttribute('aria-pressed', cur.gtc); };
 actions.oquick = el => {
-  const x = E.I(cur.id), A = S.A, v = el.dataset.v, p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0;
+  const x = E.I(cur.id), A = OA(), v = el.dataset.v, p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0;
   if (cur.kind === 'fund') cur.val = cur.side === 'buy' ? v : String(+(have * +v).toFixed(6)).replace('.', ',');
   else if (cur.side === 'sell') { cur.mode = 'qty'; cur.val = String(roundQty(x, have * +v)).replace('.', ','); renderOrder(); return; }
   else if (cur.side === 'cover') { const h = shortQ(A, x.id); cur.mode = 'qty'; cur.val = String(+v >= 1 ? h : roundQty(x, h * +v)).replace('.', ','); renderOrder(); return; }
