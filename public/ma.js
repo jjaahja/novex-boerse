@@ -97,7 +97,7 @@ function fail(A, x, b, why) {
   addNews(`Übernahme von ${x.name} gescheitert`, -1, [x.id], { cat: 'ma', eff: j, sub: `${why} Der Kurs fällt zurück.` });
   ENV.note(A, `Übernahme von ${x.name} gescheitert. ${why} Beraterkosten: ${fmtE(fee)}`, 'dn'); ENV.dirty(A);
 }
-function complete(A, x, b, accts, accept) {
+function complete(A, x, b, accts, accept, direct) {
   const P = b.P; x.f = P; x.tr = 0; x.price = P;
   // Alle anderen Aktionäre werden ausgezahlt (Squeeze-out), Hebelprodukte und Orders aufgelöst
   for (const B of accts) {
@@ -112,7 +112,7 @@ function complete(A, x, b, accts, accept) {
     }
     ENV.dirty(B);
   }
-  const own = A.pos[x.id] || { qty: 0, cost: 0 }, rem = x.shares - own.qty, cost = rem * P, fee = r2(0.01 * cost);
+  const own = A.pos[x.id] || { qty: 0, cost: 0 }, rem = Math.max(0, x.shares - own.qty), cost = rem * P, fee = r2(0.01 * cost);
   delete A.pos[x.id];
   A.cash -= r2(cost + fee - b.lbo); ENV.fee(fee);
   book(A, 'fee', -fee, `Übernahmeberatung ${x.name}`); book(A, 'ma', -r2(cost - b.lbo), `Kauf ${x.name} (Eigenanteil)`);
@@ -130,8 +130,20 @@ function complete(A, x, b, accts, accept) {
   co.rev0 = co.rev; co.m = Math.max(-0.05, co.m - 0.02); // Integrationsaufwand im ersten Quartal
   A.pe.push(co);
   const v = A.venture; if (v && v.status === 'public_listed' && v.sector === x.sector) { (v.clk = v.clk || []).push({ i: v.seq++, k: 'int', s: 0, S: 5 + Math.floor(Math.random() * 3) }); v.debt = clamp((v.debt || 0) + 0.15, 0, 1); } // Post-Merger-Integration im eigenen Konzern
-  addNews(`${A.name} übernimmt ${x.name} und nimmt das Unternehmen von der Börse`, 1, [x.id], { cat: 'ma', sub: `${fmt(accept * 100, 0)} % der freien Aktionäre haben angedient. Alle übrigen Aktien werden zu ${fmt(P, 2)} € abgefunden. ${x.name} verlässt Index, ETFs und Fonds.` });
+  addNews(`${A.name} übernimmt ${x.name} und nimmt das Unternehmen von der Börse`, 1, [x.id], { cat: 'ma', sub: `${direct ? 'Alle Aktien in einer Hand – ohne Übernahmeangebot von der Börse genommen.' : `${fmt(accept * 100, 0)} % der freien Aktionäre haben angedient.`} Alle übrigen Aktien werden zu ${fmt(P, 2)} € abgefunden. ${x.name} verlässt Index, ETFs und Fonds.` });
   ENV.note(A, `Übernahme geglückt! ${x.name} gehört jetzt ${A.kind === 'hold' ? A.name : 'dir'} – zu finden unter „Unternehmen“.`, 'tier'); ENV.event(A, 'takeover', { id: x.id }); ENV.dirty(A);
+}
+
+// Direkte Übernahme ohne Angebot: Wer 100 % der Aktien hält, nimmt das Unternehmen zum aktuellen Kurs von der Börse
+export function takeOverFull(A, id) {
+  const x = I(String(id));
+  if (!listed(x)) return 'Dieses Unternehmen ist nicht (mehr) an der Börse.';
+  if (!M.isOpen) return 'Übernahmen gehen nur zu Börsenzeiten.';
+  if (x.hold !== undefined && x.hold !== null) return 'Börsennotierte Holdings lassen sich nicht übernehmen.';
+  if (M.ma.bids.some(k => k.id === x.id)) return 'Für dieses Unternehmen läuft gerade ein Übernahmeangebot.';
+  if (shareOf(A, x) < 1 - 1e-9) return `Direkt übernehmen kannst du erst mit 100 % der Aktien (du hast ${fmt(shareOf(A, x) * 100, 2)} %). Sonst geht es über ein Übernahmeangebot.`;
+  if (sectorControl(A, x.sector, x.fin ? x.fin.rev * 4 : 0) > SECTOR_CAP) return `Kartellgrenze: Mit ${x.name} würdest du mehr als ${fmt(SECTOR_CAP * 100, 0)} % des Sektorumsatzes kontrollieren. Die Wettbewerbsbehörde würde das untersagen.`;
+  complete(A, x, { P: x.price, lbo: 0, prem: 0 }, [...ENV.accounts()], 1, true); return null;
 }
 
 /* ---------- Stimmrecht (ab 25 %) ---------- */

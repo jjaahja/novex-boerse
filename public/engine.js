@@ -739,7 +739,15 @@ export function maxBuyQty(x, budget, limitPx, A, noFee) {
   return lo;
 }
 // Sofortige Ausführung zum Marktpreis ohne Orderbuch-Eintrag (Sparplan, Dividenden-Wiederanlage, Zwangsverkauf)
+// Höchstens 100 % eines Unternehmens: freie Stückzahl für weitere Käufe (offene Kauf-Orders zählen mit, außer skipId)
+export function buyRoom(A, x, skipId) {
+  if (!x || x.cls !== 'stock' || !(x.shares > 0)) return Infinity;
+  const own = A.pos[x.id] ? A.pos[x.id].qty : 0, open = A.orders.filter(o => o.id !== skipId && o.iid === x.id && o.side === 'buy' && isOpen(o)).reduce((s, o) => s + (o.qty - o.filled), 0);
+  return Math.max(0, Math.floor(x.shares - own - open + 1e-9));
+}
+const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(x.shares - (A.pos[x.id] ? A.pos[x.id].qty : 0) + 1e-9)) : Infinity;
 export function executeMarket(A, x, side, qty, o = {}) {
+  if (side === 'buy') { const r = fillRoom(A, x); if (r <= 0) return null; if (qty > r) qty = r; } // nie mehr als 100 % besitzen
   if (side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return null; // Lock-up nach dem Börsengang
   if (isHalted(x)) return null; // Volatilitätsunterbrechung: Sparplan, Stop, Zwangsverkauf warten auf die Auktion
   const e = estimateExchange(x, side, qty, 0, A, o.noFee); if (!e.q) return null;
@@ -769,6 +777,8 @@ function fillOrder(A, o) {
     const have = SHORTED(A, o.iid); if (!(have > 0)) { o.status = 'gestrichen'; o.note = 'keine Leerverkaufsposition'; ENV.dirty(A); return 0; }
     if (e.q > have) { e = estimateExchange(x, 'cover', roundQty(x, have) || have, lim, A); if (e.q <= 0) return 0; }
   } else if (o.side === 'buy') {
+    const room = fillRoom(A, x); if (room <= 0) { o.status = 'gestrichen'; o.note = '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
+    if (e.q > room) { e = estimateExchange(x, 'buy', room, lim, A); if (e.q <= 0) return 0; }
     const av = availCash(A, o.id);
     if (e.total > av) { const q = maxBuyQty(x, av, lim, A); if (q <= 0) { o.status = 'gestrichen'; o.note = 'mangels Deckung gestrichen'; ENV.note(A, `Order ${x.name} mangels Deckung gestrichen`, 'dn'); ENV.dirty(A); return 0; } e = estimateExchange(x, 'buy', q, lim, A); }
   } else {
@@ -821,6 +831,7 @@ export function placeOrder(A, s) {
   else if (s.side === 'sell') { const p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0; if (qty > have + 1e-9) return `Nicht genug Bestand (verfügbar: ${fmtQty(x, Math.max(0, have))})`; }
   else {
     if (SHORTED(A, x.id) > 0) return 'Du bist in diesem Wert leerverkauft – decke zuerst ein (Richtung „Eindecken“).';
+    const room = buyRoom(A, x); if (qty > room + 1e-9) return room > 0 ? `Du kannst höchstens noch ${fmtQty(x, room)} kaufen – dann gehört dir das ganze Unternehmen (100 %).` : 'Dir gehören bereits alle Aktien (100 %). In der Detailansicht kannst du das Unternehmen direkt übernehmen.';
     let need;
     if (s.type === 'market') { const e = estimateExchange(x, 'buy', qty, 0, A); need = e.q ? e.total : 0; }
     else { const px = s.type === 'stop' ? s.stop * 1.05 : s.limit, amt = qty * settleVal(x, px); need = amt + fee(amt, A); }
