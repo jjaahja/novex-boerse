@@ -28,13 +28,13 @@ export const SLIDERS = {
   bq: { name: 'Anleihequote', min: 0, max: 0.6, step: 0.05, desc: 'Anteil der Einlagen, der in Staatsanleihen fließt: sichere Zinsen, aber Kursrisiko bei Zinserhöhungen.' }
 };
 
-/* ---------- Ränge: Bilanzsumme und Ruf; jeder Rang schaltet mehr Hebel-Angebote, Desk-Produkte und ETFs frei ---------- */
+/* ---------- Ränge: Bilanzsumme und Ruf; höhere Ränge schalten mehr Desk-Produkte und ETFs frei ---------- */
 export const RANKS = [
-  { nm: 'Volksbank', a: 0, rep: 0, lo: 2, desk: 0, etf: 0 },
-  { nm: 'Regionalbank', a: 5e7, rep: 45, lo: 4, desk: 0, etf: 0 },
-  { nm: 'Privatbank', a: 2.5e8, rep: 55, lo: 6, desk: 1, etf: 1 },
-  { nm: 'Großbank', a: 1.5e9, rep: 60, lo: 8, desk: 2, etf: 1 },
-  { nm: 'Systembank', a: 1e10, rep: 70, lo: 10, desk: 4, etf: 2 }
+  { nm: 'Volksbank', a: 0, rep: 0, desk: 0, etf: 0 },
+  { nm: 'Regionalbank', a: 5e7, rep: 45, desk: 0, etf: 0 },
+  { nm: 'Privatbank', a: 2.5e8, rep: 55, desk: 1, etf: 1 },
+  { nm: 'Großbank', a: 1.5e9, rep: 60, desk: 2, etf: 1 },
+  { nm: 'Systembank', a: 1e10, rep: 70, desk: 4, etf: 2 }
 ];
 export const rankIdx = b => { let i = 0; for (let j = 0; j < RANKS.length; j++) if (assets(b) >= RANKS[j].a && b.rep >= RANKS[j].rep) i = j; return i; };
 export const rankOf = b => RANKS[rankIdx(b)];
@@ -73,7 +73,7 @@ export function foundBank(A, b) {
   A.bk.cbRes = liabs(A.bk) - (A.bk.gov + A.bk.ig + A.bk.hy + A.bk.mrg);
   ENV.note(A, `${nm} ist gegründet – Banklizenz erteilt. Kernkapital ${fmtE(amt, 0)}, CET1-Quote ${fmt(cet1Ratio(A.bk) * 100, 1)} %.`, 'tier', 'info');
   addNews(`Neue Bank am Markt: ${nm}`, 1, [], { cat: 'company', sub: `Gründer ${A.name} startet mit ${fmtBig(amt)} € Kernkapital.` });
-  ENV.event(A, 'bank'); ENV.dirty(A); return null;
+  ensureLevIssuer(A); ENV.event(A, 'bank'); ENV.dirty(A); return null;
 }
 export function setBank(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; for (const key in SLIDERS) if (b[key] !== undefined) { const S = SLIDERS[key], v = Number(b[key]); if (!isFinite(v)) return 'Ungültiger Wert.'; k.set[key] = clamp(Math.round(v / S.step) * S.step, S.min, S.max); }
@@ -150,6 +150,7 @@ function syncIssuer(A) { const i = issuer('b' + A.uid); if (i) i.cet1 = cet1Rati
 export const BK_SLICES = 14;
 hook('open', days => {
   M.bkFlow = 0; const today = dayStart(M.t);
+  for (const A of ENV.accounts()) if (A.bk && !A.bk.dead && M.dx && !M.dx.iss['b' + A.uid]) ensureLevIssuer(A); // bestehende Banken werden Emittent
   for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead || k.sd === today) continue;
     if (k.sd !== undefined && (k.sl || 0) < BK_SLICES) bankDay(A, (BK_SLICES - (k.sl || 0)) / BK_SLICES); // Reste des Vortags (z. B. Handelsstopp)
     bankDay(A, Math.max(0, days - 1)); k.sd = today; k.sl = 0; k.hp = []; ENV.dirty(A); }
@@ -353,20 +354,10 @@ export function issueDerivative(A, b) {
   M.dx.prod.push(p); M.dxDirty = 1;
   addNews(`${k.nm} emittiert ${productName(p)}`, 0, [u.id], { cat: 'company', sub: `Spread ${fmt(spr * 100, 2)} %, Finanzierung ${fmt(fin * 100, 1)} % p. a.` }); ENV.dirty(A); return null;
 }
-// Hebel anbieten: Die Bank gibt Turbos, Faktoren und Optionsscheine auf diese Aktie auf Anfrage aus und erscheint bei allen Spielern in der Bankauswahl
+// Hebel auf Anfrage: Jede lebende Spielerbank bietet automatisch Turbos, Faktoren und Optionsscheine auf alle Aktien und den Index an
 export const LEV_KINDS = ['ko', 'fac', 'opt'];
-export function syncLevOffer(A) { const k = A.bk, i = ownIssuer(A); if (!i) return; i.lo = {}; for (const o of k.lo || []) i.lo[o.und] = o.kinds.slice(); i.off = k.dead ? 1 : 0; M.dxDirty = 1; }
-export function setLevOffer(A, b) {
-  const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; if (!M.dx) return 'Derivate-Markt nicht bereit.'; const u = I(String(b.und || ''));
-  if (!u || (u.cls !== 'stock' && u.cls !== 'index') || u.delisted) return 'Hebel anbieten geht für gelistete Aktien und den Index.';
-  const i = ownIssuer(A); if (b.spr > 0) i.spr = clamp(Number(b.spr), 0.001, 0.02); if (b.fin > 0) i.fin = clamp(Number(b.fin), 0.005, 0.08);
-  const kinds = [...new Set((b.kinds || []).filter(x => LEV_KINDS.includes(x)))]; k.lo = (k.lo || []).filter(o => o.und !== u.id);
-  if (kinds.length) { const mx = rankOf(k).lo; if (k.lo.length >= mx) return `Als ${rankOf(k).nm} kannst du Hebel auf höchstens ${mx} Basiswerte anbieten.`; k.lo.push({ und: u.id, kinds }); }
-  syncLevOffer(A); ENV.note(A, kinds.length ? `${k.nm} bietet jetzt Hebel auf ${u.name} an (${kinds.map(x => ({ ko: 'Turbo', fac: 'Faktor', opt: 'Option' })[x]).join(', ')}).` : `${k.nm}: Hebel-Angebot für ${u.name} beendet.`, 'info');
-  if (kinds.length) addNews(`${k.nm} bietet Hebelprodukte auf ${u.name} an`, 0, [u.id], { cat: 'company', sub: `Spread ${fmt(issuer(k.iss).spr * 100, 2)} %, Finanzierung ${fmt(issuer(k.iss).fin * 100, 1)} % p. a.` });
-  ENV.dirty(A); return null;
-}
-export function setDesk(A, b) { const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.desk = k.desk || { hedge: 1, lim: DESK.lim }; if (b.hedge !== undefined) k.desk.hedge = Number(b.hedge) >= 0.99 ? 1 : 0.5; if (b.lim !== undefined) k.desk.lim = clamp(Number(b.lim) || DESK.lim, 1e6, 2e8); ENV.dirty(A); return null; }
+export function ensureLevIssuer(A) { const k = A.bk; if (!k) return; const i = ownIssuer(A); if (!i) return; i.off = k.dead ? 1 : 0; if (i.lo) delete i.lo; M.dxDirty = 1; }
+export function setDesk(A, b) { const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.desk = k.desk || { hedge: 1, lim: DESK.lim }; if (b.spr > 0 || b.fin > 0) { const i = ownIssuer(A); if (!i) return 'Derivate-Markt nicht bereit.'; if (b.spr > 0) i.spr = clamp(Number(b.spr), 0.001, 0.02); if (b.fin > 0) i.fin = clamp(Number(b.fin), 0.005, 0.08); M.dxDirty = 1; } if (b.hedge !== undefined) k.desk.hedge = Number(b.hedge) >= 0.99 ? 1 : 0.5; if (b.lim !== undefined) k.desk.lim = clamp(Number(b.lim) || DESK.lim, 1e6, 2e8); ENV.dirty(A); return null; }
 // Spread-Ertrag beim Kundenhandel mit eigenen Produkten und Exposure-Limit (aus issuers.js über DX.own)
 DX.own = (p, eur, net) => { const A = [...ENV.accounts()].find(q => 'b' + q.uid === p.iss); const k = A && A.bk; if (!k || k.dead) return 'Der Emittent nimmt keine Aufträge mehr an.';
   if (net !== undefined) { const lim = (k.desk || { lim: DESK.lim }).lim; if (Math.abs(((k.net || {})[p.und] || 0) + net) > lim) return `${k.nm} hat das Risikolimit für ${p.und} erreicht.`; return null; }
