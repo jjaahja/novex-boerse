@@ -151,7 +151,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 - **Emittenten-Derivate:** Drei KI-Investmentbanken (Novadex Capital Markets, RheinMain Investment, Nordic Quant Bank) emittieren Turbos, Optionsscheine, Faktor-, Discount- und Bonus-Zertifikate. Jede Aktie hat in der Detailansicht den Abschnitt „Derivate auf $TICKER“.
   - Höchstens 40 aktive Produkte, aufgelegt auf liquide Werte und Pulse-Hype-Werte.
   - Das Emittenten-Rating (AAA–CCC) folgt der Kernkapitalquote. Schlechte Bonität bedeutet einen Kursabschlag, eine Pleite einen Haircut.
-  - Bankauswahl im Hebel-Rechner: Bei Turbo, Faktor und Option auf Aktien und den Index wählst du immer die Bank (Emittent). Die Karten zeigen Rating, Spread, Finanzierung und den Preis für deinen Betrag. Spielerbanken mit passendem Hebel-Angebot erscheinen automatisch.
+  - Bankauswahl im Hebel-Rechner: Bei Turbo, Faktor und Option auf Aktien und den Index wählst du immer die Bank (Emittent). Die Karten zeigen Rating, Spread, Finanzierung und den Preis für deinen Betrag. Alle lebenden Spielerbanken erscheinen automatisch.
   - Die Banken hedgen per Delta. Viel einseitige Kundennachfrage erzeugt gedeckelten Gamma-Druck auf den Basiswert.
   - Knock-outs werden je Tick über einen Schwellen-Index geprüft (O(1) je Basiswert).
 - **Meine Bank (Endgame):** Lizenz ab 5 Mio. € Nettovermögen und eigenem Börsengang oder 10.000 Pulse-Followern. Gegründet wird mit mindestens 2 Mio. € Kernkapital.
@@ -162,7 +162,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
     - Stündliche Rechnung: je Handelsstunde 1/14 Tag, Nacht und Wochenende zur Eröffnung. Live-Tagesbilanz mit Stundenbalken und Ticker.
     - Bank-Ereignisse (etwa eines je Handelstag): Entscheidungskarten wie Großkredit, Prüfung, Hackerangriff oder Fusion. Nach 6 Stunden gilt die erste Option.
   - *Ziele & Liga:*
-    - Ränge Volksbank → Regionalbank → Privatbank → Großbank → Systembank nach Bilanzsumme und Ruf. Jeder Rang schaltet mehr Hebel-Angebote, Desk-Produkte und ETFs frei.
+    - Ränge Volksbank → Regionalbank → Privatbank → Großbank → Systembank nach Bilanzsumme und Ruf. Höhere Ränge schalten mehr Desk-Produkte und ETFs frei.
     - Drei Wochenziele mit Kapitalbonus.
     - Bank-Liga nach Wochen-Eigenkapitalrendite mit Prämien (250.000 / 100.000 / 50.000 €).
   - *Tutorial:* sechs kurze Schritte beim ersten Öffnen, jederzeit neu startbar. Info-Zeichen an allen Kennzahlen.
@@ -171,7 +171,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
     - Eigene ETFs (3–8 Aktien, TER 0,15–1,20 %), handelbar für alle, mit AUM-Flüssen.
     - Bank-Anleihen, deren Kupon vom Rating abhängt.
     - Derivate-Desk: eigene Turbos und Zertifikate mit Risikolimit sowie Voll- oder Teil-Hedge.
-    - Hebel anbieten: Die Bank gibt Turbos, Faktoren und Optionsscheine auf gewählte Aktien auf Anfrage aus und erscheint dann im Hebel-Rechner aller Spieler als wählbare Bank.
+    - Hebelprodukte: Jede Spielerbank bietet automatisch Turbos, Faktoren und Optionsscheine auf alle Aktien und den WELTIX an und erscheint im Hebel-Rechner aller Spieler als wählbare Bank. Spread und Finanzierung stellt sie selbst ein.
   - *Investment Banking:*
     - Mandate für Börsengänge und Kapitalerhöhungen der KI-Firmen (etwa alle 4–6 Wochen) und für Spieler-Startups. Neue Aktien kommen in den Markt.
     - Prime Brokerage (Anteil an allen Lombard- und Kreditzinsen) und Vermögensverwaltungs-Mandate.

@@ -85,7 +85,7 @@ export function productCard(p) {
 
 /* ---------- Kauf eines Katalogprodukts ---------- */
 DX.open = (A, d, L, av) => { const p = productById(String(d.prod)); if (!p) return 'Dieses Produkt ist nicht mehr im Angebot.'; return buy(A, p, d, L, av); };
-// Hebel auf Anfrage: Turbo/Faktor/Option nach Wunsch-Parametern, ausgegeben von einer gewählten Bank (NPC-Emittent oder Spielerbank mit Hebel-Angebot).
+// Hebel auf Anfrage: Turbo/Faktor/Option nach Wunsch-Parametern, ausgegeben von einer gewählten Bank (NPC-Emittent oder Spielerbank).
 // Das Produkt kommt nicht in den Katalog – die Position trägt iss/fin und wird danach wie ein Katalogprodukt bewertet, abgesichert und abgewickelt.
 DX.openSpec = (A, spec, d, L, av) => {
   const i = issuer(String(d.iss || '')); if (!i) return 'Bitte eine Bank (Emittent) wählen.';
@@ -93,10 +93,10 @@ DX.openSpec = (A, spec, d, L, av) => {
   const p = Object.assign({ id: null, iss: i.id, t: M.t }, spec); if (p.kind === 'fac') Object.assign(p, { val: FAC_PX, ref: I(spec.und).price });
   return buy(A, p, d, L, av);
 };
-// Welche Banken bieten Hebel (ko/opt/fac) auf diesen Basiswert an? NPC-Emittenten immer, Spielerbanken mit passendem Hebel-Angebot (iss.lo)
+// Welche Banken bieten Hebel (ko/opt/fac) auf diesen Basiswert an? NPC-Emittenten und alle lebenden Spielerbanken
 export function levIssuers(und, kind) {
   const out = []; for (const k in dx().iss) { const i = dx().iss[k], rt = ratingOf(i.cet1);
-    if (i.own ? !(i.lo && (i.lo[und] || []).includes(kind) && !i.off) : !i.kinds.includes(kind)) continue;
+    if (i.own ? i.off : !i.kinds.includes(kind)) continue; // Spielerbanken: alle Basiswerte und Arten
     out.push({ id: i.id, nm: i.nm, rating: rt[0], disc: rt[2], spr: i.spr, fin: i.fin, own: i.own || null }); }
   return out.sort((a, b) => (a.spr + a.disc) - (b.spr + b.disc));
 }

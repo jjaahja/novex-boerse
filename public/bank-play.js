@@ -93,7 +93,7 @@ export const GOALS = {
   rep: { n: () => 'Ruf um 3 Punkte steigern', mk: k => ({ base: k.rep }), p: (k, g) => (k.rep - g.base) / 3 },
   cet: { n: g => `CET1-Quote mindestens ${fmt(g.tgt * 100, 0)} %`, mk: k => ({ tgt: Math.ceil(Math.max(0.14, cet1Ratio(k) + 0.01) * 100) / 100 }), p: (k, g) => cet1Ratio(k) / g.tgt, need: k => cet1Ratio(k) < 0.16 },
   ev: { n: () => '2 Bank-Ereignisse entscheiden', mk: k => ({ base: k.evn || 0 }), p: (k, g) => ((k.evn || 0) - g.base) / 2 },
-  lev: { n: g => `Spread-Ertrag aus Hebelprodukten ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ base: k.dxInc || 0, tgt: 5000 }), p: (k, g) => ((k.dxInc || 0) - g.base) / g.tgt, need: k => (k.lo || []).length > 0 }
+  lev: { n: g => `Spread-Ertrag aus Hebelprodukten ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ base: k.dxInc || 0, tgt: 5000 }), p: (k, g) => ((k.dxInc || 0) - g.base) / g.tgt }
 };
 function goals(A, k) {
   const wk = weekStart(M.t);
@@ -109,7 +109,7 @@ export const goalName = g => GOALS[g.k] ? GOALS[g.k].n(g) : g.k;
 /* ---------- Ränge ---------- */
 function rankUp(A, k) {
   const r = rankIdx(k); if (k.rk === undefined) { k.rk = r; return; } if (r <= k.rk) return; k.rk = r; const R = RANKS[r];
-  ENV.note(A, `${k.nm} steigt auf zur ${R.nm}! Neu: Hebel auf bis zu ${R.lo} Basiswerte anbieten${R.desk ? `, ${R.desk} Desk-Produkte mehr` : ''}${R.etf ? `, ${R.etf} ETF mehr` : ''}.`, 'tier');
+  ENV.note(A, `${k.nm} steigt auf zur ${R.nm}! ${R.desk || R.etf ? `Neu: ${[R.desk ? `${R.desk} Desk-Produkte mehr` : '', R.etf ? `${R.etf} ETF mehr` : ''].filter(Boolean).join(', ')}.` : 'Mehr Ansehen bei Kunden und Aufsicht.'}`, 'tier');
   addNews(`${k.nm} ist jetzt eine ${R.nm}`, 1, [], { cat: 'company', sub: `Bilanzsumme ${fmtBig(assets(k))} €, Ruf ${Math.round(k.rep)}.` });
 }
 // Fortschritt zum nächsten Rang (0–1, beide Bedingungen; die schwächere zählt)

@@ -793,9 +793,8 @@ export class Exchange extends DurableObject {
       else if (t === 'bbid') err = E.bidMandate(A, { id: String(b.id || ''), fee: n(b.fee), band: String(b.band || '') });
       else if (t === 'bwm') err = E.setWealth(A, { k: String(b.k || ''), on: !!b.on });
       else if (t === 'bdx') err = E.issueDerivative(A, { und: String(b.und || ''), kind: String(b.kind || ''), dir: n(b.dir), lev: n(b.lev), mny: n(b.mny), h: n(b.h), spr: n(b.spr), fin: n(b.fin) });
-      else if (t === 'blo') err = E.setLevOffer(A, { und: String(b.und || '').slice(0, 12), kinds: Array.isArray(b.kinds) ? b.kinds.slice(0, 3).map(String) : [], spr: n(b.spr), fin: n(b.fin) });
       else if (t === 'bev') err = E.bankDecide(A, { i: n(b.i), o: n(b.o) });
-      else if (t === 'bdxset') err = E.setDesk(A, { hedge: b.hedge === undefined ? undefined : n(b.hedge), lim: b.lim === undefined ? undefined : n(b.lim) });
+      else if (t === 'bdxset') err = E.setDesk(A, { hedge: b.hedge === undefined ? undefined : n(b.hedge), lim: b.lim === undefined ? undefined : n(b.lim), spr: n(b.spr), fin: n(b.fin) });
       else if (t === 'pvote') err = E.pulseVote(A, { n: n(b.n), v: n(b.v) });
       else if (t === 'preply') err = E.pulseReply(A, { n: n(b.n), tx: String(b.tx || ''), s: n(b.s) });
       else if (t === 'pedit') err = E.pulseEdit(A, { n: n(b.n), tx: String(b.tx || ''), s: n(b.s) });
@@ -832,7 +831,7 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'blo', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       if ((t === 'vxbuy' || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);

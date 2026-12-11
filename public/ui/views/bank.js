@@ -226,7 +226,7 @@ TAB_UPD.liga = b => {
     + `<p class="note">Belohnung je Ziel: ${fmtE(Math.max(25000, Math.round(b.cet1 * 0.005 / 1000) * 1000), 0)} Kernkapital und +2 Ruf. Neue Ziele jeden Montag.</p>` : '<p class="note">Die Wochenziele erscheinen mit der ersten Handelsstunde.</p>');
   const ri = E.rankIdx(b), nx = E.rankNext(b);
   put('bk-rank', `<div class="rankbar">${E.RANKS.map((r, i) => `<span class="${i < ri ? 'done' : i === ri ? 'on' : ''}">${esc(r.nm)}</span>`).join('')}</div>
-    <div class="lines" style="margin-top:8px"><div><span>Jetzt: ${esc(E.RANKS[ri].nm)}</span><b class="small">Hebel auf ${E.RANKS[ri].lo} Basiswerte · ${E.DESK.maxOwn + E.RANKS[ri].desk} Desk-Produkte · ${E.FAB.maxEtf + E.RANKS[ri].etf} ETFs</b></div>
+    <div class="lines" style="margin-top:8px"><div><span>Jetzt: ${esc(E.RANKS[ri].nm)}</span><b class="small">${E.DESK.maxOwn + E.RANKS[ri].desk} Desk-Produkte · ${E.FAB.maxEtf + E.RANKS[ri].etf} ETFs</b></div>
     ${nx ? `<div><span>Bilanzsumme für ${esc(nx.nm)}</span><b>${big(E.assets(b))} / ${big(nx.a)}</b></div><div><span>Ruf für ${esc(nx.nm)}</span><b>${fmt(b.rep, 0)} / ${nx.rep}</b></div>` : '<div><span>Höchster Rang erreicht</span><b class="up">Systembank</b></div>'}</div>
     ${nx ? `<div class="meter" style="margin-top:6px"><i style="width:${(nx.p * 100).toFixed(0)}%"></i></div>` : ''}`);
   const Lg = E.M.bkLg || {}, live = Lg.live || [], last = Lg.last, row = (r, i, pz) => `<div><span>${i + 1}. <b>${esc(r.nm)}</b> <span class="small fg2">${esc(r.pl)} · ${esc(r.rk)}</span></span><b class="${sc(r.roe)}">${pctS(r.roe, 2)}${pz && r.pz ? ` · ${fmtE(r.pz, 0)}` : ''}</b></div>`;
@@ -235,22 +235,16 @@ TAB_UPD.liga = b => {
     ${last && last.rows && last.rows.length ? `<span class="label" style="margin-top:12px;display:block">Letzte Woche</span><div class="lines">${last.rows.map((r, i) => row(r, i, 1)).join('')}</div>` : ''}`);
 };
 
-/* ---------- Hebel anbieten (Produkt-Fabrik) ---------- */
-const LO = () => S.UI.bklo || (S.UI.bklo = { und: '', kinds: ['ko', 'fac', 'opt'] });
-const KN = { ko: 'Turbo', fac: 'Faktor', opt: 'Option' };
-const loHTML = () => { const o = LO(), b = S.A.bk, st = E.byCls('stock').filter(x => !x.delisted).sort((a, c) => a.name.localeCompare(c.name)), mx = E.rankOf(b).lo; if (!o.und && st.length) o.und = st[0].id;
-  return `<section class="sec" id="bk-lo-sec"><h2>Hebel anbieten ${info('levoffer')}</h2>
-    <p class="small" style="margin:0 0 8px">Deine Bank erscheint bei allen Spielern in der Bankauswahl, wenn sie auf diese Aktie hebeln. Spread und Finanzierung kommen aus dem Derivate-Desk unten.</p>
-    <label class="field"><span>Basiswert</span><select class="inp" id="bklo-und"><option value="WELTIX" ${o.und === 'WELTIX' ? 'selected' : ''}>WELTIX 24 (Index)</option>${st.map(x => `<option value="${x.id}" ${x.id === o.und ? 'selected' : ''}>$${x.id} · ${esc(x.name)}</option>`).join('')}</select></label>
-    <div class="pcrow" style="margin:8px 0"><span class="chips">${E.LEV_KINDS.map(k => `<button class="chip ${o.kinds.includes(k) ? 'on' : ''}" data-a="bklok" data-v="${k}" aria-pressed="${o.kinds.includes(k)}">${KN[k]}</button>`).join('')}</span><button class="btn sm" data-a="bklogo">Anbieten</button></div>
-    <div id="bk-lo"></div><p class="note">Als ${esc(E.rankOf(b).nm)}: bis zu ${mx} Basiswerte.</p></section>`; };
+/* ---------- Hebelprodukte (Produkt-Fabrik): automatisch auf alle Aktien und den Index ---------- */
+const loHTML = () => { const i = E.M.dx && E.M.dx.iss['b' + S.A.uid];
+  return `<section class="sec" id="bk-lo-sec"><h2>Hebelprodukte ${info('levoffer')}</h2>
+    <p class="small" style="margin:0 0 8px">Deine Bank bietet automatisch Turbos, Faktoren und Optionsscheine auf alle Aktien und den WELTIX an. Sie erscheint bei allen Spielern in der Bankauswahl des Hebel-Rechners. Ein niedriger Spread lockt Kunden.</p>
+    <div class="pcrow"><label class="ptog">Spread % <input class="inp" style="width:64px" id="bklo-spr" inputmode="decimal" value="${fmt((i ? i.spr : 0.003) * 100, 2)}"></label><label class="ptog">Finanzierung % p. a. <input class="inp" style="width:64px" id="bklo-fin" inputmode="decimal" value="${fmt((i ? i.fin : 0.03) * 100, 1)}"></label><button class="btn sm" data-a="bklogo">Übernehmen</button></div>
+    <div id="bk-lo" style="margin-top:8px"></div></section>`; };
 const prevFab2 = TAB_HTML.fab; TAB_HTML.fab = () => prevFab2().replace('<section class="sec"><h2>Derivate-Desk', loHTML() + '<section class="sec"><h2>Derivate-Desk');
-const prevFabU2 = TAB_UPD.fab; TAB_UPD.fab = b => { prevFabU2(b); const L = b.lo || [], i = E.M.dx && E.M.dx.iss['b' + S.A.uid];
-  put('bk-lo', L.length ? `<div class="lines">${L.map(o => { const x = E.I(o.und); return `<div><span>${x ? esc(x.name) : esc(o.und)} <span class="small fg2">${o.kinds.map(k => KN[k]).join(', ')}</span></span><button class="btn sm ghost" data-a="bklorm" data-v="${esc(o.und)}">Beenden</button></div>`; }).join('')}</div>${i ? `<p class="small fg2" style="margin:6px 0 0">Spread ${fmt(i.spr * 100, 2)} % · Finanzierung ${fmt(i.fin * 100, 1)} % p. a.</p>` : ''}` : '<p class="note">Noch keine Hebel-Angebote.</p>'); };
-changes['bklo-und'] = el => { LO().und = el.value; };
-actions.bklok = el => { const o = LO(), k = el.dataset.v; o.kinds = o.kinds.includes(k) ? o.kinds.filter(x => x !== k) : o.kinds.concat(k); el.classList.toggle('on', o.kinds.includes(k)); el.setAttribute('aria-pressed', o.kinds.includes(k)); };
-actions.bklogo = () => { const o = LO(), d = DK(); if (!o.kinds.length) { S.toast('Bitte mindestens ein Produkt wählen.', 'dn'); return; } act({ type: 'blo', und: o.und, kinds: o.kinds, spr: d.spr / 100, fin: d.fin / 100 }); };
-actions.bklorm = el => act({ type: 'blo', und: el.dataset.v, kinds: [] });
+const prevFabU2 = TAB_UPD.fab; TAB_UPD.fab = b => { prevFabU2(b); const i = E.M.dx && E.M.dx.iss['b' + S.A.uid];
+  put('bk-lo', `<div class="lines"><div><span>Aktuell</span><b>${i ? `Spread ${fmt(i.spr * 100, 2)} % · Finanzierung ${fmt(i.fin * 100, 1)} % p. a.` : '–'}</b></div><div><span>Spread-Ertrag aus Kundenhandel</span><b class="up">${big(b.dxInc || 0)}</b></div></div>`); };
+actions.bklogo = () => act({ type: 'bdxset', spr: (parseNum(($('#bklo-spr') || {}).value || '') || 0) / 100, fin: (parseNum(($('#bklo-fin') || {}).value || '') || 0) / 100 });
 
 /* ---------- Tutorial (Coach) ---------- */
 const COACH = [
@@ -258,7 +252,7 @@ const COACH = [
   { tab: 'bil', sel: '#bk-sl', t: 'Die vier Regler', d: 'Einlagenzins, Kredit-Spread, Risikoprofil und Anleihequote steuern deine Zinsmarge. Mehr Spread bringt mehr Zinsen, aber weniger Kreditnachfrage. Mehr High Yield bringt mehr Ertrag, aber mehr Ausfälle. Mit „Übernehmen“ gilt die Einstellung ab der nächsten Stunde.' },
   { tab: 'bil', sel: '#bk-kpi', t: 'Kapitalquote im Blick', d: 'Die CET1-Quote ist dein Sicherheitspolster. Unter 8,5 % droht ein Bank Run, bei null Kapital die Abwicklung. Der Stresstest zeigt, was eine Krise anrichten würde.' },
   { tab: 'bil', sel: '#bk-live-sec', t: 'Stündlich live', d: 'Deine Bank rechnet jede Handelsstunde. Die Balken zeigen das Ergebnis je Stunde, der Ticker Einlagen, Kredite und Ausfälle. Etwa einmal am Tag kommt ein Ereignis, über dem Tab erscheint dann eine Entscheidungskarte.' },
-  { tab: 'fab', sel: '#bk-lo-sec', t: 'Hebel anbieten', d: 'Wähle eine Aktie und biete Turbos, Faktoren oder Optionsscheine an. Deine Bank erscheint dann bei allen Spielern in der Bankauswahl des Hebel-Rechners. Du verdienst Spread und Finanzierung.' },
+  { tab: 'fab', sel: '#bk-lo-sec', t: 'Hebelprodukte', d: 'Deine Bank bietet automatisch Turbos, Faktoren und Optionsscheine auf alle Aktien und den WELTIX an und erscheint bei allen Spielern im Hebel-Rechner. Mit Spread und Finanzierung bestimmst du, wie attraktiv sie ist: Du verdienst daran, trägst aber das Kundenrisiko.' },
   { tab: 'liga', sel: '#bk-liga-sec', t: 'Ziele, Rang und Liga', d: 'Jede Woche drei Ziele mit Kapitalbonus. Mit Bilanzsumme und Ruf steigst du von der Volksbank zur Systembank auf. In der Bank-Liga zählt die Wochen-Eigenkapitalrendite, die besten drei gewinnen Prämien.' }
 ];
 const TUT_KEY = 'nvx-bank-tut';
