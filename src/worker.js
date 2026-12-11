@@ -741,6 +741,7 @@ export class Exchange extends DurableObject {
       else if (t === 'repay') err = E.repayLoan(X, n(b.id), n(b.amt));
       else if (t === 'breakdep') err = E.breakDeposit(A, n(b.id));
       else if (t === 'bid') err = E.placeBid(X, { id: String(b.id), prem: n(b.prem), lbo: n(b.lbo) || 0 });
+      else if (t === 'mtake') err = E.takeOverFull(X, String(b.id));
       else if (t === 'vote') err = E.vote(X, String(b.id), String(b.v));
       else if (t === 'strat') err = E.setStrategy(X, String(b.co), String(b.k));
       else if (t === 'ipo') err = E.ipo(X, String(b.co), n(b.frac));
@@ -831,7 +832,7 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'mtake', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'corp'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       if ((t === 'vxbuy' || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);

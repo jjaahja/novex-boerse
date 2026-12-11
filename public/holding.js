@@ -43,7 +43,7 @@ export const HOLD = {
 };
 export const HOLD_TIER = Math.max(0, TIERS.findIndex(t => t.name === HOLD.tier));
 // Aktionen, die ein Geschäftsführer im Namen einer Holding ausführen darf (Feld „as“ der Anfrage)
-export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay', 'hfound'];
+export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'mtake', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay', 'hfound'];
 
 const monthKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 export const isHold = A => !!A && A.kind === 'hold';

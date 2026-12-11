@@ -58,6 +58,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 - **Wertpapierkredit:** Beleihungsquote je Anlage (Staatsanleihen 85 %, breite ETFs 70 %, Blue Chips 55 %, Nebenwerte 0–25 %). Dazu ein Live-Monitor mit Auslastung und Puffer. Beim Margin Call bleiben 4 Handelsstunden Frist, danach folgt eine Teil-Liquidation. Den Unternehmenskredit gibt es nach Bonität.
 - **Übernahmen:**
   - Ab 5 % kannst du ein Übernahmeangebot mit Prämie abgeben, finanziert aus Cash, Wertpapierkredit und LBO-Kredit.
+  - Mit 100 % der Aktien übernimmst du das Unternehmen direkt zum aktuellen Kurs, ohne Angebot. Käufe sind auf die noch freien Aktien begrenzt (höchstens 100 %).
   - Bei über 50 % wird das Unternehmen von der Börse genommen.
   - Unter „Unternehmen“ führst du es mit Strategien (Kosten senken, F&E-Offensive, Preise erhöhen, Sonderdividende).
   - Später bringst du es per Börsengang zurück an die Börse.
