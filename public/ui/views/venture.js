@@ -379,7 +379,7 @@ function catUpdate(v) {
   const req = E.catReq(v, sh), ok = req.every(r => r[1]);
   box.innerHTML = ladder + lines + `<p class="small" style="margin:12px 0 6px"><b>Nächste Stufe: ${esc(next.name)}</b> <span class="fg2">– Markt ×${fmt(next.mult / C[cat].mult, 0)}. ${esc(next.desc)}</span></p>
     <ul class="catr">${req.map(r => `<li class="${r[1] ? 'ok' : ''}"><span aria-hidden="true">${r[1] ? '✓' : '○'}</span> ${esc(r[0])}</li>`).join('')}</ul>
-    ${run ? `<p class="small" style="margin:8px 0 0">Durchbruch läuft – noch ${Math.ceil(run.S - run.s)} Tage.</p>` : `<p class="note" style="margin:8px 0 0">${ok ? 'Alle Bedingungen erfüllt – der Durchbruch startet automatisch beim nächsten Tageswechsel. Kostenlos.' : 'Startet automatisch und kostenlos, sobald alle Bedingungen erfüllt sind.'}</p>`}`;
+    ${run ? `<p class="small" style="margin:8px 0 0">Durchbruch läuft – noch ${Math.ceil(run.S - run.s)} Tage.</p>` : `<p class="note" style="margin:8px 0 0">${ok ? 'Alle Bedingungen erfüllt – der Durchbruch kommt in der nächsten Spielstunde. Kostenlos.' : 'Passiert sofort und kostenlos, sobald alle Bedingungen erfüllt sind.'}</p>`}`;
 }
 function expUpdate(v) {
   const box = $('#v-exp'); if (!box) return; const open = E.regionOpen(v), run = (v.clk || []).find(c => c.k === 'reg'), done = v.reg2 || [], cost = E.regionCost(v);
