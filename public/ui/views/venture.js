@@ -372,16 +372,15 @@ actions.vsrv = el => act({ type: 'vsrv', m: el.dataset.v });
 /* ---------- Expansion & Gerüchteküche ---------- */
 /* ---------- Kategorie-Durchbrüche ---------- */
 function catUpdate(v) {
-  const box = $('#v-cat'); if (!box) return; const C = E.CATS, cat = v.cat || 0, next = C[cat + 1], run = (v.clk || []).find(c => c.k === 'cat'), sh = E.vShare(v), cost = E.catCost(v);
+  const box = $('#v-cat'); if (!box) return; const C = E.CATS, cat = v.cat || 0, next = C[cat + 1], run = (v.clk || []).find(c => c.k === 'cat'), sh = E.vShare(v);
   const ladder = `<ol class="catl">${C.map((c, i) => `<li class="${i < cat ? 'done' : i === cat ? 'on' : ''}"><span>${esc(c.name)}</span> ${tip(c.name, c.desc, `Marktvolumen ×${fmt(c.mult, 0)} gegenüber der Start-Nische.`)}</li>`).join('')}</ol>`;
   const lines = `<div class="lines"><div><span>Adressierbarer Markt (Umsatz)</span><b class="num">${fmtBig(E.segTAM(v))} €</b></div><div><span>Euer Anteil daran</span><b class="num">${pctx(sh, 1)}</b></div><div><span>Bewertung (Modell)</span><b class="num">${big(E.valuation(v))}</b></div></div>`;
   if (!next) { box.innerHTML = ladder + lines + '<p class="note">Höchste Stufe: Ab jetzt begrenzt nur noch die Kartellgrenze (40 % des Sektor-Umsatzes) euer Wachstum.</p>'; return; }
-  const req = E.catReq(v, sh), ok = req.every(r => r[1]), dis = !ok || (v.focus || 0) < E.CAT_FOCUS || v.cash < cost;
+  const req = E.catReq(v, sh), ok = req.every(r => r[1]);
   box.innerHTML = ladder + lines + `<p class="small" style="margin:12px 0 6px"><b>Nächste Stufe: ${esc(next.name)}</b> <span class="fg2">– Markt ×${fmt(next.mult / C[cat].mult, 0)}. ${esc(next.desc)}</span></p>
     <ul class="catr">${req.map(r => `<li class="${r[1] ? 'ok' : ''}"><span aria-hidden="true">${r[1] ? '✓' : '○'}</span> ${esc(r[0])}</li>`).join('')}</ul>
-    ${run ? `<p class="small" style="margin:8px 0 0">Durchbruch läuft – noch ${Math.ceil(run.S - run.s)} Tage.</p>` : `<div class="vbtns"><button class="btn sm${dis ? ' ghost' : ''}" data-a="vbreak" ${dis ? 'disabled' : ''}>Durchbruch starten · ${E.CAT_FOCUS} Fokus · ${kE(cost)}</button></div>`}`;
+    ${run ? `<p class="small" style="margin:8px 0 0">Durchbruch läuft – noch ${Math.ceil(run.S - run.s)} Tage.</p>` : `<p class="note" style="margin:8px 0 0">${ok ? 'Alle Bedingungen erfüllt – der Durchbruch startet automatisch beim nächsten Tageswechsel. Kostenlos.' : 'Startet automatisch und kostenlos, sobald alle Bedingungen erfüllt sind.'}</p>`}`;
 }
-actions.vbreak = el => { el.disabled = true; act({ type: 'vbreak' }); };
 function expUpdate(v) {
   const box = $('#v-exp'); if (!box) return; const open = E.regionOpen(v), run = (v.clk || []).find(c => c.k === 'reg'), done = v.reg2 || [], cost = E.regionCost(v);
   box.innerHTML = `<div class="vspr" style="grid-template-columns:1fr">${Object.entries(E.REGIONS).map(([k, R]) => { const d = done.includes(k), r = run && run.r === k, dis = !open || d || !!run || (v.focus || 0) < 2 || v.cash < cost;

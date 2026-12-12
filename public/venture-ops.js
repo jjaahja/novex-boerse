@@ -229,8 +229,7 @@ export function catReq(v, share) {
   if (C.reg) r.push([`${C.reg} ${C.reg > 1 ? 'Regionen' : 'Region'} erschlossen`, (v.reg2 || []).length >= C.reg]);
   return r;
 }
-export const CAT_FOCUS = 3;
-export const catCost = v => Math.max(50000, 0.15 * (v.arr || 0));
+// Durchbrüche starten automatisch und kostenlos, sobald alle Bedingungen erfüllt sind (public/venture.js, catStart)
 // Bewertungs-Multiple schrumpft mit der Größe (Gesetz der großen Zahl), Kategorie-Führer bekommen eine Prämie
 export const sizeFactor = arr => arr > 1e9 ? clamp(Math.pow(1e9 / arr, 0.15), 0.35, 1) : 1;
 export const catPremium = cat => 1 + 0.15 * (cat || 0);
