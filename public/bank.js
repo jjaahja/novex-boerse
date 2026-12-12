@@ -15,7 +15,7 @@ import { bankPost, fameTier, pu } from './pulse.js';
  */
 export const BANK = {
   licNW: 5e6, licFol: 1e4, minCap: 2e6, minCET1: 0.085, minRes: 0.02,
-  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2 },            // Risikogewichte
+  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5 },            // Risikogewichte
   dur: 4,                                               // Duration der Staatsanleihen (Jahre)
   pdIG: 0.004, pdHY: 0.035,                             // Ausfallraten p. a. im Normalfall
   lgd: 0.55,                                            // Verlust bei Ausfall
@@ -42,10 +42,13 @@ export const rankOf = b => RANKS[rankIdx(b)];
 /* ---------- Kennzahlen (rein) ---------- */
 export const lzNow = () => M.lz === undefined ? M.r : M.lz;
 export const dfrNow = () => Math.max(-0.005, lzNow() - 0.005);       // Einlagenfazilität
-export const rwa = b => b.ig * BANK.rw.ig + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0);
+export const rwa = b => b.ig * BANK.rw.ig + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0) + (b.vl || 0) * BANK.rw.vl;
 export const cet1Ratio = b => { const r = rwa(b); return r > 0 ? b.cet1 / r : b.cet1 > 0 ? 9.99 : 0; };
-export const assets = b => b.cbRes + b.gov + b.ig + b.hy + b.mrg + (b.sec || 0);
+const xtra = b => b.mrg + (b.sec || 0) + (b.vl || 0); // Margin-Kredite, Desk-Bestand, Startup-Kredite
+export const assets = b => b.cbRes + b.gov + b.ig + b.hy + xtra(b);
 export const liabs = b => b.dep + b.repo + b.bnd + b.cet1;
+// Zentralbankgeld als Ausgleichsposition neu setzen; fehlende Mindestreserve über Repo (nach Einzelbuchungen, z. B. Startup-Krediten)
+export function rebal(k) { k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + xtra(k)); const need = BANK.minRes * k.dep - k.cbRes; if (need > 0) { k.repo += need; k.cbRes += need; } }
 export const rates = b => { const lz = lzNow(), dfr = dfrNow(); return { lz, dfr, dep: Math.max(0, dfr + b.set.dr), ig: lz + b.set.ls, hy: lz + b.set.ls + 0.035, gov: lz + 0.004 + Math.max(0, (M.slope || 0.008)) * 0.5, repo: lz }; };
 export function nim(b) { const r = rates(b), earn = b.ig + b.hy + b.gov + b.cbRes; if (!(earn > 0)) return 0; const ii = b.ig * r.ig + b.hy * r.hy + b.gov * r.gov + Math.max(0, b.cbRes - BANK.minRes * b.dep) * r.dfr, ie = b.dep * r.dep + b.repo * r.repo + b.bnd * (b.bc || 0.04); return (ii - ie) / earn; }
 export function pdNow() { const m = M.mac || { gdp: 1.5, unemp: 5 }, k = 1 + 0.45 * Math.max(0, m.unemp - 5) + 0.25 * Math.max(0, 1 - m.gdp); return { ig: BANK.pdIG * k, hy: BANK.pdHY * k * 1.3 }; }
@@ -73,7 +76,7 @@ export function foundBank(A, b) {
   A.bk.cbRes = liabs(A.bk) - (A.bk.gov + A.bk.ig + A.bk.hy + A.bk.mrg);
   ENV.note(A, `${nm} ist gegründet – Banklizenz erteilt. Kernkapital ${fmtE(amt, 0)}, CET1-Quote ${fmt(cet1Ratio(A.bk) * 100, 1)} %.`, 'tier', 'info');
   addNews(`Neue Bank am Markt: ${nm}`, 1, [], { cat: 'company', sub: `Gründer ${A.name} startet mit ${fmtBig(amt)} € Kernkapital.` });
-  ensureLevIssuer(A); ENV.event(A, 'bank'); ENV.dirty(A); return null;
+  ensureLevIssuer(A); if (ENV.vlBanks) ENV.vlBanks(); ENV.event(A, 'bank'); ENV.dirty(A); return null;
 }
 export function setBank(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; for (const key in SLIDERS) if (b[key] !== undefined) { const S = SLIDERS[key], v = Number(b[key]); if (!isFinite(v)) return 'Ungültiger Wert.'; k.set[key] = clamp(Math.round(v / S.step) * S.step, S.min, S.max); }
@@ -92,8 +95,8 @@ export function bankCapital(A, b) {
 /* ---------- Stresstest (rein, ohne Zustandsänderung) ---------- */
 export function stress(b, o = {}) {
   const dz = o.dz ?? 0.02, rec = o.rec ?? true, run = o.run ?? 0.2, x = Object.assign({}, b);
-  const bondLoss = x.gov * x.dur * dz, credLoss = rec ? (x.ig * 0.015 + x.hy * 0.09) * BANK.lgd / 0.55 : 0;
-  x.cet1 -= bondLoss + credLoss; x.gov -= bondLoss; x.ig -= rec ? x.ig * 0.015 : 0; x.hy -= rec ? x.hy * 0.09 : 0;
+  const bondLoss = x.gov * x.dur * dz, vlL = rec ? (x.vl || 0) * 0.15 : 0, credLoss = rec ? (x.ig * 0.015 + x.hy * 0.09) * BANK.lgd / 0.55 + vlL * 0.75 : 0;
+  x.cet1 -= bondLoss + credLoss; x.gov -= bondLoss; x.ig -= rec ? x.ig * 0.015 : 0; x.hy -= rec ? x.hy * 0.09 : 0; x.vl = (x.vl || 0) - vlL;
   const out = x.dep * run, liq = x.cbRes - BANK.minRes * x.dep * (1 - run) + x.gov * 0.97 - out; // Notverkauf der Anleihen mit 3 % Abschlag
   return { bondLoss, credLoss, cet1: x.cet1, ratio: cet1Ratio(x), pass: cet1Ratio(x) >= BANK.minCET1 && liq >= 0, liq };
 }
@@ -120,7 +123,7 @@ export function bankDay(A, days) {
   k.lb = { ii, ie, loss, opex, dD, dL, f: days }; // Einzelposten für Live-Tagesbilanz und Ticker
   p += ii - ie - loss - opex; k.cet1 += ii - ie - loss - opex - (dIG + dHY) * (1 - BANK.lgd) * 0; // Restwert der Ausfälle fließt in die Liquidität
   // Liquidität: Zentralbankgeld ist die Ausgleichsposition; Mindestreserve über Repo, Überschuss tilgt Repo
-  k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + k.mrg + (k.sec || 0));
+  k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + xtra(k));
   const need = BANK.minRes * k.dep - k.cbRes; if (need > 0) { k.repo += need; k.cbRes += need; } else if (k.repo > 0) { const pay = Math.min(k.repo, -need * 0.5); k.repo -= pay; k.cbRes -= pay; }
   // Ruf: Gewinne, Kapitalstärke
   const ratio = cet1Ratio(k); k.rep = clamp(k.rep + days * (0.15 * Math.sign(p) + (ratio > 0.13 ? 0.1 : ratio < BANK.minCET1 ? -1 : 0)), 0, 100);
@@ -257,7 +260,7 @@ function bondDay(k) { for (let i = (k.bonds || []).length - 1; i >= 0; i--) { co
 
 hook('open', () => {
   npcRatings();
-  for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead) continue; researchDay(A, k); etfDay(A, k); bondDay(k); const wk = weekStart(M.t); if (k.fwk !== wk) { k.fwk = wk; etfWeek(A, k); } k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + k.mrg + (k.sec || 0)); }
+  for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead) continue; researchDay(A, k); etfDay(A, k); bondDay(k); const wk = weekStart(M.t); if (k.fwk !== wk) { k.fwk = wk; etfWeek(A, k); } k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + xtra(k)); }
 });
 
 
@@ -384,5 +387,5 @@ hook('open', days => {
   if (M.t >= D.next && D.list.length < IB.maxDeals) { announce(); D.next = M.t + (IB.every[0] + Math.random() * (IB.every[1] - IB.every[0])) * DAY; }
   for (const d of D.list.filter(q => M.t >= q.close)) closeDeal(d); D.list = D.list.filter(q => M.t < q.close);
   primeBook();
-  for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead) continue; wealthDay(A, k, days); deskDay(A, k); if (k.wwk !== weekStart(M.t)) { k.wwk = weekStart(M.t); wealthWeek(k); } k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + k.mrg + (k.sec || 0)); if (k.cbRes < BANK.minRes * k.dep) { const g = BANK.minRes * k.dep - k.cbRes; k.repo += g; k.cbRes += g; } if (k.iss) syncIssuer(A); }
+  for (const A of ENV.accounts()) { const k = A.bk; if (!k || k.dead) continue; wealthDay(A, k, days); deskDay(A, k); if (k.wwk !== weekStart(M.t)) { k.wwk = weekStart(M.t); wealthWeek(k); } k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + xtra(k)); if (k.cbRes < BANK.minRes * k.dep) { const g = BANK.minRes * k.dep - k.cbRes; k.repo += g; k.cbRes += g; } if (k.iss) syncIssuer(A); }
 });

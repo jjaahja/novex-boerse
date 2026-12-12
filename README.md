@@ -149,6 +149,10 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Alle sehen die Angebote im Abschnitt „Startup-Börse“ auf der Ventures-Seite (mit ARR, Wachstum, PMF, Phase und Runway), auch ohne eigenes Startup.
   - Beteiligungen zählen mit dem Liquiditätsabschlag der Phase im Nettovermögen und lassen sich weiterverkaufen. Spätere Finanzierungsrunden verwässern sie. Beim Börsengang werden sie zu Aktien (gleicher Lock-up wie der Gründer), beim Exit wird anteilig ausgezahlt, bei Insolvenz sind sie wertlos.
   - Free-Plan: Angebote liegen im gemeinsamen Marktzustand und gehen nur bei Änderung mit dem Live-Takt mit; Käufer-Abbilder werden zur Eröffnung und zum Schluss nachgezogen (eine Kontoschreibung je Beteiligung und Tag).
+- **Startup-Kredite – Spielerbanken leihen Startups Geld:**
+  - Gründer fragen ab der Phase „Traction“ im Abschnitt „Bankkredit“ bei einer Spielerbank an (auch bei der eigenen): Betrag, Laufzeit 4 oder 8 Startup-Quartale, Höchstzins (Leitzins + 2 % bis + 25 %). Anfragen laufen 3 Handelstage.
+  - Die Bank entscheidet im Bank-Tab „Startup-Kredite“: annehmen (Zins bis zum Höchstzins) oder ablehnen. Grenzen: alle Kredite eines Startups höchstens 40 % des Unternehmenswerts, je Startup höchstens 25 % des Kernkapitals, CET1-Quote danach mindestens 9,5 %, Risikogewicht 150 %.
+  - Zinsen gehen jedes Startup-Quartal von der Firmenkasse an die Bank. Bei Fälligkeit wird getilgt, was die Kasse hergibt; der Rest ist überfällig (+3 Prozentpunkte). Vorzeitige Tilgung jederzeit. Börsengang und Exit tilgen automatisch, eine Insolvenz kostet die Bank 75 % des offenen Betrags. Nettoschulden mindern die Startup-Bewertung.
 - **Emittenten-Derivate:** Drei KI-Investmentbanken (Novadex Capital Markets, RheinMain Investment, Nordic Quant Bank) emittieren Turbos, Optionsscheine, Faktor-, Discount- und Bonus-Zertifikate. Jede Aktie hat in der Detailansicht den Abschnitt „Derivate auf $TICKER“.
   - Höchstens 40 aktive Produkte, aufgelegt auf liquide Werte und Pulse-Hype-Werte.
   - Das Emittenten-Rating (AAA–CCC) folgt der Kernkapitalquote. Schlechte Bonität bedeutet einen Kursabschlag, eine Pleite einen Haircut.
