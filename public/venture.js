@@ -6,7 +6,7 @@ import { TREES, RING, MASTER_SOFT, LANE_STEPS, RADAR, FOCUS, NODE_STEPS, NODE_CO
 import { sectorRev, peerPS, rivalsOf, rivalProfile, rateFactor } from './company.js';
 import { addTradingDays, scheduleReport, payDividend, qLabel } from './events.js';
 import { totals, derivValue, weekStart } from './engine.js';
-import { REGIONS, regionOpen, regionCost, LEAKS, ACTIVIST_GAP, CATS, catReq, CAT_FOCUS, catCost, sizeFactor, catPremium, ANTITRUST_REV } from './venture-ops.js';
+import { REGIONS, regionOpen, regionCost, LEAKS, ACTIVIST_GAP, CATS, catReq, sizeFactor, catPremium, ANTITRUST_REV } from './venture-ops.js';
 import { CRISES, crisisCandidates, boardVote, MOVES, SECONDARY, secondaryQuote } from './venture-ops.js';
 import { PIPE_MODELS, LEAD_OPS, newLead, leadOp, CHANNELS, MIX0, mixCac, fatigueStep, SITES, siteFactor, SUPPLY_CMD, ORDER, SRV } from './venture-ops.js';
 import { TASKS, TB_CAP, TODO, taskPhase, taskDef, taskEffect, capEffect, effectText, okrDeck, okrProgress, okrText, OKR } from './venture-ops.js';
@@ -275,7 +275,7 @@ export function simRun(v, o = {}) {
         if (nextR && !w._regT && regionOpen(w) && !(w.clk || []).some(c => c.k === 'reg') && (!Ax || (w.focus || 0) >= 2)) { const rc = regionCost(w); if (w.cash >= rc) { w.cash -= rc; w.cur.mkt += rc; if (Ax) w.focus -= 2; w._regT = { r: nextR, d: REGIONS[nextR].days }; } }
         const nC = (w.cat || 0) + 1;
         if (CATS[nC] && !w._catT && !(w.clk || []).some(c => c.k === 'cat')) { const req = catReq(w, vShare(w)), miss = req.filter(r => !r[1]);
-          if (!miss.length && (!Ax || (w.focus || 0) >= CAT_FOCUS)) { const cc = catCost(w); if (w.cash >= cc) { w.cash -= cc; w.cur.mkt += cc; if (Ax) w.focus -= CAT_FOCUS; w._catT = { n: nC, d: CATS[nC].days }; } }
+          if (!miss.length) { w.cat = nC; w.quality = clamp(w.quality - 0.04, 0, 1.15); catAt[w.cat] = days + d; } // sofort, automatisch und kostenlos
           else for (const r of miss) unmet[r[0]] = (unmet[r[0]] || 0) + 1; }
       }
       // Ausfälle unter Last (daily): technische Schuld bei Hyperscaling
@@ -709,6 +709,7 @@ export function clockAdd(v, c) { c.i = v.seq++; (v.clk = v.clk || []).push(c); i
 function daily(A, v, before) {
   migrate(v); atkFlush(A);
   addFocus(v, focusRegen(v));
+  catAuto(A, v);
   const rdD = v.cur.rd - before.rd, P = v.clk.filter(c => c.k === 'node'), al = rdAlloc(v, rdD, P), sp = nodeSpeed(v);
   P.forEach((c, i) => { c.s = Math.min(c.S, c.s + al[i] * sp); }); // F&E-Budget im Wasserfall auf parallele Projekte
   for (const c of [...v.clk]) {
@@ -1185,13 +1186,16 @@ export function vExpand(A, b) {
   const cost = r2(regionCost(v)); if (v.cash < cost) return `Die Expansion kostet ${fmtE(cost, 0)}.`;
   v.focus -= 2; v.cash -= cost; v.cur.mkt += cost; clockAdd(v, { k: 'reg', r, s: 0, S: R0.days }); chron(v, `Expansion nach ${R0.name} gestartet (${fmtE(cost, 0)}, ${R0.days} Tage).`, 'up'); ENV.dirty(A); return null;
 }
-export function vBreak(A) {
-  const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const n = (v.cat || 0) + 1, C = CATS[n]; if (!C) return 'Höchste Stufe erreicht.';
+// Kategorie-Durchbruch: sofort, automatisch und kostenlos, sobald alle Bedingungen erfüllt sind (stündlich in sliceTo und täglich in daily)
+function catStart(A, v) {
+  const n = (v.cat || 0) + 1, C = CATS[n]; if (!C) return 'Höchste Stufe erreicht.';
   if ((v.clk || []).some(c => c.k === 'cat')) return 'Der Durchbruch läuft bereits.';
   const miss = catReq(v, vShare(v)).filter(r => !r[1]); if (miss.length) return `Noch nicht bereit: ${miss.map(r => r[0]).join(', ')}.`;
-  if ((v.focus || 0) < CAT_FOCUS) return `Der Durchbruch kostet ${CAT_FOCUS} Fokus.`; const cost = r2(catCost(v)); if (v.cash < cost) return `Der Durchbruch kostet ${fmtE(cost, 0)}.`;
-  v.focus -= CAT_FOCUS; v.cash -= cost; v.cur.mkt += cost; clockAdd(v, { k: 'cat', n, s: 0, S: C.days }); chron(v, `Durchbruch zur Stufe „${C.name}“ gestartet (${fmtE(cost, 0)}, ${C.days} Tage).`, 'up'); ENV.dirty(A); return null;
+  chron(v, `Durchbruch zur Stufe „${C.name}“ – alle Bedingungen erfüllt.`, 'up'); clockDone(A, v, { k: 'cat', n }); // sofort, ohne Wartezeit
+  ENV.dirty(A); return null;
 }
+const catAuto = (A, v) => { if (CATS[(v.cat || 0) + 1] && !(v.clk || []).some(c => c.k === 'cat') && catReq(v, vShare(v)).every(r => r[1])) catStart(A, v); };
+export function vBreak(A) { const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; return catStart(A, v); }
 export function vLeak(A, b) {
   const v = live(A); if (!v) return 'Kein aktives Unternehmen.'; const k = String(b.k); if (k === 'deny') return vDeny(A, v); const L = LEAKS[k]; if (!L) return 'Unbekanntes Gerücht.';
   if ((v.focus || 0) < 1) return 'Ein Gerücht zu streuen kostet 1 Fokus.'; if ((v.leakD || -9) >= age(v) - 3) return 'Zu viele Gerüchte fallen auf – warte ein paar Tage.';
@@ -1263,7 +1267,7 @@ export const SLICES = 14;
 const sliceNow = () => Math.max(0, Math.min(SLICES, Math.floor((minuteOfDay(M.t) - OPEN_MIN) / 60)));
 // Spielstände ohne Teilschritt-Zustand: der heutige Tag gilt als gerechnet (alte Eröffnung hat ihn vollständig gerechnet)
 function sliceInit(v) { if (v.sd === undefined) { v.sd = dayStart(M.t); v.sl = SLICES; } if (!v.b0) v.b0 = { rd: v.rdSum || 0, n: v.nSum || 0, arr: v.arr, cash: v.cash }; }
-function sliceTo(A, v, k) { let n = 0; while ((v.sl || 0) < k && active(v)) { dayStep(A, v, 1 / SLICES); v.sl = (v.sl || 0) + 1; n++; } return n; }
+function sliceTo(A, v, k) { let n = 0; while ((v.sl || 0) < k && active(v)) { dayStep(A, v, 1 / SLICES); v.sl = (v.sl || 0) + 1; n++; } if (n && active(v)) catAuto(A, v); return n; }
 hook('step', () => {
   const today = dayStart(M.t), k = sliceNow(); if (!k) return;
   for (const A of ENV.accounts()) { const v = A.venture; if (!active(v)) continue; sliceInit(v); if (v.sd === today && v.sl < k && sliceTo(A, v, k)) ENV.dirty(A); }
