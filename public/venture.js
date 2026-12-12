@@ -118,7 +118,7 @@ export function found(A, b) {
     hyper: { on: false, since: 0 }, cap: m.cap ? { level: 1, building: 0, qLeft: 0, cost: m.cap.cost } : null, trial: m.trial ? { phase: 0, prog: 0 } : null, rdSum: 0,
     tamBase: sectorRev(m.sector), rivals, w, lost: {}, lastShare: 0, capt: { founder: 1, esop: 0, inv: [] }, execs: {}, fx: [], inbox: [], q: [], cur: blankCur(), board: 70, rounds: [], target: null, seq: 1 };
   A.venture.bm = { nw0: r2(nw0), ix0: M.inst.WELTIX ? M.inst.WELTIX.price : 0 }; A.venture.rel = { n: 0, next: 8 }; A.venture.off = 0; A.venture.cpl = 0;
-  migrate(A.venture); daily5(A, A.venture); A.venture.shk = drawShock(A.venture); // Gründer-Alltag und Wochen-Agenda gleich ab Tag 0 A.venture.plan = planOf(A.venture);
+  migrate(A.venture); daily5(A, A.venture); A.venture.shk = drawShock(A.venture); A.venture.plan = planOf(A.venture); // Gründer-Alltag, Wochen-Agenda und Prognose-Korridor gleich ab Tag 0
   addNews(`Neues Startup: ${name} will den Markt für ${m.sub} aufmischen`, 0, rivals.slice(0, 2), { cat: 'company', sub: `Gegründet von ${A.name} mit ${fmtE(amt, 0)} Startkapital. Gegner sind etablierte Konzerne wie ${rivals.map(id => I(id).name).slice(0, 2).join(' und ')}.` });
   note(A, `${name} ist gegründet! Erstes Board-Meeting in ${qDays(A.venture)} Tagen.`, 'tier'); ENV.event(A, 'founder'); ENV.dirty(A); return null;
 }
@@ -138,6 +138,7 @@ export function fund(A, amt) {
   if (amt > availCash(P) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben (${fmtE(Math.max(0, availCash(P)))}).` : `Nicht genug Guthaben (verfügbar inkl. Wertpapierkredit ${fmtE(Math.max(0, availCash(A)))}).`;
   P.cash -= amt; v.cash += amt; v.invested += amt; book(P, 'venture', -amt, `Einlage ${v.name}`); if (P !== A) ENV.dirty(P);
   if (v.budget !== undefined) { const add = amt * budgetRate(v); v.budget += add; v.budgetLeft = (v.budgetLeft || 0) + add; } // Einlage wirkt sofort aufs laufende Quartalsbudget (F&E und Vertrieb), nicht erst beim nächsten Board-Meeting
+  if (v.status === 'private_startup') v.plan = planOf(v); // mehr Budget → neuer Prognose-Korridor bis zum Board-Meeting
   note(A, `${fmtE(amt)}${via} in ${v.name} eingelegt – ohne Verwässerung.${A.cash < 0 && P === A ? ' Finanziert über deinen Wertpapierkredit.' : ''}`, 'up'); ENV.dirty(A); return null;
 }
 export function vSetStrategy(A, b) { // ältere Einzel-Aktionen (Tempo-Stufe, Preisstufe, Aufteilung, Gehalt) – intern auf die Regler abgebildet
@@ -191,7 +192,8 @@ export function forecast(v, patch = {}, days) {
   // heute schon gerechnete Teilschritte zählen nicht doppelt
   const n = days || Math.max(1 / SLICES, qDays(w) - (w.day || 0) - (w.sd === dayStart(M.t) ? (w.sl || 0) / SLICES : 0)), A = { cash: 0 }, a0 = w.arr, c0 = w.cash, p0 = w.pmf, q0 = w.quality, s0 = vShare(w);
   let gross = 0, lost = 0; const cu0 = w.customers;
-  for (let i = 0; i < n - 1e-9; i++) { const k = Math.min(1, n - i), u = unit(w), ch = w.customers * u.churn * k / qDays(w); lost += ch * (w.arpuB || 0) * u.priceF; dayStep(A, w, k); }
+  const st = 1 / SLICES; // in denselben stündlichen Teilschritten wie das Spiel (sliceTo), sonst überschätzt die Prognose schnelles Wachstum
+  for (let i = 0; i < n - 1e-9; i += st) { const k = Math.min(st, n - i), u = unit(w), ch = w.customers * u.churn * k / qDays(w); lost += ch * (w.arpuB || 0) * u.priceF; dayStep(A, w, k); }
   const b = confBand(v), burnM = Math.max(0, (c0 - w.cash) / (n / qDays(w)) / 3), add = Math.max(0, w.arr - a0 + lost);
   const lo = a0 + add * (1 - b) - lost * (1 + b / 2), hi = a0 + add * (1 + b) - lost * (1 - b / 2), u1 = unit(w);
   return { days: Math.max(1, Math.ceil(n - 1e-9)), arr0: a0, arr: w.arr, lo: Math.max(0, lo), hi, g: a0 > 0 ? w.arr / a0 - 1 : null, gLo: a0 > 0 ? lo / a0 - 1 : null, gHi: a0 > 0 ? hi / a0 - 1 : null,
@@ -1308,8 +1310,9 @@ function board(A, v) {
   migrate(v);
   if (v.mand && v.qi >= v.mand.q) { if (v.arr >= v.mand.arr) { mood += 10; v.auth = clamp((v.auth ?? 50) + 15, 0, 100); chron(v, `Board-Mandat erfüllt (${fmtE(v.mand.arr, 0)} ARR) – Autorität +15.`, 'up'); } else { mood -= 15; v.auth = clamp((v.auth ?? 50) - 20, 0, 100); v.down = (v.down || 1) * 0.8; v.missM = (v.missM || 0) + 1; if (v.mand.pen && v.capt.inv.length) { const p = Math.min(v.mand.pen, v.capt.founder - 0.05); v.capt.founder -= p; v.capt.inv[v.capt.inv.length - 1].pct += p; chron(v, `Covenant verfehlt: Der Shark-VC erhält ${fmt(p * 100, 1)} % Straf-Verwässerung.`, 'dn'); } addInbox(v, { k: 'info', title: 'Board-Mandat verfehlt', text: `Das vereinbarte ARR-Ziel von ${fmtE(v.mand.arr, 0)} wurde verpasst. Autorität −20, die nächste Finanzierungsrunde wird mit Abschlag bewertet (Down Round).` }); } v.mand = null; }
   v.board = clamp(v.board + mood, 0, 100);
-  const P = v.plan, dev = P && P.base > 0 ? v.arr / P.base - 1 : 0, why = P && Math.abs(dev) >= 0.05 ? deviationWhy(v, dev) : '';
-  if (P && Math.abs(dev) >= 0.05) chron(v, `ARR ${dev > 0 ? '+' : ''}${fmt(dev * 100, 0)} % ${dev > 0 ? 'über' : 'unter'} Plan: ${why}.`, dev > 0 ? 'up' : 'dn');
+  // Plan vs. Ist: nur außerhalb des Korridors gilt der Plan als verfehlt bzw. übertroffen (reine Anzeige, ohne Spielwirkung)
+  const P = v.plan, dev = P && P.base > 0 ? v.arr / P.base - 1 : 0, out = P ? (v.arr < P.lo ? -1 : v.arr > P.hi ? 1 : 0) : 0, why = out ? deviationWhy(v, dev) : '';
+  if (out) chron(v, `ARR ${g !== null ? `${pct(g, 0)} ggü. Vorquartal, ` : ''}${fmt(Math.abs(dev) * 100, 0)} % ${out > 0 ? 'über' : 'unter'} Plan: ${why}.`, out > 0 ? 'up' : 'dn');
   v.q.push({ q: qName(v.qi), t: M.t, plan: P ? [P.lo, P.base, P.hi] : null, why, rev: c.rev, gross: c.gross, ebit, arr: v.arr, cust: v.customers, newC: c.newC, churnC: c.churnC, cash: v.cash, gm: u.gm, cac: u.cac, ltv: u.ltv, churn: u.churn, pmf: v.pmf, share: u.share, board: v.board, val: valuation(v) });
   { const r = v.q[v.q.length - 1]; for (const k in r) if (typeof r[k] === 'number' && k !== 't') r[k] = +r[k].toPrecision(5); if (r.plan) r.plan = r.plan.map(x => +x.toPrecision(5)); } // kompakt speichern
   if (v.q.length > 12) v.q.shift();
