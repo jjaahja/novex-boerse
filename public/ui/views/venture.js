@@ -48,6 +48,7 @@ export function render() {
       <section class="sec"><h2>Büro ${info('office')}</h2><div id="v-off"></div></section>
     </div><aside class="stack">
       <section class="sec" style="border-top:0;padding-top:0"><h2>Board & Finanzierung ${info('mandate')}</h2><div id="v-fund"></div></section>
+      <section class="sec"><h2>Bankkredit ${info('ventureloan')}</h2><div id="v-loan"></div></section>
       <section class="sec"><h2>Cap Table ${info('captable')}</h2><div id="v-cap"></div></section>
       <section class="sec" id="v-ipo-sec" hidden><h2>Börsengang ${info('ipo')}</h2><div id="v-ipo"></div></section>
     </aside></div>`)}${VXSEC}`;
@@ -166,7 +167,7 @@ export function update() {
   drawBars($('#v-bars'), q.map((r, i) => ({ label: r.q.replace(' J', '/'), a: r.plan ? r.plan[1] / 1e3 : i ? q[i - 1].arr / 1e3 : r.arr / 1e3, b: r.arr / 1e3, good: r.plan ? r.arr >= r.plan[1] : !i || r.arr >= q[i - 1].arr })), { fmt: x => x >= 1000 ? fmt(x / 1000, 1) + 'M' : fmt(x, 0) + 'k' });
   $('#v-q').innerHTML = q.length ? `<table><thead><tr><th>Quartal</th><th>Plan (Korridor)</th><th>Ist ARR</th><th>Abw.</th><th class="hide-m">Begründung</th><th class="hide-m">EBIT</th></tr></thead><tbody>${q.slice().reverse().map(r => { const d = r.plan && r.plan[1] > 0 ? r.arr / r.plan[1] - 1 : null, out = r.plan && (r.arr < r.plan[0] || r.arr > r.plan[2]);
     return `<tr><td>${esc(r.q)}</td><td>${r.plan ? `${kE(r.plan[0])} – ${kE(r.plan[2])}` : '–'}</td><td>${kE(r.arr)}</td><td class="${d === null ? '' : sc(d)}">${d === null ? '–' : sgn(d)}${out ? ' ·' : ''}</td><td class="hide-m small">${esc(r.why || (d !== null ? 'im Plan' : ''))}</td><td class="hide-m ${sc(r.ebit)}">${kE(r.ebit)}</td></tr>`; }).join('')}</tbody></table><p class="small fg2" style="margin:6px 0 0">Balken: hell = Basisplan, dunkel = Ist. „·“ = außerhalb des Korridors.</p>` : '<p class="note">Das erste Board-Meeting kommt nach dem ersten Quartal.</p>';
-  inboxUpdate(v); tickUpdate(v); fundUpdate(v); capUpdate(v); execUpdate(v); ipoUpdate(v);
+  inboxUpdate(v); tickUpdate(v); fundUpdate(v); loanUpdate(v); capUpdate(v); execUpdate(v); ipoUpdate(v);
 }
 
 /* ---------- Firmen-Puls: laufendes Quartal gegen den Prognose-Korridor ---------- */
@@ -976,3 +977,38 @@ actions.vxbuy = el => {
     confirm: 'Kaufen', run: () => act({ type: 'vxbuy', id: o.id, pct: +D.p.toFixed(5) }, true) });
 };
 inputs['vx-b'] = el => { const D = S.UI.vxB; if (!D) return; D.p = +el.value; $('#vx-bv').textContent = pctx(D.p, 2); refreshReview(); };
+
+/* ---------- Bankkredit: Anfragen an Spielerbanken (public/vloan.js) ---------- */
+const vlData = () => E.M.vl || { list: [], banks: [] };
+const rP = r => fmt(r * 100, 2) + ' %';
+function loanUpdate(v) {
+  const box = $('#v-loan'); if (!box) return; const D = vlData(), mine = D.list.filter(o => same(o.f, S.A.uid)), L = v.loans || [], room = E.vlRoom(v), debt = E.debtOf(v);
+  const loans = L.length ? `<div class="lines">${L.map(l => `<div><span><b>${esc(l.bn)}</b> · ${rP(l.r + (l.od ? E.VL.od : 0))}${l.od ? ' <small class="dn">überfällig</small>' : ` <small class="fg2">fällig in ${Math.max(0, l.due - v.qi)} Quartal${l.due - v.qi === 1 ? '' : 'en'}</small>`}</span><b class="num">${fmtE(l.amt, 0)} <button class="link" data-a="vlrepay" data-v="${esc(l.id)}">Tilgen</button></b></div>`).join('')}</div>` : '';
+  const reqs = mine.length ? `<span class="label" style="margin-top:10px;display:block">Offene Anfragen</span><div class="lines">${mine.map(o => `<div><span>${esc(o.bn)} · ${fmtE(o.amt, 0)} · ${o.q} Quartale · bis ${rP(o.rmax)}</span><b><button class="link" data-a="vlcancel" data-v="${esc(o.id)}">Zurückziehen</button></b></div>`).join('')}</div>` : '';
+  const can = v.stage >= E.VL.minStage, banks = D.banks || [];
+  const h = `<div class="lines"><div><span>Bankschulden</span><b class="num">${fmtE(debt, 0)}</b></div><div><span>Kreditrahmen frei ${info('ventureloan')}</span><b class="num">${can ? fmtE(room, 0) : '–'}</b></div></div>${loans}${reqs}
+    ${!can ? '<p class="note" style="margin-top:8px">Banken leihen erst ab der Phase „Traction“.</p>' : !banks.length ? '<p class="note" style="margin-top:8px">Noch hat kein Spieler eine Bank gegründet.</p>' : room < E.VL.minAmt ? '<p class="note" style="margin-top:8px">Der Kreditrahmen ist ausgeschöpft.</p>' : '<div class="vbtns" style="justify-content:flex-start;margin-top:8px"><button class="btn sm ghost" data-a="vlreq">Kredit anfragen</button></div>'}`;
+  if (box._h !== h) { box._h = h; box.innerHTML = h; }
+}
+actions.vlreq = () => {
+  const v = S.A.venture; if (!v || v.status !== 'private_startup') return; const banks = vlData().banks || []; if (!banks.length) return;
+  const R = E.rateBand(), room = E.vlRoom(v), D = S.UI.vlD = { b: banks[0].uid, amt: Math.max(E.VL.minAmt, Math.round(Math.min(room, Math.max(v.arr * 0.25, E.VL.minAmt)) / 1000) * 1000), q: 4, r: Math.min(R.hi, R.lo + 0.06) };
+  const bank = () => banks.find(b => same(b.uid, D.b)) || banks[0];
+  openReview({ title: `${v.name}: Bankkredit anfragen`, sub: 'Die Bank entscheidet über deine Anfrage',
+    body: `<span class="label">Bank</span><div class="seg" role="group" style="margin:4px 0 10px;flex-wrap:wrap">${banks.map(b => `<button class="${same(b.uid, D.b) ? 'on' : ''}" data-a="vlbank" data-v="${esc(String(b.uid))}">${esc(b.nm)}${same(b.uid, S.A.uid) ? ' (deine)' : ''}</button>`).join('')}</div>
+      <label class="field"><span>Betrag (höchstens ${fmtE(room, 0)})</span><input class="inp" id="vl-amt" inputmode="decimal" value="${fmt(D.amt, 0)}"></label>
+      <span class="label">Laufzeit</span><div class="seg" role="group" style="margin:4px 0 10px">${E.VL.terms.map(q => `<button class="${D.q === q ? 'on' : ''}" data-a="vlterm" data-v="${q}">${q} Quartale</button>`).join('')}</div>
+      <label class="vsl"><span>Höchstzins</span><input type="range" id="vl-r" min="${R.lo}" max="${R.hi}" step="0.0025" value="${D.r}"><b id="vl-rv">${rP(D.r)}</b></label>`,
+    lines: () => { const b = bank(), int = E.vlInt(D.amt, D.r, v); return [['Bank', `${esc(b.nm)} · ${esc(b.rt ? b.rt[0] : '')} · CET1 ${pctx(b.cet1, 1)}`], ['Betrag', D.amt > room + 1 ? `<span class="dn">${fmtE(D.amt, 0)} – über dem Rahmen</span>` : fmtE(D.amt, 0)], ['Laufzeit', `${D.q} Startup-Quartale (je ${E.qDays(v)} Handelstage)`], ['Zinsen je Quartal höchstens', fmtE(int, 0)], ['Rückzahlung', 'am Ende der Laufzeit aus der Firmenkasse']]; },
+    warn: 'Die Bank kann annehmen (zu deinem Höchstzins oder günstiger) oder ablehnen. Zinsen gehen jedes Quartal von der Firmenkasse ab. Kann das Startup bei Fälligkeit nicht zahlen, wird der Rest teurer. Bei Insolvenz haftest du nicht persönlich. Börsengang und Exit tilgen automatisch.',
+    confirm: 'Anfrage senden', run: () => act({ type: 'vlreq', b: D.b, amt: D.amt, q: D.q, rmax: +D.r.toFixed(4) }, true) });
+};
+inputs['vl-amt'] = el => { const D = S.UI.vlD; if (!D) return; D.amt = Math.round(parseNum(el.value) || 0); refreshReview(); };
+inputs['vl-r'] = el => { const D = S.UI.vlD; if (!D) return; D.r = +el.value; $('#vl-rv').textContent = rP(D.r); refreshReview(); };
+actions.vlbank = el => { const D = S.UI.vlD; if (!D) return; D.b = el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); refreshReview(); };
+actions.vlterm = el => { const D = S.UI.vlD; if (!D) return; D.q = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); refreshReview(); };
+actions.vlcancel = el => { el.disabled = true; act({ type: 'vlcancel', id: el.dataset.v }); };
+actions.vlrepay = el => {
+  const v = S.A.venture, l = v && (v.loans || []).find(x => x.id === el.dataset.v); if (!l) return; const amt = Math.min(l.amt, Math.max(0, v.cash));
+  openReview({ title: `Kredit bei ${l.bn} tilgen`, lines: [['Offen', fmtE(l.amt, 0)], ['Firmenkasse', fmtE(v.cash, 0)], ['Tilgung', amt < l.amt ? `${fmtE(amt, 0)} (Teiltilgung)` : fmtE(amt, 0)]], warn: amt < l.amt ? 'Die Firmenkasse reicht nicht für die volle Tilgung – lege vorher Kapital ein, um alles zurückzuzahlen.' : 'Der Kredit ist danach erledigt, es fallen keine weiteren Zinsen an.', confirm: 'Tilgen', run: () => amt > 0 ? act({ type: 'vlrepay', id: l.id, amt }, true) : Promise.resolve({ ok: false, error: 'Die Firmenkasse ist leer.' }) });
+};

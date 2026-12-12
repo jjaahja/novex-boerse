@@ -2,9 +2,9 @@
 // Gerendert wird nur der aktive Sub-Tab; Karten tragen einen Versionsschlüssel und werden nur bei Änderungen ersetzt.
 import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
-import { openReview } from './order.js';
+import { openReview, refreshReview } from './order.js';
 const { fmt, fmtE, fmtBig } = E;
-const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking']];
+const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking'], ['vl', 'Startup-Kredite']];
 const U = () => S.UI.bk || (S.UI.bk = { tab: 'bil', set: null, st: null });
 const pct = (v, d = 1) => fmt(v * 100, d) + ' %';
 const big = v => Math.abs(v) >= 1e6 ? fmtBig(v) + ' €' : fmtE(v, 0);
@@ -34,11 +34,12 @@ function kpiHTML(b) {
     <div><span class="label">Zinsmarge (NIM) ${info('bknim')}</span><b class="num">${pct(E.nim(b), 2)}</b><span class="small fg2">Leitzins ${pct(E.lzNow(), 2)}</span></div>
     <div><span class="label">Bank-Bewertung ${info('bkkbv')}</span><b class="num">${big(E.bankValue(b))}</b><span class="small fg2">KBV ${fmt(E.pbOf(b), 2)} · Ruf ${fmt(b.rep, 0)} ${info('bkrep')}</span></div>
     <div><span class="label">Wochengewinn ${info('bkroe')}</span><b class="num ${sc(w)}">${big(w)}</b><span class="small fg2">EK-Rendite ${pct(E.roe(b))} p. a.</span></div></div>
+    ${vlPending().length && U().tab !== 'vl' ? `<div class="alert amb"><div class="t"><b>${vlPending().length === 1 ? 'Eine Kreditanfrage wartet' : vlPending().length + ' Kreditanfragen warten'}</b>Startups möchten Geld von deiner Bank. <button class="link" data-a="bktab" data-v="vl">Jetzt entscheiden</button></div></div>` : ''}
     ${b.run ? `<div class="alert"><div class="t"><b>Bank Run läuft!</b>Kunden ziehen Einlagen ab. Kapital zuführen stabilisiert die Quote.</div></div>` : ''}`;
 }
 function tHTML(b) {
   const tot = Math.max(1, E.assets(b)), row = (l, v, k) => `<div class="tk"><span>${l} ${k ? info(k) : ''}</span><b class="num">${big(v)}</b><i style="width:${Math.max(1, v / tot * 100).toFixed(1)}%"></i></div>`;
-  return `<div class="tkonto"><div><span class="label">Aktiva</span>${row('Zentralbankgeld', b.cbRes, 'cbres')}${row('Staatsanleihen', b.gov)}${row('Kredite Investment Grade', b.ig)}${row('Kredite High Yield', b.hy)}${b.mrg ? row('Margin-Finanzierung', b.mrg) : ''}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(tot)}</b></div></div>
+  return `<div class="tkonto"><div><span class="label">Aktiva</span>${row('Zentralbankgeld', b.cbRes, 'cbres')}${row('Staatsanleihen', b.gov)}${row('Kredite Investment Grade', b.ig)}${row('Kredite High Yield', b.hy)}${b.mrg ? row('Margin-Finanzierung', b.mrg) : ''}${b.vl ? row('Startup-Kredite', b.vl, 'ventureloan') : ''}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(tot)}</b></div></div>
     <div><span class="label">Passiva</span>${row('Kundeneinlagen', b.dep)}${row('Zentralbank-Repo', b.repo, 'bkrepo')}${b.bnd ? row('Bank-Anleihen', b.bnd) : ''}${row('Kernkapital (CET1)', b.cet1, 'cet1')}<div class="tk tot"><span>Bilanzsumme</span><b class="num">${big(E.liabs(b))}</b></div></div></div>`;
 }
 function sliderHTML(b) {
@@ -271,3 +272,33 @@ function coach(i) {
 actions.bkco = el => coach(+el.dataset.v);
 function coachAuto() { if (autoDone || cs >= 0) return; if (tutSeen()) { autoDone = true; return; } if (document.querySelector('#sheet .scrim')) return; autoDone = true; setTimeout(() => { if ($('#bk-kpi') && cs < 0 && !document.querySelector('#sheet .scrim')) coach(0); else autoDone = false; }, 500); } // erst nach geschlossenem Bestätigungsblatt
 window.addEventListener('hashchange', () => { if (cs >= 0 && !location.hash.startsWith('#bank')) coachEnd(); });
+
+/* ---------- Startup-Kredite (public/vloan.js) ---------- */
+const vlPending = () => ((E.M.vl && E.M.vl.list) || []).filter(o => String(o.b) === String(S.A.uid));
+const rP = r => fmt(r * 100, 2) + ' %';
+const vlKpi = k => k ? `${esc(k.st)} · ARR ${big(k.arr)}${k.g !== null && k.g !== undefined ? ` (${k.g >= 0 ? '+' : '−'}${fmt(Math.abs(k.g) * 100, 0)} % QoQ)` : ''} · Bewertung ${big(k.V)} · Kasse ${big(k.cash)} · ${k.rw >= 99 ? 'profitabel' : `Runway ${fmt(k.rw, 0)} Mon.`}${k.debt ? ` · Schulden ${big(k.debt)}` : ''}` : '';
+TAB_HTML.vl = () => `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Kreditanfragen ${info('ventureloan')}</h2><div id="bk-vlr"></div></section></div>
+  <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kreditbuch</h2><div id="bk-vlb"></div></section></aside></div>`;
+TAB_UPD.vl = b => {
+  const L = vlPending(), cap = Math.max(0, b.cet1 * E.VL.big);
+  put('bk-vlr', L.length ? `<div class="vx-list">${L.map(o => { const e = E.bankCanLend(b, o.f, o.amt), self = String(o.f) === String(S.A.uid);
+    return `<div class="vx-card"><div class="vx-t"><b>${esc(o.co)}</b><span class="pill n">${fmtE(o.amt, 0)}</span></div><small class="fg2">Gründer ${esc(o.fn)}${self ? ' (dein eigenes Startup)' : ''}</small>
+      <div class="lines"><div><span>Laufzeit</span><b>${o.q} Startup-Quartale${o.kpi && o.kpi.qd ? ` (je ${o.kpi.qd} Handelstage)` : ''}</b></div><div><span>Höchstzins</span><b class="num">${rP(o.rmax)}</b></div><div><span>Gültig bis</span><b>${E.fDate(o.exp)}</b></div></div>
+      <small class="fg2 vx-kpi">${vlKpi(o.kpi)}</small>${e ? `<p class="note dn" style="margin:6px 0 0">${esc(e)}</p>` : ''}
+      <div class="vbtns"><button class="btn sm ghost" data-a="bkvldec" data-v="${esc(o.id)}">Ablehnen</button><button class="btn sm" data-a="bkvlacc" data-v="${esc(o.id)}" ${e ? 'disabled' : ''}>Annehmen</button></div></div>`; }).join('')}</div>`
+    : '<p class="note">Keine offenen Anfragen. Gründer fragen im Startup-Bereich unter „Bankkredit“ bei deiner Bank an – du entscheidest über Zins und Zusage.</p>');
+  const B = b.vln || [], ii = B.reduce((s, e) => s + (e.ii || 0), 0), od = B.filter(e => e.od);
+  put('bk-vlb', `<div class="lines"><div><span>Ausgeliehen</span><b class="num">${big(b.vl || 0)}</b></div><div><span>Zinsertrag (laufende Kredite)</span><b class="num up">${big(ii)}</b></div><div><span>Großkreditgrenze je Startup</span><b class="num">${big(cap)}</b></div><div><span>Risikogewicht</span><b>${fmt(E.BANK.rw.vl * 100, 0)} %</b></div>${od.length ? `<div><span>Überfällig</span><b class="dn">${od.length} · ${big(od.reduce((s, e) => s + e.amt, 0))}</b></div>` : ''}</div>
+    ${B.length ? `<div class="lines" style="margin-top:10px">${B.map(e => `<div><span><b>${esc(e.co)}</b> · ${rP(e.r + (e.od ? E.VL.od : 0))}${e.od ? ' <small class="dn">überfällig</small>' : ''}</span><b class="num">${big(e.amt)}</b></div>`).join('')}</div>` : ''}
+    <p class="note">Startup-Kredite binden viel Kapital (Risikogewicht ${fmt(E.BANK.rw.vl * 100, 0)} %). Zinsen kommen jedes Startup-Quartal; bei Insolvenz verlierst du ${fmt(E.VL.lgd * 100, 0)} % des offenen Betrags. Börsengang und Exit tilgen automatisch.</p>`);
+};
+actions.bkvldec = el => { el.disabled = true; act({ type: 'vldec', id: el.dataset.v }); };
+actions.bkvlacc = el => {
+  const o = vlPending().find(x => x.id === el.dataset.v); if (!o) return; const R = E.rateBand(), D = S.UI.bkvl = { r: o.rmax }, b = S.A.bk;
+  openReview({ title: `Kredit an ${o.co}`, sub: `Gründer ${o.fn}`,
+    body: `<p class="small fg2" style="margin:0 0 8px">${vlKpi(o.kpi)}</p><label class="vsl"><span>Zins</span><input type="range" id="bkvl-r" min="${Math.min(R.lo, o.rmax)}" max="${o.rmax}" step="0.0025" value="${o.rmax}"><b id="bkvl-rv">${rP(o.rmax)}</b></label>`,
+    lines: () => { const qd = (o.kpi && o.kpi.qd) || 1, int = o.amt * D.r * qd / 252, after = E.cet1Ratio(Object.assign({}, b, { vl: (b.vl || 0) + o.amt })); return [['Betrag', fmtE(o.amt, 0)], ['Laufzeit', `${o.q} Startup-Quartale`], ['Zinsertrag je Quartal', fmtE(int, 0)], ['Zinsertrag gesamt (planmäßig)', fmtE(int * o.q, 0)], ['CET1-Quote danach', pct(after)], ['Möglicher Verlust bei Insolvenz', fmtE(o.amt * E.VL.lgd, 0)]]; },
+    totalLast: false, warn: 'Das Geld fließt sofort in die Firmenkasse des Startups. Ein höherer Zins bringt mehr Ertrag, belastet aber die Kasse des Startups – und damit das Ausfallrisiko.',
+    confirm: 'Kredit gewähren', doneTitle: 'Kredit vergeben', run: () => act({ type: 'vlacc', id: o.id, r: +D.r.toFixed(4) }, true) });
+};
+inputs['bkvl-r'] = el => { const D = S.UI.bkvl; if (!D) return; D.r = +el.value; const v = $('#bkvl-rv'); if (v) v.textContent = rP(D.r); refreshReview(); };

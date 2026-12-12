@@ -91,8 +91,10 @@ export function valuation(v) {
   let V = v.arr * mult;
   if (m.trial && v.trial && v.trial.phase < 4) V = Math.max(V, PIPE[v.trial.phase] * (0.5 + v.pmf) * clamp(0.3 + v.trial.prog, 0.3, 1.3) * rateFactor(m.sens.rate));
   V += (v.pat || []).reduce((s, p) => s + p.v * p.d / p.D, 0) * rateFactor(m.sens.rate); // befristete Patente (Erstanmelder, nicht verlängerbar)
-  return Math.max(V, Math.max(0, v.cash) + (v.cap ? (v.cap.level - 1) * m.cap.cost * 0.4 : 0)); // nur selbst gebaute Kapazität zählt als Substanz
+  const d = debtOf(v), net = Math.max(0, d - Math.max(0, v.cash)); // Bankkredite: Nettoschulden (über die Kasse hinaus) mindern den Eigenkapitalwert
+  return Math.max(0, V - net, Math.max(0, v.cash) + (v.cap ? (v.cap.level - 1) * m.cap.cost * 0.4 : 0) - d); // nur selbst gebaute Kapazität zählt als Substanz
 }
+export const debtOf = v => (v && v.loans || []).reduce((s, l) => s + l.amt, 0); // offene Bankkredite (public/vloan.js)
 export const founderPct = v => v.capt ? v.capt.founder : 1;
 // Anrechnung im Nettovermögen (illiquide, mit Abschlag je Phase) und als Kreditsicherheit
 // Beteiligungen an Startups von Mitspielern (Startup-Börse, public/vx.js): Abbild beim Käufer, vom Server aktuell gehalten
@@ -1326,6 +1328,7 @@ function board(A, v) {
   if (v.pmf >= 0.8) ENV.event(A, 'pmf'); if (v.arr >= 1e6) ENV.event(A, 'arr1m'); if (valuation(v) >= 1e9) ENV.event(A, 'unicorn');
   duel(A, v, u); rivalAI(A, v, u); government(A, v, u); offers(A, v, u);
   // Pleite-Gefahr
+  if (ENV.vlQuarter && v.loans && v.loans.length) ENV.vlQuarter(A, v); // Zinsen und Tilgung der Bankkredite
   if (v.cash < 0) { v.fail = (v.fail || 0) + 1; if (v.fail >= 3) return bankrupt(A, v); addInbox(v, { k: 'info', title: 'Kasse leer', text: `${v.name} ist im Minus (${fmtE(v.cash, 0)}). Lege Geld ein, nimm eine Finanzierungsrunde an oder senke die Kosten – nach ${3 - v.fail} weiteren Quartal${3 - v.fail > 1 ? 'en' : ''} droht die Insolvenz.` }); }
   else v.fail = 0;
   // Ignorierte Entscheidungen: nach zwei Quartalen greift der Standard
@@ -1348,6 +1351,7 @@ function trialReadout(A, v) {
 function bankrupt(A, v) {
   v.status = 'failed'; v.failedT = M.t;
   if (ENV.vxFail) ENV.vxFail(A, v);
+  if (ENV.vlSettle) ENV.vlSettle(A, v, 'default');
   addNews(`${v.name} meldet Insolvenz an`, -1, [], { cat: 'company', sub: 'Das Geld ist ausgegangen. Die Gründer verlieren ihren Einsatz – persönlich haften sie nicht.' });
   book(A, 'venture', 0, `${v.name} insolvent – Beteiligung verloren`);
   note(A, `${v.name} ist insolvent. Deine Beteiligung ist verloren, weitere Schulden entstehen dir nicht. Du kannst jederzeit neu gründen.`, 'dn'); ENV.dirty(A);
@@ -1515,6 +1519,7 @@ function exit(A, v, price, x) {
   const mine = r2(price * founderPct(v)), pnl = r2(mine - v.invested), P = payee(A);
   P.cash += mine; P.realized += pnl; book(P, 'venture', mine, `Exit: ${v.name} an ${x ? x.name : 'Käufer'}`); if (P !== A) { ENV.dirty(P); if (ENV.unlink) ENV.unlink(A, 'v'); }
   if (ENV.vxExit) ENV.vxExit(A, v, price);
+  if (ENV.vlSettle) ENV.vlSettle(A, v, 'exit'); // der Käufer übernimmt und tilgt die Bankkredite
   v.status = 'exited'; v.exitT = M.t; v.exitPrice = price; v.exitMine = mine;
   if (x) { x.padj = (x.padj || 0) + clamp(v.arr / (x.fin.rev * 4) * 0.5, 0, 0.2); addNews(`${x.name} übernimmt ${v.name} für ${fmtE(price, 0)}`, 1, [x.id], { cat: 'ma', sub: `${A.name} verkauft das Startup und erhält für den eigenen Anteil ${fmtE(mine, 0)}.` }); }
   note(A, `Exit! ${P !== A ? P.name + ' erhält' : 'Du erhältst'} ${fmtE(mine, 0)} für deinen Anteil an ${v.name}.`, 'tier'); ENV.event(A, 'exit'); ENV.dirty(A); return null;
@@ -1549,6 +1554,7 @@ export function vIpo(A, b) {
   const P = payee(A); // gehört das Startup einer Holding, landen die Gründeraktien in deren Depot
   P.pos[id] = { qty: q.mine, cost: r2(v.invested), t0: M.t, lock: v.lockUntil };
   if (ENV.vxIpo) ENV.vxIpo(A, v, id, VENTURE_SHARES); // Mitspieler-Anteile werden zu Aktien
+  if (ENV.vlSettle) ENV.vlSettle(A, v, 'ipo'); // Bankkredite aus dem Emissionserlös tilgen
   book(P, 'reval', r2(q.reval), `Neubewertung durch Börsengang ${v.name}`); if (P !== A) { ENV.dirty(P); if (ENV.unlink) ENV.unlink(A, 'v'); }
   setWhy(x, `Börsengang zu ${fmt(q.P, 2)} €`, 0);
   addNews(`Börsengang: ${v.name} läutet die Glocke`, 1, [id], { cat: 'ma', sub: `${fmt(float * 100, 0)} % der Aktien gehen zu ${fmt(q.P, 2)} € an die Börse. Bewertung: ${fmtE(q.P * q.shares, 0)}. Gründer ${A.name} hält ${fmt(founderPct(v) * 100 * (1 - float), 1)} % und darf bis ${new Date(v.lockUntil).toISOString().slice(8, 10)}.${new Date(v.lockUntil).toISOString().slice(5, 7)}. nicht verkaufen (Lock-up).` });
