@@ -27,7 +27,7 @@ function body(t) {
     <section class="sec"><h2>Deine Sicherheiten ${info('ltv')}</h2><div id="cr-col"></div></section>
   </div><aside class="stack" style="gap:0">
     <section class="sec" style="border-top:0;padding-top:0"><h2>Unternehmenskredit ${info('acqloan')}</h2><div id="cr-acq"></div></section>
-    <section class="sec"><h2>Kredit bei einer Spielerbank ${info('privloan')}</h2>${pkForm()}<div id="cr-pkl"></div></section>
+    <section class="sec"><h2>Kredit bei einer Spielerbank ${info('privloan')}</h2><div id="cr-pkf">${pkForm()}</div><div id="cr-pkl"></div></section>
     <section class="sec"><h2>So funktioniert's</h2><p class="note">Der Wertpapierkredit ist ein Dispo auf dein Depot: Kaufst du mehr, als du Guthaben hast, rutscht das Verrechnungskonto ins Minus. Zinsen werden täglich berechnet. Fallen die Kurse, sinkt der Beleihungswert – übersteigt der Kredit ihn, kommt der Margin Call ${info('margincall')}.</p></section>
   </aside></div>`;
   if (t === 'fx') return `<div class="grid2"><div class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Fremdwährungskonten ${info('fxacc')}</h2><div class="rows" id="fx-bal"></div></section></div>
@@ -195,6 +195,8 @@ function pkForm() {
     <button class="btn" data-a="pkreview" style="margin-top:6px">Anfrage prüfen</button>`;
 }
 function pkList(A) {
+  const f = $('#cr-pkf'), sig = pkBanks().map(k => k.uid + ':' + k.nm).join('|'); // Bankenliste kommt ggf. erst nach dem Rendern → Formular dann neu aufbauen
+  if (f && f._sig !== sig) { const keep = {}; for (const id of ['pk-b', 'pk-amt', 'pk-d', 'pk-r', 'pk-why']) { const e = $('#' + id); if (e) keep[id] = e.value; } f.innerHTML = pkForm(); f._sig = sig; for (const id in keep) { const e = $('#' + id); if (e && keep[id] !== '' && (e.tagName !== 'SELECT' || [...e.options].some(o => o.value === keep[id]))) e.value = keep[id]; } }
   const el = $('#cr-pkl'); if (!el) return;
   const R = ((E.M.pl && E.M.pl.list) || []).filter(o => String(o.a) === String(A.uid)), L = A.bl || [];
   const h = (R.length ? `<h3 class="sh" style="margin-top:18px">Offene Anfragen</h3>${R.map(o => `<div class="setting"><div class="t"><b>${fmtE(o.amt, 0)} bei ${esc(o.bn)}</b><small>${o.d} Tage · bis ${fmt(o.rmax * 100, 1)} % · gültig bis ${fDate(o.exp)}</small></div><button class="btn sm ghost" data-a="pkcancel" data-v="${esc(o.id)}">Zurückziehen</button></div>`).join('')}` : '')
