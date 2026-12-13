@@ -26,6 +26,7 @@ const X = () => M.vx || (M.vx = { v: 0, seq: 1, list: [] });
 const bump = () => { X().v++; };
 const acct = uid => { const k = String(uid); for (const A of ENV.accounts()) if (String(A.uid) === k) return A; return null; };
 const priv = v => v && v.status === 'private_startup' ? v : null;
+const bkH = h => !!(ENV.plIsBk && ENV.plIsBk(h.uid) && ENV.plVx);
 const plOf = v => (v.capt.pl = v.capt.pl || []);
 export const plSum = v => (v && v.capt && v.capt.pl || []).reduce((s, h) => s + h.pct, 0);
 // Preis: neue Anteile zur Bewertung vor dem Geld (wie eine Finanzierungsrunde), bestehende Anteile zum Anteil an der Bewertung
@@ -61,9 +62,10 @@ export function vxCancel(A, b) {
 // Käufer-Abbild nachziehen (der Browser sieht fremde Konten nicht)
 function syncH(F, v) {
   const live = priv(v), V = live ? valuation(v) : 0, liq = live ? vstage(v).liq : 0;
-  for (const h of live ? plOf(v) : []) { const H = acct(h.uid); if (!H) continue; H.vh = H.vh || [];
+  for (const h of live ? plOf(v) : []) { const nx = { co: v.name, model: v.model, on: F.name, pct: +h.pct.toFixed(6), val: Math.round(V), liq };
+    if (bkH(h)) { ENV.plVx(h, F, v, 'sync', nx); continue; } // gepfändete Beteiligung im Bankeigentum (ploan.js)
+    const H = acct(h.uid); if (!H) continue; H.vh = H.vh || [];
     let e = H.vh.find(x => x.o === F.uid); if (!e) H.vh.push(e = { o: F.uid, cost: 0, t: M.t });
-    const nx = { co: v.name, model: v.model, on: F.name, pct: +h.pct.toFixed(6), val: Math.round(V), liq };
     if (e.pct !== nx.pct || e.val !== nx.val || e.co !== nx.co || e.liq !== nx.liq) { Object.assign(e, nx); ENV.dirty(H); } }
 }
 ENV.vxSync = syncH;
@@ -116,7 +118,7 @@ export function vxBuy(A, b) {
 const clearOffers = uid => { const D = X(), n = D.list.length; D.list = D.list.filter(x => x.o !== uid); if (D.list.length !== n) bump(); };
 // Börsengang: Spieler-Anteile werden zu Aktien (gleicher Lock-up wie der Gründer)
 ENV.vxIpo = (F, v, id, N) => {
-  for (const h of plOf(v)) { const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid), qty = h.pct * N, before = e ? e.pct * e.val * e.liq : 0, x = M.inst[id];
+  for (const h of plOf(v)) { if (bkH(h)) { ENV.plVx(h, F, v, 'ipo', { id, N }); continue; } const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid), qty = h.pct * N, before = e ? e.pct * e.val * e.liq : 0, x = M.inst[id];
     const p = H.pos[id] || (H.pos[id] = { qty: 0, cost: 0, t0: M.t }); p.qty += qty; p.cost = r2((p.cost || 0) + (e ? e.cost : 0)); p.lock = v.lockUntil;
     H.vh = (H.vh || []).filter(x => x.o !== F.uid);
     if (x) book(H, 'reval', r2(qty * x.price - before), `Neubewertung durch Börsengang ${v.name}`);
@@ -125,14 +127,14 @@ ENV.vxIpo = (F, v, id, N) => {
 };
 // Exit: Auszahlung anteilig zum Kaufpreis
 ENV.vxExit = (F, v, price) => {
-  for (const h of plOf(v)) { const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid), amt = r2(price * h.pct);
+  for (const h of plOf(v)) { if (bkH(h)) { ENV.plVx(h, F, v, 'exit', { price }); continue; } const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid), amt = r2(price * h.pct);
     H.cash += amt; H.realized += r2(amt - (e ? e.cost : 0)); book(H, 'venture', amt, `Exit ${v.name}: Auszahlung deiner ${fmt(h.pct * 100, 2)} %`);
     H.vh = (H.vh || []).filter(x => x.o !== F.uid); ENV.note(H, `Exit bei ${v.name}: Du erhältst ${fmtE(amt, 0)} für deine ${fmt(h.pct * 100, 2)} %.`, 'tier', 'venture'); ENV.dirty(H); }
   v.capt.pl = []; clearOffers(F.uid);
 };
 // Insolvenz: Beteiligungen sind wertlos
 ENV.vxFail = (F, v) => {
-  for (const h of v && v.capt ? plOf(v) : []) { const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid);
+  for (const h of v && v.capt ? plOf(v) : []) { if (bkH(h)) { ENV.plVx(h, F, v, 'fail', {}); continue; } const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid);
     if (e) H.realized -= e.cost; H.vh = (H.vh || []).filter(x => x.o !== F.uid); book(H, 'venture', 0, `${v.name} insolvent – Beteiligung verloren`);
     ENV.note(H, `${v.name} ist insolvent – deine Beteiligung (${fmt(h.pct * 100, 2)} %) ist wertlos.`, 'dn', 'venture'); ENV.dirty(H); }
   if (v && v.capt) v.capt.pl = []; clearOffers(F.uid);

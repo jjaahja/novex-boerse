@@ -87,7 +87,7 @@ export function cashflowOf(A) {
 }
 export function bonity(A) {
   const T = totals(A), lev = T.gross > 0 ? T.debt / T.gross : 1, cf = cashflowOf(A);
-  const intA = Math.max(0, -A.cash) * creditRate(A) + (A.loans || []).reduce((s, l) => s + l.amt * ((M.lz || 0) + l.spread), 0);
+  const intA = Math.max(0, -A.cash) * creditRate(A) + (A.loans || []).reduce((s, l) => s + l.amt * ((M.lz || 0) + l.spread), 0) + (A.bl || []).reduce((s, l) => s + l.amt * l.r, 0);
   let k = RATINGS.findIndex(r => lev < r[1]); if (intA > 0 && cf / intA < 1.5) k = Math.min(RATINGS.length - 1, k + 1);
   if (ENV.insMalus && ENV.insMalus(A)) k = Math.min(RATINGS.length - 1, k + 1); // nach einer Holding-Insolvenz: eine Stufe schlechter (holding.js)
   const tier = TIERS[A.tierMax || 0] || TIERS[0], liquid = Math.max(0, A.cash) + T.sec + T.fxv + T.dep;

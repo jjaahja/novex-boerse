@@ -27,6 +27,7 @@ function body(t) {
     <section class="sec"><h2>Deine Sicherheiten ${info('ltv')}</h2><div id="cr-col"></div></section>
   </div><aside class="stack" style="gap:0">
     <section class="sec" style="border-top:0;padding-top:0"><h2>Unternehmenskredit ${info('acqloan')}</h2><div id="cr-acq"></div></section>
+    <section class="sec"><h2>Kredit bei einer Spielerbank ${info('privloan')}</h2>${pkForm()}<div id="cr-pkl"></div></section>
     <section class="sec"><h2>So funktioniert's</h2><p class="note">Der Wertpapierkredit ist ein Dispo auf dein Depot: Kaufst du mehr, als du Guthaben hast, rutscht das Verrechnungskonto ins Minus. Zinsen werden täglich berechnet. Fallen die Kurse, sinkt der Beleihungswert – übersteigt der Kredit ihn, kommt der Margin Call ${info('margincall')}.</p></section>
   </aside></div>`;
   if (t === 'fx') return `<div class="grid2"><div class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Fremdwährungskonten ${info('fxacc')}</h2><div class="rows" id="fx-bal"></div></section></div>
@@ -143,6 +144,7 @@ function creditView(A, T) {
   $('#cr-col').innerHTML = rows.length ? `<div class="lines">${rows.map(r => `<div><span style="display:block">${r.id ? `<button class="link" data-go="i-${r.id}">${esc(r.name)}</button>` : esc(r.name)}<small class="fg2" style="display:block">${fmtE(r.v, r.v >= 1e5 ? 0 : 2)} × ${fmt(r.q * 100, 0)} %${r.q === 0 ? ' – zu riskant als Sicherheit' : ''}</small></span><b>${fmtE(r.lv, r.lv >= 1e5 ? 0 : 2)}</b></div>`).join('')}<div class="tot"><span>Beleihungswert gesamt</span><b>${fmtE(rows.reduce((a, r) => a + r.lv, 0), 0)}</b></div></div>
     ${A.deps.length ? `<div class="lines" style="margin-top:10px">${A.deps.map(d => `<div><span>Festgeld ${fmtE(d.amt)} (${d.months} M.)</span><b><button class="btn sm ghost" data-a="breakdep" data-v="${d.id}">${S.confirmDep === d.id ? 'Ohne Zinsen auflösen?' : 'Vorzeitig auflösen'}</button></b></div>`).join('')}</div>` : ''}`
     : '<p class="empty">Noch keine Sicherheiten. Kaufe Anleihen, ETFs oder große Aktien – sie zählen am meisten.</p>';
+  pkList(A);
   const b = E.bonity(A);
   $('#cr-acq').innerHTML = !b.unlocked ? '<p class="note">Ab der Stufe „Fondsmanager“ (250.000 € Vermögen) leiht dir die Bank Geld für große Vorhaben – abhängig von Vermögen, Cashflow und Bonität.</p>'
     : `<div class="lines"><div><span>Bonität ${info('bonity')}</span><b><span class="pill ${/^A/.test(b.rating) ? 'ok' : b.rating === 'BBB' ? 'n' : 'warn'}">${b.rating}</span></b></div>
@@ -178,3 +180,34 @@ inputs['d-amt'] = () => depPrev();
 inputs['fx-amt'] = () => fxPrev();
 changes['fx-from'] = el => { S.fxFrom = el.value; if (el.value !== 'EUR') { $('#fx-to').value = 'EUR'; S.fxTo = 'EUR'; } fxPrev(); };
 changes['fx-to'] = el => { S.fxTo = el.value; if (el.value !== 'EUR') { $('#fx-from').value = 'EUR'; S.fxFrom = 'EUR'; } fxPrev(); };
+
+/* ---------- Privatkredit bei einer Spielerbank (public/ploan.js) ---------- */
+const pkBanks = () => ((E.M.vl && E.M.vl.banks) || []).filter(k => String(k.uid) !== String(S.A.uid));
+function pkForm() {
+  const L = pkBanks();
+  if (!L.length) return '<p class="note">Noch gibt es keine fremde Spielerbank. Sobald ein Mitspieler eine Bank gründet, kannst du hier Geld in beliebiger Höhe anfragen.</p>';
+  return `<p class="note" style="margin-top:0">Frag bei einer Spielerbank einen Kredit in beliebiger Höhe an – die Bank prüft dein Vermögen und entscheidet über Zusage und Zins. Sicherheiten brauchst du vorab nicht, aber: Zahlst du bei Fälligkeit nicht, wird gepfändet (Wertpapiere, Luxusgüter, Startup-Beteiligungen, Unternehmen).</p>
+    <label class="field"><span>Bank</span><select class="inp" id="pk-b">${L.map(k => `<option value="${esc(String(k.uid))}">${esc(k.nm)} (${esc(k.own)} · CET1 ${fmt(k.cet1 * 100, 1)} %)</option>`).join('')}</select></label>
+    <div class="row2"><label class="field"><span>Betrag</span><input class="inp" id="pk-amt" inputmode="decimal" autocomplete="off" placeholder="z. B. 1.000.000"></label>
+      <label class="field"><span>Laufzeit</span><select class="inp" id="pk-d">${E.PL.terms.map(d => `<option value="${d}" ${d === 30 ? 'selected' : ''}>${d} Tage</option>`).join('')}</select></label></div>
+    <div class="row2"><label class="field"><span>Höchstzins p. a. (%)</span><input class="inp" id="pk-r" inputmode="decimal" autocomplete="off" value="${fmt(Math.min(E.PL.rMax, (E.M.lz || 0) + 0.06) * 100, 1)}"></label>
+      <label class="field"><span>Zweck (optional)</span><input class="inp" id="pk-why" maxlength="80" autocomplete="off" placeholder="z. B. Übernahme"></label></div>
+    <button class="btn" data-a="pkreview" style="margin-top:6px">Anfrage prüfen</button>`;
+}
+function pkList(A) {
+  const el = $('#cr-pkl'); if (!el) return;
+  const R = ((E.M.pl && E.M.pl.list) || []).filter(o => String(o.a) === String(A.uid)), L = A.bl || [];
+  const h = (R.length ? `<h3 class="sh" style="margin-top:18px">Offene Anfragen</h3>${R.map(o => `<div class="setting"><div class="t"><b>${fmtE(o.amt, 0)} bei ${esc(o.bn)}</b><small>${o.d} Tage · bis ${fmt(o.rmax * 100, 1)} % · gültig bis ${fDate(o.exp)}</small></div><button class="btn sm ghost" data-a="pkcancel" data-v="${esc(o.id)}">Zurückziehen</button></div>`).join('')}` : '')
+    + (L.length ? `<h3 class="sh" style="margin-top:18px">Laufende Privatkredite</h3>${L.map(l => `<div class="setting"><div class="t"><b>${fmtE(l.amt, 0)} bei ${esc(l.bn)}</b><small>${fmt(l.r * 100, 2)} % p. a. · fällig ${fDate(l.due)}${l.od ? ` · <span class="dn">überfällig – Pfändung ab ${fDate(l.od)}</span>` : ''}</small></div><button class="btn sm ghost" data-a="pkrepay" data-v="${esc(l.id)}">Tilgen</button></div>`).join('')}` : '');
+  if (el._h !== h) { el.innerHTML = h; el._h = h; }
+}
+actions.pkreview = () => {
+  const b = ($('#pk-b') || {}).value, amt = parseNum(($('#pk-amt') || {}).value || ''), d = +(($('#pk-d') || {}).value || 30), r = parseNum(($('#pk-r') || {}).value || '') / 100, why = (($('#pk-why') || {}).value || '').trim(), B = pkBanks().find(k => String(k.uid) === String(b));
+  if (!B) { S.toast('Bitte eine Bank wählen.', 'dn'); return; } if (!(amt > 0)) { S.toast('Bitte einen Betrag eingeben.', 'dn'); return; } if (!(r > 0)) { S.toast('Bitte einen Höchstzins eingeben.', 'dn'); return; }
+  openReview({ title: `Kreditanfrage an ${esc(B.nm)}`, lines: [['Betrag', fmtE(amt, 0)], ['Laufzeit', `${d} Tage`], ['Höchstzins', fmt(r * 100, 2) + ' % p. a.'], ['Zinsen bis Fälligkeit (höchstens)', fmtE(amt * r * d / 365, 0)], ['Pfändbares Vermögen heute', fmtE(E.seizable(S.A), 0)]],
+    warn: 'Die Bank entscheidet. Bei Fälligkeit wird automatisch von deinem Konto getilgt. Fehlt das Geld, pfändet die Bank nach einem Handelstag Nachfrist Wertpapiere, Luxusgüter, Startup-Beteiligungen und Unternehmen – bis Schuld plus 10 % Verwertung gedeckt sind.',
+    confirm: 'Anfrage senden', doneTitle: 'Anfrage gesendet', run: () => act({ type: 'plreq', b: B.uid, amt, d, rmax: +r.toFixed(4), why }, true) });
+};
+actions.pkcancel = el => { el.disabled = true; act({ type: 'plcancel', id: el.dataset.v }); };
+actions.pkrepay = el => { const l = (S.A.bl || []).find(x => x.id === el.dataset.v); if (!l) return; const amt = Math.min(l.amt, Math.max(0, S.A.cash)); if (!(amt > 0)) { S.toast('Kein Guthaben zum Tilgen.', 'dn'); return; }
+  openReview({ title: `Privatkredit bei ${esc(l.bn)} tilgen`, lines: [['Offen', fmtE(l.amt, 0)], ['Tilgung', fmtE(amt, 0)], ['Danach offen', fmtE(l.amt - amt, 0)]], confirm: 'Jetzt tilgen', run: () => act({ type: 'plrepay', id: l.id, amt: +amt.toFixed(2) }, true) }); };
