@@ -8,6 +8,8 @@ import { peerMult, removeFromBaskets, sectorRev } from './company.js';
 
 const listed = x => !!x && x.cls === 'stock' && !x.delisted && M.ids.includes(x.id);
 export const shareOf = (A, x) => x && A.pos[x.id] ? A.pos[x.id].qty / x.shares : 0;
+// Praktisch alle Aktien: weniger als eine Aktie oder höchstens 0,01 % fehlen (Bruchteile lassen sich nicht mehr kaufen)
+export const ownsAll = (A, x) => { if (!x || !(x.shares > 0)) return false; const rest = x.shares - (A.pos[x.id] ? A.pos[x.id].qty : 0); return rest < 1 || rest <= x.shares * 1e-4; };
 // Kartellgrenze: Anteil am Jahresumsatz eines Sektors, den ein Spieler mit eigenen Firmen, gelistetem Startup und dem Ziel kontrollieren würde
 // Konzernweit: Spieler und alle seine Holdings zählen zusammen (ENV.group aus holding.js), sonst ließe sich die Grenze über Holdings umgehen
 export function sectorControl(A, sector, extra = 0) {
@@ -141,7 +143,7 @@ export function takeOverFull(A, id) {
   if (!M.isOpen) return 'Übernahmen gehen nur zu Börsenzeiten.';
   if (x.hold !== undefined && x.hold !== null) return 'Börsennotierte Holdings lassen sich nicht übernehmen.';
   if (M.ma.bids.some(k => k.id === x.id)) return 'Für dieses Unternehmen läuft gerade ein Übernahmeangebot.';
-  if (shareOf(A, x) < 1 - 1e-9) return `Direkt übernehmen kannst du erst mit 100 % der Aktien (du hast ${fmt(shareOf(A, x) * 100, 2)} %). Sonst geht es über ein Übernahmeangebot.`;
+  if (!ownsAll(A, x)) return `Direkt übernehmen kannst du erst mit 100 % der Aktien (du hast ${fmt(shareOf(A, x) * 100, 2)} %). Sonst geht es über ein Übernahmeangebot.`;
   if (sectorControl(A, x.sector, x.fin ? x.fin.rev * 4 : 0) > SECTOR_CAP) return `Kartellgrenze: Mit ${x.name} würdest du mehr als ${fmt(SECTOR_CAP * 100, 0)} % des Sektorumsatzes kontrollieren. Die Wettbewerbsbehörde würde das untersagen.`;
   complete(A, x, { P: x.price, lbo: 0, prem: 0 }, [...ENV.accounts()], 1, true); return null;
 }
