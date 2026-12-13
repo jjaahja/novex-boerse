@@ -15,7 +15,7 @@ import { bankPost, fameTier, pu } from './pulse.js';
  */
 export const BANK = {
   licNW: 5e6, licFol: 1e4, minCap: 2e6, minCET1: 0.085, minRes: 0.02,
-  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5 },            // Risikogewichte
+  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5, pl: 1.0 },            // Risikogewichte
   dur: 4,                                               // Duration der Staatsanleihen (Jahre)
   pdIG: 0.004, pdHY: 0.035,                             // Ausfallraten p. a. im Normalfall
   lgd: 0.55,                                            // Verlust bei Ausfall
@@ -42,9 +42,9 @@ export const rankOf = b => RANKS[rankIdx(b)];
 /* ---------- Kennzahlen (rein) ---------- */
 export const lzNow = () => M.lz === undefined ? M.r : M.lz;
 export const dfrNow = () => Math.max(-0.005, lzNow() - 0.005);       // Einlagenfazilität
-export const rwa = b => b.ig * BANK.rw.ig + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0) + (b.vl || 0) * BANK.rw.vl;
+export const rwa = b => b.ig * BANK.rw.ig + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0) + (b.vl || 0) * BANK.rw.vl + ((b.pl || 0) + (b.ownV || 0)) * BANK.rw.pl;
 export const cet1Ratio = b => { const r = rwa(b); return r > 0 ? b.cet1 / r : b.cet1 > 0 ? 9.99 : 0; };
-const xtra = b => b.mrg + (b.sec || 0) + (b.vl || 0); // Margin-Kredite, Desk-Bestand, Startup-Kredite
+const xtra = b => b.mrg + (b.sec || 0) + (b.vl || 0) + (b.pl || 0) + (b.ownV || 0); // Margin-Kredite, Desk-Bestand, Startup-Kredite, Privatkredite, gepfändetes Bankeigentum
 export const assets = b => b.cbRes + b.gov + b.ig + b.hy + xtra(b);
 export const liabs = b => b.dep + b.repo + b.bnd + b.cet1;
 // Zentralbankgeld als Ausgleichsposition neu setzen; fehlende Mindestreserve über Repo (nach Einzelbuchungen, z. B. Startup-Krediten)
@@ -95,8 +95,8 @@ export function bankCapital(A, b) {
 /* ---------- Stresstest (rein, ohne Zustandsänderung) ---------- */
 export function stress(b, o = {}) {
   const dz = o.dz ?? 0.02, rec = o.rec ?? true, run = o.run ?? 0.2, x = Object.assign({}, b);
-  const bondLoss = x.gov * x.dur * dz, vlL = rec ? (x.vl || 0) * 0.15 : 0, credLoss = rec ? (x.ig * 0.015 + x.hy * 0.09) * BANK.lgd / 0.55 + vlL * 0.75 : 0;
-  x.cet1 -= bondLoss + credLoss; x.gov -= bondLoss; x.ig -= rec ? x.ig * 0.015 : 0; x.hy -= rec ? x.hy * 0.09 : 0; x.vl = (x.vl || 0) - vlL;
+  const bondLoss = x.gov * x.dur * dz, vlL = rec ? (x.vl || 0) * 0.15 : 0, plL = rec ? (x.pl || 0) * 0.1 : 0, credLoss = rec ? (x.ig * 0.015 + x.hy * 0.09) * BANK.lgd / 0.55 + vlL * 0.75 + plL * 0.5 : 0;
+  x.cet1 -= bondLoss + credLoss; x.gov -= bondLoss; x.ig -= rec ? x.ig * 0.015 : 0; x.hy -= rec ? x.hy * 0.09 : 0; x.vl = (x.vl || 0) - vlL; x.pl = (x.pl || 0) - plL;
   const out = x.dep * run, liq = x.cbRes - BANK.minRes * x.dep * (1 - run) + x.gov * 0.97 - out; // Notverkauf der Anleihen mit 3 % Abschlag
   return { bondLoss, credLoss, cet1: x.cet1, ratio: cet1Ratio(x), pass: cet1Ratio(x) >= BANK.minCET1 && liq >= 0, liq };
 }

@@ -4,7 +4,7 @@ import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from 
 import { info } from '../glossary.js';
 import { openReview, refreshReview } from './order.js';
 const { fmt, fmtE, fmtBig } = E;
-const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking'], ['vl', 'Startup-Kredite']];
+const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking'], ['vl', 'Startup-Kredite'], ['pl', 'Privatkredite']];
 const U = () => S.UI.bk || (S.UI.bk = { tab: 'bil', set: null, st: null });
 const pct = (v, d = 1) => fmt(v * 100, d) + ' %';
 const big = v => Math.abs(v) >= 1e6 ? fmtBig(v) + ' €' : fmtE(v, 0);
@@ -35,6 +35,7 @@ function kpiHTML(b) {
     <div><span class="label">Bank-Bewertung ${info('bkkbv')}</span><b class="num">${big(E.bankValue(b))}</b><span class="small fg2">KBV ${fmt(E.pbOf(b), 2)} · Ruf ${fmt(b.rep, 0)} ${info('bkrep')}</span></div>
     <div><span class="label">Wochengewinn ${info('bkroe')}</span><b class="num ${sc(w)}">${big(w)}</b><span class="small fg2">EK-Rendite ${pct(E.roe(b))} p. a.</span></div></div>
     ${vlPending().length && U().tab !== 'vl' ? `<div class="alert amb"><div class="t"><b>${vlPending().length === 1 ? 'Eine Kreditanfrage wartet' : vlPending().length + ' Kreditanfragen warten'}</b>Startups möchten Geld von deiner Bank. <button class="link" data-a="bktab" data-v="vl">Jetzt entscheiden</button></div></div>` : ''}
+    ${plPending().length && U().tab !== 'pl' ? `<div class="alert amb"><div class="t"><b>${plPending().length === 1 ? 'Eine Privatkreditanfrage wartet' : plPending().length + ' Privatkreditanfragen warten'}</b>Spieler möchten Geld von deiner Bank. <button class="link" data-a="bktab" data-v="pl">Ansehen</button></div></div>` : ''}
     ${b.run ? `<div class="alert"><div class="t"><b>Bank Run läuft!</b>Kunden ziehen Einlagen ab. Kapital zuführen stabilisiert die Quote.</div></div>` : ''}`;
 }
 function tHTML(b) {
@@ -302,3 +303,45 @@ actions.bkvlacc = el => {
     confirm: 'Kredit gewähren', doneTitle: 'Kredit vergeben', run: () => act({ type: 'vlacc', id: o.id, r: +D.r.toFixed(4) }, true) });
 };
 inputs['bkvl-r'] = el => { const D = S.UI.bkvl; if (!D) return; D.r = +el.value; const v = $('#bkvl-rv'); if (v) v.textContent = rP(D.r); refreshReview(); };
+
+/* ---------- Privatkredite an Spieler (public/ploan.js) ---------- */
+const plPending = () => ((E.M.pl && E.M.pl.list) || []).filter(o => String(o.b) === String(S.A.uid));
+const plPf = p => p ? `Vermögen ${big(p.nw)} · Liquide ${big(p.liq)} · Schulden ${big(p.debt)} · Rating ${esc(p.rt)} · Pfändbar ${big(p.seiz)}${p.n ? ` · ${p.n} laufende Privatkredite` : ''}` : '';
+const OWNK = { pos: 'Wertpapier', lux: 'Luxusgut', pe: 'Unternehmen', vh: 'Startup-Anteil' };
+TAB_HTML.pl = () => `<div class="grid2"><div class="stack" style="gap:0"><section class="sec" style="border-top:0"><h2>Kreditanfragen ${info('privloan')}</h2><div id="bk-plr"></div></section>
+  <section class="sec"><h2>Gepfändetes Vermögen</h2><div id="bk-plo"></div></section></div>
+  <aside class="stack"><section class="sec" style="border-top:0;padding-top:0"><h2>Kreditbuch</h2><div id="bk-plb"></div></section></aside></div>`;
+TAB_UPD.pl = b => {
+  const L = plPending();
+  put('bk-plr', L.length ? `<div class="vx-list">${L.map(o => { const e = E.bankCanLendPl(b, o.amt), p = o.pf || {}, cover = p.seiz + Math.max(0, p.liq) >= o.amt;
+    return `<div class="vx-card"><div class="vx-t"><b>${esc(o.an)}</b><span class="pill n">${fmtE(o.amt, 0)}</span></div>${o.why ? `<small class="fg2">„${esc(o.why)}“</small>` : ''}
+      <div class="lines"><div><span>Laufzeit</span><b>${o.d} Tage</b></div><div><span>Höchstzins</span><b class="num">${rP(o.rmax)} p. a.</b></div><div><span>Gültig bis</span><b>${E.fDate(o.exp)}</b></div>
+      <div><span>Deckung durch pfändbares Vermögen</span><b class="${cover ? 'up' : 'dn'}">${p.seiz > 0 ? fmt(Math.min(999, (p.seiz / o.amt) * 100), 0) + ' %' : 'keine'}</b></div></div>
+      <small class="fg2 vx-kpi">${plPf(p)}</small>${e ? `<p class="note dn" style="margin:6px 0 0">${esc(e)}</p>` : ''}
+      <div class="vbtns"><button class="btn sm ghost" data-a="bkpldec" data-v="${esc(o.id)}">Ablehnen</button><button class="btn sm" data-a="bkplacc" data-v="${esc(o.id)}" ${e ? 'disabled' : ''}>Annehmen</button></div></div>`; }).join('')}</div>`
+    : '<p class="note">Keine offenen Anfragen. Spieler fragen im Konto unter „Kredit bei einer Spielerbank“ an – in beliebiger Höhe. Du prüfst Vermögen und Deckung und entscheidest über Zins und Zusage.</p>');
+  const B = b.pln || [], ii = B.reduce((s, e) => s + (e.ii || 0), 0), od = B.filter(e => e.od);
+  put('bk-plb', `<div class="lines"><div><span>Ausgeliehen</span><b class="num">${big(b.pl || 0)}</b></div><div><span>Zinsertrag (laufende Kredite)</span><b class="num up">${big(ii)}</b></div><div><span>Risikogewicht</span><b>${fmt(E.BANK.rw.pl * 100, 0)} %</b></div>${od.length ? `<div><span>In Verzug</span><b class="dn">${od.length} · ${big(od.reduce((s, e) => s + e.amt, 0))}</b></div>` : ''}</div>
+    ${B.length ? `<div class="lines" style="margin-top:10px">${B.map(e => `<div><span><b>${esc(e.an)}</b> · ${rP(e.r)} · fällig ${E.fDate(e.due)}${e.od ? ' <small class="dn">Verzug – Pfändung droht</small>' : ''}</span><b class="num">${big(e.amt)}</b></div>`).join('')}</div>` : ''}
+    <p class="note">Zinsen fließen täglich. Zahlt ein Kreditnehmer bei Fälligkeit nicht, pfändet das System nach einem Handelstag Nachfrist Wertpapiere, Luxusgüter, Startup-Beteiligungen und Unternehmen (Schuld + ${fmt(E.PL.fee * 100, 0)} % Verwertung). Reicht das Vermögen nicht, trägt deine Bank den Rest.</p>`);
+  const O = E.ownItems(b), tot = O.reduce((s, x) => s + x.v, 0);
+  put('bk-plo', O.length ? `<div class="lines"><div><span>Gesamtwert (zählt zu den Aktiva)</span><b class="num">${big(tot)}</b></div></div><div class="vx-list" style="margin-top:8px">${O.map(x => `<div class="vx-card"><div class="vx-t"><b>${esc(x.nm)}</b><span class="pill n">${big(x.v)}</span></div>
+      <small class="fg2">${OWNK[x.k]}${x.k === 'pos' ? ` · ${fmt(x.q, Math.abs(x.q - Math.round(x.q)) < 1e-9 ? 0 : 4)} Stück` : x.k === 'lux' ? ` · ${x.q} Stück` : x.k === 'vh' ? ` · ${fmt(x.q * 100, 2)} %` : ''}</small>
+      <div class="vbtns"><button class="btn sm ghost" data-a="bkplsell" data-k="${x.k}" data-v="${esc(x.id)}">Verwerten (−${fmt(E.PL.cut[x.k] * 100, 0)} %)</button><button class="btn sm" data-a="bkpltake" data-k="${x.k}" data-v="${esc(x.id)}">Privat übernehmen</button></div></div>`).join('')}</div>`
+    : '<p class="note">Noch nichts gepfändet. Gepfändete Posten gehören der Bank, werden täglich neu bewertet und lassen sich verwerten (Erlös ins Zentralbankgeld) oder zum Marktwert privat übernehmen.</p>');
+};
+actions.bkpldec = el => { el.disabled = true; act({ type: 'pldec', id: el.dataset.v }); };
+actions.bkplacc = el => {
+  const o = plPending().find(x => x.id === el.dataset.v); if (!o) return; const D = S.UI.bkpl = { r: o.rmax }, b = S.A.bk;
+  openReview({ title: `Privatkredit an ${o.an}`, sub: o.why ? `„${esc(o.why)}“` : '',
+    body: `<p class="small fg2" style="margin:0 0 8px">${plPf(o.pf)}</p><label class="vsl"><span>Zins</span><input type="range" id="bkpl-r" min="0" max="${o.rmax}" step="0.0025" value="${o.rmax}"><b id="bkpl-rv">${rP(o.rmax)}</b></label>`,
+    lines: () => { const int = o.amt * D.r * o.d / 365, after = E.cet1Ratio(Object.assign({}, b, { pl: (b.pl || 0) + o.amt })); return [['Betrag', fmtE(o.amt, 0)], ['Laufzeit', `${o.d} Tage`], ['Zinsertrag gesamt (planmäßig)', fmtE(int, 0)], ['CET1-Quote danach', pct(after)], ['Pfändbares Vermögen heute', fmtE((o.pf || {}).seiz || 0, 0)]]; },
+    totalLast: false, warn: 'Das Geld geht sofort auf das Konto des Spielers. Die Bank prüft die Bonität selbst: Ist bei Ausfall zu wenig pfändbar, trägt deine Bank den Verlust.',
+    confirm: 'Kredit gewähren', doneTitle: 'Kredit vergeben', run: () => act({ type: 'placc', id: o.id, r: +D.r.toFixed(4) }, true) });
+};
+inputs['bkpl-r'] = el => { const D = S.UI.bkpl; if (!D) return; D.r = +el.value; const v = $('#bkpl-rv'); if (v) v.textContent = rP(D.r); refreshReview(); };
+const ownIt = el => E.ownItems(S.A.bk).find(x => x.k === el.dataset.k && x.id === el.dataset.v);
+actions.bkplsell = el => { const x = ownIt(el); if (!x) return; const v = x.k === 'lux' ? x.v / x.q : x.v, c = E.PL.cut[x.k];
+  openReview({ title: `${x.nm} verwerten`, lines: [['Marktwert', fmtE(v, 0)], ['Abschlag', fmt(c * 100, 0) + ' %'], ['Erlös für die Bank', fmtE(v * (1 - c), 0)]], warn: x.k === 'lux' ? 'Verwertet wird ein Stück.' : x.k === 'vh' ? 'Der Anteil fällt an den Gründer zurück.' : '', confirm: 'Verwerten', doneTitle: 'Verwertet', run: () => act({ type: 'plsell', k: x.k, id: x.id }, true) }); };
+actions.bkpltake = el => { const x = ownIt(el); if (!x) return; const v = x.k === 'lux' ? x.v / x.q : x.v;
+  openReview({ title: `${x.nm} privat übernehmen`, lines: [['Preis (Marktwert, an die Bank)', fmtE(v, 0)], ['Dein Guthaben', fmtE(S.A.cash, 0)]], warn: 'Du zahlst den Marktwert aus deinem Privatvermögen an deine Bank; der Posten wandert in dein Depot.', confirm: 'Übernehmen', doneTitle: 'Übernommen', run: () => act({ type: 'pltake', k: x.k, id: x.id }, true) }); };
