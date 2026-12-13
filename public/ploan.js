@@ -59,7 +59,7 @@ export function bankCanLendPl(k, amt) {
 }
 export function plRequest(A, b) {
   const B = bankAcct(b.b); if (!B) return 'Diese Bank gibt es nicht mehr.';
-  if (B === A || String(B.uid) === String(A.uid)) return 'Bei deiner eigenen Bank kannst du keinen Privatkredit aufnehmen.';
+  if (B === A || String(B.uid) === String(A.uid)) return 'Bei deiner eigenen Bank brauchst du keine Anfrage – nimm den Organkredit direkt in der Bankansicht auf.';
   const amt = Math.round(Number(b.amt)), d = Number(b.d), rmax = Number(b.rmax), why = String(b.why || '').trim().replace(/\s+/g, ' ').slice(0, 80);
   if (!(amt >= PL.minAmt) || !isFinite(amt)) return `Mindestens ${fmtE(PL.minAmt, 0)}.`;
   if (!PL.terms.includes(d)) return `Laufzeit: ${PL.terms.join(', ')} Tage.`;
@@ -88,15 +88,38 @@ export function plAccept(A, b) {
   const r = clamp(b.r === undefined || b.r === null ? o.rmax : Number(b.r), 0, o.rmax); if (!isFinite(r)) return 'Ungültiger Zins.';
   const e = bankCanLendPl(k, o.amt); if (e) return e;
   take(o.id, () => true);
-  const id = o.id, due = M.t + o.d * DAY, rec = { id, amt: o.amt, r: +r.toFixed(4), t0: M.t, due, od: 0 };
-  (F.bl = F.bl || []).push(Object.assign({ b: A.uid, bn: k.nm }, rec));
-  lbook(k).push(Object.assign({ a: F.uid, an: F.name, ii: 0 }, rec));
-  k.pl = r2((k.pl || 0) + o.amt); rebal(k);
-  F.cash += o.amt; book(F, 'debt', o.amt, `Privatkredit ${k.nm}`);
+  grant(A, F, o.amt, r, o.d, o.id, `Privatkredit ${k.nm}`);
   ENV.note(F, `${k.nm} gewährt dir einen Kredit: +${fmtE(o.amt, 0)} auf dein Konto, ${fmt(r * 100, 2)} % Zins, fällig in ${o.d} Tagen. Zahlst du bei Fälligkeit nicht, wird gepfändet.`, 'up', 'info');
   ENV.note(A, `Privatkredit an ${F.name} vergeben: ${fmtE(o.amt, 0)} zu ${fmt(r * 100, 2)} %, ${o.d} Tage.`, 'up', 'info');
   ENV.dirty(A); ENV.dirty(F); return null;
 }
+// Kredit buchen: beim Kreditnehmer (F.bl) und als Abbild im Kreditbuch der Bank von B
+function grant(B, F, amt, r, d, id, txt, own) {
+  const k = B.bk, rec = { id, amt, r: +r.toFixed(4), t0: M.t, due: M.t + d * DAY, od: 0 };
+  (F.bl = F.bl || []).push(Object.assign({ b: B.uid, bn: k.nm }, own ? { own: 1 } : {}, rec));
+  lbook(k).push(Object.assign({ a: F.uid, an: F.name, ii: 0 }, own ? { own: 1 } : {}, rec));
+  k.pl = r2((k.pl || 0) + amt); rebal(k);
+  F.cash += amt; book(F, 'debt', amt, txt);
+}
+// Organkredit: Der Bankinhaber leiht sich bei der eigenen Bank Geld – ohne Anfrage, Zins frei wählbar, begrenzt nur durch die Kapitalquote
+export function plOwn(A, b) {
+  const k = A.bk; if (!k || k.dead) return 'Du besitzt keine Bank.';
+  const amt = Math.round(Number(b.amt)), d = Number(b.d), r = Number(b.r);
+  if (!(amt >= PL.minAmt) || !isFinite(amt)) return `Mindestens ${fmtE(PL.minAmt, 0)}.`;
+  if (!PL.terms.includes(d)) return `Laufzeit: ${PL.terms.join(', ')} Tage.`;
+  if (!(r >= 0 && r <= PL.rMax + 1e-9)) return `Zins: 0 bis ${fmt(PL.rMax * 100, 0)} % p. a.`;
+  const e = bankCanLendPl(k, amt); if (e) return e;
+  const id = 'O' + D().seq++; bump();
+  grant(A, A, amt, r, d, id, `Organkredit ${k.nm}`, true);
+  ENV.note(A, `Organkredit bei ${k.nm}: +${fmtE(amt, 0)} auf dein Konto, ${fmt(r * 100, 2)} % Zins, fällig in ${d} Tagen. CET1-Quote jetzt ${fmt(cet1Ratio(k) * 100, 1)} %. Zahlst du bei Fälligkeit nicht, pfändet deine Bank wie bei jedem Kunden.`, 'up', 'info');
+  ENV.dirty(A); return null;
+}
+// Pfandaktien einer Bank, die in einem Übernahmeangebot verwertet werden (ma.js): Aktiv wird zu Liquidität zum Angebotspreis
+ENV.bkTender = (B, id, q, P) => {
+  const k = B && B.bk; if (!k || !k.own || !k.own.pos[id]) return; reval(k);
+  const p = k.own.pos[id], qq = Math.min(q, p.qty), v = r2(qq * P), f = qq / p.qty; p.cost = r2(p.cost * (1 - f)); p.qty -= qq; if (!(p.qty > 1e-9)) delete k.own.pos[id];
+  k.ownV = r2(Math.max(0, (k.ownV || 0) - v)); rebal(k);
+};
 const mirror = (B, id) => B ? lbook(B.bk).find(e => e.id === id) : null;
 // Zahlung an die Bank (Tilgung); schließt den Kredit, wenn er beglichen ist
 function pay(A, l, amt) {

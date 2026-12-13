@@ -656,7 +656,7 @@ export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tie
 export const coEbit = co => co.rev * co.m;
 // Kapitalerhöhung: neue Aktien an einen Mehrheitseigner nie unter dem aktuellen Börsenkurs (Schutz der übrigen Aktionäre)
 export function issueShares(x, n, px, holderShare) { if (!(n > 0) || !(px > 0)) return 'Ungültige Kapitalerhöhung.'; if (holderShare > 0.5 && px < x.price) return `Neue Aktien an den Mehrheitseigner nur zum Börsenkurs (mindestens ${x.price.toFixed(2)} €).`; x.shares += n; return null; }
-export const coValue = co => Math.max(0, coEbit(co) * co.mult - co.debt);
+export const coValue = co => Math.max(0, coEbit(co) * co.mult - co.debt + (co.cash || 0)); // inkl. Firmenkasse (peops.js)
 export const peValue = A => (A.pe || []).reduce((s, co) => s + coValue(co), 0);
 export const loanTotal = A => (A.loans || []).reduce((s, l) => s + l.amt, 0);
 // Verfügbar = Cash (+ Kreditrahmen) − für offene Kauforders reserviert. noCredit: nur eigenes Geld (z. B. für Hebelprodukte)
@@ -743,9 +743,17 @@ export function maxBuyQty(x, budget, limitPx, A, noFee) {
 export function buyRoom(A, x, skipId) {
   if (!x || x.cls !== 'stock' || !(x.shares > 0)) return Infinity;
   const own = A.pos[x.id] ? A.pos[x.id].qty : 0, open = A.orders.filter(o => o.id !== skipId && o.iid === x.id && o.side === 'buy' && isOpen(o)).reduce((s, o) => s + (o.qty - o.filled), 0);
-  return Math.max(0, Math.floor(x.shares - own - open + 1e-9));
+  return Math.max(0, Math.floor(x.shares - own - othersHeld(A, x) - open + 1e-9));
 }
-const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(x.shares - (A.pos[x.id] ? A.pos[x.id].qty : 0) + 1e-9)) : Infinity;
+// Aktien bei Mitspielern, Holdings und Spielerbanken sind über die Börse nicht zu haben (holders.js) – nur per Paket oder Übernahmeangebot
+const othersHeld = (A, x) => ENV.othersQty ? ENV.othersQty(A, x) : 0;
+const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(x.shares - (A.pos[x.id] ? A.pos[x.id].qty : 0) - othersHeld(A, x) + 1e-9)) : Infinity;
+// Erklärung, warum nicht mehr gekauft werden kann
+export function roomWhy(A, x, room) {
+  const oth = othersHeld(A, x), own = A.pos[x.id] ? A.pos[x.id].qty : 0;
+  if (oth >= 1) return room > 0 ? `Mitspieler halten ${fmt(oth / x.shares * 100, 2)} % – an der Börse bekommst du höchstens noch ${fmtQty(x, room)}. Für den Rest: Paket mit den Mitspielern verhandeln oder ein Übernahmeangebot abgeben.` : `An der Börse sind keine freien Aktien mehr: ${own > 0 ? `Dir gehören ${fmt(own / x.shares * 100, 2)} %, ` : ''}Mitspieler halten ${fmt(oth / x.shares * 100, 2)} %. Mehr gibt es nur per Paketkauf von den Mitspielern oder über ein Übernahmeangebot.`;
+  return room > 0 ? `Du kannst höchstens noch ${fmtQty(x, room)} kaufen – dann gehört dir das ganze Unternehmen (100 %).` : 'Dir gehören bereits alle Aktien (100 %). In der Detailansicht kannst du das Unternehmen direkt übernehmen.';
+}
 export function executeMarket(A, x, side, qty, o = {}) {
   if (side === 'buy') { const r = fillRoom(A, x); if (r <= 0) return null; if (qty > r) qty = r; } // nie mehr als 100 % besitzen
   if (side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return null; // Lock-up nach dem Börsengang
@@ -777,7 +785,7 @@ function fillOrder(A, o) {
     const have = SHORTED(A, o.iid); if (!(have > 0)) { o.status = 'gestrichen'; o.note = 'keine Leerverkaufsposition'; ENV.dirty(A); return 0; }
     if (e.q > have) { e = estimateExchange(x, 'cover', roundQty(x, have) || have, lim, A); if (e.q <= 0) return 0; }
   } else if (o.side === 'buy') {
-    const room = fillRoom(A, x); if (room <= 0) { o.status = 'gestrichen'; o.note = '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
+    const room = fillRoom(A, x); if (room <= 0) { const oth = othersHeld(A, x) >= 1; o.status = 'gestrichen'; o.note = oth ? 'keine freien Aktien mehr – der Rest liegt bei Mitspielern' : '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, oth ? `Order ${x.name} gestrichen: Es sind keine freien Aktien mehr an der Börse – der Rest gehört Mitspielern. Verhandle ein Paket oder gib ein Übernahmeangebot ab.` : `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
     if (e.q > room) { e = estimateExchange(x, 'buy', room, lim, A); if (e.q <= 0) return 0; }
     const av = availCash(A, o.id);
     if (e.total > av) { const q = maxBuyQty(x, av, lim, A); if (q <= 0) { o.status = 'gestrichen'; o.note = 'mangels Deckung gestrichen'; ENV.note(A, `Order ${x.name} mangels Deckung gestrichen`, 'dn'); ENV.dirty(A); return 0; } e = estimateExchange(x, 'buy', q, lim, A); }
@@ -831,7 +839,7 @@ export function placeOrder(A, s) {
   else if (s.side === 'sell') { const p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0; if (qty > have + 1e-9) return `Nicht genug Bestand (verfügbar: ${fmtQty(x, Math.max(0, have))})`; }
   else {
     if (SHORTED(A, x.id) > 0) return 'Du bist in diesem Wert leerverkauft – decke zuerst ein (Richtung „Eindecken“).';
-    const room = buyRoom(A, x); if (qty > room + 1e-9) return room > 0 ? `Du kannst höchstens noch ${fmtQty(x, room)} kaufen – dann gehört dir das ganze Unternehmen (100 %).` : 'Dir gehören bereits alle Aktien (100 %). In der Detailansicht kannst du das Unternehmen direkt übernehmen.';
+    const room = buyRoom(A, x); if (qty > room + 1e-9) return roomWhy(A, x, room);
     let need;
     if (s.type === 'market') { const e = estimateExchange(x, 'buy', qty, 0, A); need = e.q ? e.total : 0; }
     else { const px = s.type === 'stop' ? s.stop * 1.05 : s.limit, amt = qty * settleVal(x, px); need = amt + fee(amt, A); }
