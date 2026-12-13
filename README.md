@@ -58,9 +58,19 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 - **Wertpapierkredit:** Beleihungsquote je Anlage (Staatsanleihen 85 %, breite ETFs 70 %, Blue Chips 55 %, Nebenwerte 0–25 %). Dazu ein Live-Monitor mit Auslastung und Puffer. Beim Margin Call bleiben 4 Handelsstunden Frist, danach folgt eine Teil-Liquidation. Den Unternehmenskredit gibt es nach Bonität.
 - **Übernahmen:**
   - Ab 5 % kannst du ein Übernahmeangebot mit Prämie abgeben, finanziert aus Cash, Wertpapierkredit und LBO-Kredit.
-  - Mit 100 % der Aktien übernimmst du das Unternehmen direkt zum aktuellen Kurs, ohne Angebot. Käufe sind auf die noch freien Aktien begrenzt (höchstens 100 %).
-  - Bei über 50 % wird das Unternehmen von der Börse genommen.
-  - Unter „Unternehmen“ führst du es mit Strategien (Kosten senken, F&E-Offensive, Preise erhöhen, Sonderdividende).
+  - Mit 100 % der Aktien übernimmst du das Unternehmen direkt zum aktuellen Kurs, ohne Angebot.
+  - **Aktionärsstruktur:** Aktien, die Mitspieler, Holdings oder Spielerbanken (Pfandaktien) halten, sind über die Börse nicht zu haben. Hält jemand 25 %, kaufst du an der Börse höchstens die übrigen 75 %. Die Detailansicht zeigt alle Spieler-Aktionäre und den Streubesitz.
+  - **Stimmrechtsmitteilungen:** Wer 3, 5, 10, 25, 50 oder 75 % über- oder unterschreitet, erscheint im Newsfeed.
+  - **Paketverhandlung:** Aus der Aktionärsstruktur heraus bietest du einem Mitspieler an, ein Paket zu kaufen oder zu verkaufen (Stückzahl, Preis je Aktie). Die Gegenseite nimmt an, lehnt ab oder macht ein Gegenangebot – bis zu sechs Runden, je 3 Handelstage gültig, höchstens 3 eigene Angebote gleichzeitig. Die Übertragung läuft außerbörslich ohne Kurseffekt (0,1 % Abwicklungsgebühr für den Käufer). Ein laufendes Übernahmeangebot des Käufers wird auf einen höheren Paketpreis nachgebessert.
+  - **Mindestpreis (wie im WpÜG):** Ein Übernahmeangebot muss mindestens den 3-Monats-Durchschnittskurs und den höchsten Paketpreis der letzten 6 Monate bieten.
+  - **Andienen:** Läuft ein Angebot, entscheiden Mitspieler-Aktionäre unter „Unternehmen → Angebote & Pakete“ (oder in der Detailansicht), ob und wie viel sie andienen – ohne Antwort behalten sie ihre Aktien. Pfandaktien einer Spielerbank werden automatisch zum Angebotspreis verwertet.
+  - **Ergebnis:** Erfolg ab 50,1 % (eigene + angediente + annehmender Streubesitz). Der Streubesitz wird abgefunden, angediente Aktien gekauft. Halten danach keine Mitspieler mehr Aktien, geht das Unternehmen von der Börse. Sonst bleibt die Aktie notiert, der Bieter ist Mehrheitsaktionär („beherrscht von …“), der LBO-Teil läuft als Akquisitionskredit beim Bieter. Von der Börse nehmen lässt es sich erst, wenn er alle Aktien hält (über Pakete).
+  - Unter „Unternehmen“ führst du es mit Strategien (Kosten senken, F&E-Offensive, Preise erhöhen, Sonderdividende) und steuerst es:
+    - **Ausrichtung** (einmal je Quartal): Wachstum (+2 Punkte Wachstum, −1 Punkt Marge), Balance oder Cashflow (+1 Punkt Marge, −1,5 Punkte Wachstum).
+    - **Ausschüttungsquote** 0–100 %: Der Rest tilgt Schulden (bei Zinsdeckung unter 3×) oder bleibt in der Firmenkasse (verzinst, zählt zum Eigenkapitalwert) und gibt etwas Wachstum.
+    - **Wachstumsprojekte:** Auslandsexpansion (8 % des Umsatzes, mit 70 % Chance 1,5 Jahre +4 Punkte Wachstum), Zukauf/Bolt-on (Umsatz +15 %, Kaufpreis zum eigenen Multiple, 20 % Risiko ausbleibender Synergien), Digitalisierung (4 % des Umsatzes über zwei Quartale, danach Marge +2,5 Punkte). Kosten aus der Firmenkasse, der Rest über Schulden (höchstens 6 × EBIT).
+    - **Management & Umbau:** CEO austauschen (1 % des Umsatzes, alle 4 Quartale; Sanierer, Wachstumstreiber, Stratege oder mit 15 % ein Fehlgriff), Carve-out (20 % des Geschäfts verkaufen, anteilige Tilgung, Rest an dich, ab dem zweiten Quartal, alle 4 Quartale).
+    - **Finanzierung:** Schulden aus eigenem Guthaben tilgen, Kapital in die Firmenkasse einlegen, Kasse entnehmen, Refinanzieren ab 3× Zinsdeckung (Zinsaufschlag −1,5 Punkte, mindestens 1,5 %, 1 % Gebühr, alle 4 Quartale).
   - Später bringst du es per Börsengang zurück an die Börse.
   - Vier kleine Nebenwerte sind realistische erste Ziele.
 - **Holdings** (Endgame, Ansicht „Holdings“):
@@ -154,7 +164,8 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Die Bank entscheidet im Bank-Tab „Startup-Kredite“: annehmen (Zins bis zum Höchstzins) oder ablehnen. Grenzen: alle Kredite eines Startups höchstens 40 % des Unternehmenswerts, je Startup höchstens 25 % des Kernkapitals, CET1-Quote danach mindestens 9,5 %, Risikogewicht 150 %.
   - Zinsen gehen jedes Startup-Quartal von der Firmenkasse an die Bank. Bei Fälligkeit wird getilgt, was die Kasse hergibt; der Rest ist überfällig (+3 Prozentpunkte). Vorzeitige Tilgung jederzeit. Börsengang und Exit tilgen automatisch, eine Insolvenz kostet die Bank 75 % des offenen Betrags. Nettoschulden mindern die Startup-Bewertung.
 - **Privatkredite – Spielerbanken leihen Spielern Geld:**
-  - Im Konto (Tab „Kredit“, Abschnitt „Kredit bei einer Spielerbank“) fragst du bei einer fremden Spielerbank an: Betrag ohne Obergrenze, Laufzeit 7, 30, 90 oder 180 Tage, Höchstzins (bis 50 % p. a.), optional ein Zweck. Anfragen laufen 7 Handelstage, höchstens 3 gleichzeitig. Bei der eigenen Bank geht es nicht.
+  - Im Konto (Tab „Kredit“, Abschnitt „Kredit bei einer Spielerbank“) fragst du bei einer fremden Spielerbank an: Betrag ohne Obergrenze, Laufzeit 7, 30, 90 oder 180 Tage, Höchstzins (bis 50 % p. a.), optional ein Zweck. Anfragen laufen 7 Handelstage, höchstens 3 gleichzeitig.
+  - **Organkredit bei der eigenen Bank:** Im Bank-Tab „Privatkredite“ leihst du dir als Inhaber selbst Geld – ohne Anfrage, Betrag, Laufzeit und Zins (0–50 % p. a.) frei. Einzige Grenze ist die CET1-Quote von mindestens 9,5 %. Zinsen gehen an deine Bank, Tilgung und Pfändung laufen wie bei jedem Kunden.
   - Die Bank prüft im Bank-Tab „Privatkredite“ selbst: Vermögen, Liquidität, Schulden, Rating und pfändbares Vermögen des Spielers. Sie nimmt an (Zins bis zum Höchstzins) oder lehnt ab. Einzige harte Grenze: CET1-Quote danach mindestens 9,5 % (Risikogewicht 100 %).
   - Zinsen gehen täglich vom Konto an die Bank, Tilgung jederzeit. Bei Fälligkeit wird automatisch getilgt; fehlt Geld, gibt es einen Handelstag Nachfrist.
   - Danach wird gepfändet, bis Schuld plus 10 % Verwertung gedeckt sind: Wertpapiere (zum Kurs, ohne Lock-up-Aktien), Luxusgüter (Rückkaufwert), Startup-Beteiligungen (Cap Table wechselt auf die Bank) und eigene Unternehmen (unteilbar, Überschuss geht bar zurück). Reicht das Vermögen nicht, schreibt die Bank den Rest ab.
@@ -385,7 +396,9 @@ Dazu kommen pro Spieler einige Dutzend Anfragen für Anmelden, Orders und Seiten
 - `public/macro.js`: Volkswirtschaft (BIP, Arbeitsmarkt, Konsumklima, Inflationstrend, Devisen).
 - `public/politics.js`: Politik-Storylines, Zölle, Steuern, Regulierung.
 - `public/credit.js`: Wertpapierkredit, Margin Call, Unternehmenskredit.
-- `public/ma.js`: Beteiligungen, Übernahmen, eigene Unternehmen, Börsengang.
+- `public/ma.js`: Beteiligungen, Übernahmen (Andienen, Mindestpreis), Paketverhandlung, eigene Unternehmen, Börsengang.
+- `public/holders.js`: Aktionärsregister (Spieler, Holdings, Pfandaktien der Banken), Kaufgrenze an der Börse, Stimmrechtsmitteilungen.
+- `public/peops.js`: Steuerung eigener Unternehmen (Ausrichtung, Ausschüttungsquote, Projekte, CEO, Carve-out, Finanzierung).
 - `public/company.js`: gemeinsames Unternehmens-Fundament (Sektor-Umsätze, Peer-Multiples, Rivalen-Profile, Index-Bereinigung).
 - `public/holding.js`: Holdings der Spieler (Gründung, Kapital, Bewertung, Verwaltungsgebühr, Einbringen und Zurückholen von Wertpapieren, Firmen, Startup und Bank, Haftung und Insolvenz, Mitgesellschafter, Tochter-Holdings, Börsengang). Holdings liegen in einer eigenen Tabelle `holdings`.
 - `public/venture.js`: Startup-Simulation (Ventures); `public/venture-play.js` und `public/venture-ops.js`: reine Spielregeln (Launches, Gründer-Alltag, Betrieb, Krisen, Board).

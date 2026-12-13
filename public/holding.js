@@ -43,7 +43,7 @@ export const HOLD = {
 };
 export const HOLD_TIER = Math.max(0, TIERS.findIndex(t => t.name === HOLD.tier));
 // Aktionen, die ein Geschäftsführer im Namen einer Holding ausführen darf (Feld „as“ der Anfrage)
-export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'mtake', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay', 'hfound'];
+export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'mtake', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay', 'hfound', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact'];
 
 const monthKey = t => { const d = new Date(t); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
 export const isHold = A => !!A && A.kind === 'hold';
@@ -219,8 +219,8 @@ export function canAct(A, H) {
 }
 // Vor Käufen: Unterkapitalisierte Holdings dürfen nur noch verkaufen
 export function holdOrderCheck(H, t, side, id) {
-  if (H && H.listed && id !== undefined && String(id) === H.listed && ['order', 'fund', 'bid', 'vote', 'watch'].includes(t)) return 'Eine Holding handelt nicht mit ihren eigenen Aktien.';
-  if ((t === 'order' && side === 'buy') || (t === 'fund' && side === 'buy') || t === 'bid') {
+  if (H && H.listed && id !== undefined && String(id) === H.listed && ['order', 'fund', 'bid', 'vote', 'watch', 'pkoffer', 'tender'].includes(t)) return 'Eine Holding handelt nicht mit ihren eigenen Aktien.';
+  if ((t === 'order' && side === 'buy') || (t === 'fund' && side === 'buy') || t === 'bid' || (t === 'pkoffer' && side !== 'sell')) {
     const nav = navOf(H); if (nav < HOLD.minRun) return `${H.name} ist unterkapitalisiert (Eigenkapital ${fmtE(nav, 0)}, mindestens ${fmtE(HOLD.minRun, 0)}). Neue Käufe erst nach einer Einlage.`;
   }
   if (t === 'order' && (side === 'short' || side === 'cover')) return 'Holdings dürfen keine Leerverkäufe tätigen.';

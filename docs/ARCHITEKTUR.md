@@ -43,8 +43,13 @@
 4. **`public/ma.js`** – Beteiligungen und Übernahmen:
    - Ab 5 % Bilanz-Einblicke, ab 25 % Abstimmung Dividende/Reinvestition
    - Übernahmeangebot mit Prämie, finanziert aus Cash, Lombard und LBO-Kredit. Die Annahmefrist läuft bis zur nächsten Börseneröffnung.
-   - Bei Erfolg: Delisting (Index, ETFs und Fonds werden bereinigt, Mitaktionäre und Derivate werden ausgezahlt)
-   - „Meine Unternehmen“ mit Quartalsrechnung, Strategien und Börsengang (IPO)
+   - Mindestpreis `minPrice(x)`: 3-Monats-Durchschnitt und höchster Paketpreis der letzten 6 Monate (`M.ma.minP`)
+   - Andienen: `tender` setzt `bid.tn[uid]`. Auswertung zur Eröffnung: reach = (eigene + angediente + Annahmequote × Streubesitz) / Aktien; Pfandaktien der Banken werden über `ENV.bkTender` (ploan.js) verwertet
+   - Bei Erfolg ohne verbliebene Mitspieler: Delisting (Index, ETFs und Fonds werden bereinigt, Derivate ausgezahlt). Mit verbliebenen Mitspielern: Aktie bleibt notiert, `M.ma.ctrl[id]`, LBO als Akquisitionskredit in `A.loans`
+   - Paketverhandlung `M.ma.pk` (`pkOffer`, `pkCounter`, `pkAccept`, `pkDecline`): außerbörsliche Übertragung, Gegenangebote, Ablauf im `open`-Hook
+   - „Meine Unternehmen“ mit Quartalsrechnung, Strategien und Börsengang (IPO); Steuerung in **`public/peops.js`** (`peAct`, `peFx` vor und `peAfter` nach der Gewinnrechnung in `quarter()`), Firmenkasse `co.cash` zählt in `coValue`
+4c. **`public/ploan.js`** – Privatkredite der Spielerbanken (`M.pl`, `A.bl`, Kreditbuch `k.pln`). Organkredit `plOwn`: Inhaber leiht bei der eigenen Bank ohne Anfrage (Datensatz mit `own: 1`, Grenze nur `bankCanLendPl`/CET1), gleicher Helfer `grant` wie `plAccept`.
+4b. **`public/holders.js`** – Aktionärsregister: Der `step`-Hook (nur Server, `ENV.srv`) schreibt `M.sh = { id: [[uid, Name, Stück]] }` (Spieler, Holdings, Pfandaktien `bk:uid`) und meldet Stimmrechtsschwellen (`A.ms`). `othersQty` (Server exakt über `ENV.accounts()`, Browser aus `M.sh`) begrenzt `buyRoom`/`fillRoom` in `engine.js` über `ENV.othersQty`. `M.sh` geht im Takt mit (`g.sh`, nur bei Änderung).
 
 ## Holdings (`public/holding.js`)
 
