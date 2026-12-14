@@ -4,9 +4,9 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 
 | Anlageklasse | Produkte |
 |---|---|
-| Aktien | 76, davon 24 im Leitindex WELTIX 24, aus zwölf Branchen |
+| Aktien | 138, davon 24 im Leitindex WELTIX 24, aus zwölf Branchen; 34 Small Caps unter 2 Mrd. € und 21 Mid Caps bis 10 Mrd. € Börsenwert |
 | Anleihen | 15, Staaten und Unternehmen von AAA bis B-, darunter eine Nullkupon-Anleihe |
-| ETFs & ETCs | 11, darunter Gold-, Silber- und Öl-ETCs sowie ein Rohstoffkorb |
+| ETFs & ETCs | 12, darunter Gold-, Silber- und Öl-ETCs, ein Rohstoffkorb und ein Small-&-Mid-Cap-ETF |
 | Fonds | 7 mit Ausgabeaufschlag, Abrechnung zum NAV |
 | Devisen | 7 Währungspaare |
 | Rohstoffe | Gold, Silber, Brent-Öl, Erdgas, Kupfer, Weizen (in US-Dollar) |
@@ -72,7 +72,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
     - **Management & Umbau:** CEO austauschen (1 % des Umsatzes, alle 4 Quartale; Sanierer, Wachstumstreiber, Stratege oder mit 15 % ein Fehlgriff), Carve-out (20 % des Geschäfts verkaufen, anteilige Tilgung, Rest an dich, ab dem zweiten Quartal, alle 4 Quartale).
     - **Finanzierung:** Schulden aus eigenem Guthaben tilgen, Kapital in die Firmenkasse einlegen, Kasse entnehmen, Refinanzieren ab 3× Zinsdeckung (Zinsaufschlag −1,5 Punkte, mindestens 1,5 %, 1 % Gebühr, alle 4 Quartale).
   - Später bringst du es per Börsengang zurück an die Börse.
-  - Vier kleine Nebenwerte sind realistische erste Ziele.
+  - Über 30 Nebenwerte (Börsenwert 0,4 bis 2 Mrd. €) sind realistische erste Ziele, mittelgroße Firmen (2 bis 10 Mrd. €) das nächste Kaliber.
 - **Holdings** (Endgame, Ansicht „Holdings“):
   - Eigene Gesellschaft mit eigenem Depot. Sie kauft und verkauft Wertpapiere in ihrem Namen und kassiert Dividenden, Kupons und Zinsen. Gehandelt wird im normalen Order-Sheet, dort wählst du oben das Depot („Privat“ oder die Holding).
   - Gründung nur mit Stufe Börsenlegende, mindestens einer übernommenen Firma und einem börsennotierten Startup oder einer eigenen Bank.
