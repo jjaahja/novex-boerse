@@ -108,7 +108,45 @@ export const STOCKS = [
   ["MODR", "Modernna Inc.", 'health', 35, 0.39, 1.6, 0.65, 0.012, -1, 0, "mRNA-Medikamente, hohe Forschungskosten."],
   ["VRTX", "Vertecs Pharma", 'health', 450, 0.26, 0.7, 0.26, 0.003, 30, 0, "Medikamente gegen seltene Erbkrankheiten."],
   ["QIAG", "Kiagen NV", 'health', 40, 0.22, 0.7, 0.26, 0.004, 22, 0.006, "Labortests und Probenvorbereitung für Diagnostik."],
-  ["EVTC", "Evotech SE", 'health', 7.5, 0.18, 1.5, 0.55, 0.01, -1, 0, "Wirkstoff-Forschung als Dienstleister für Pharmakonzerne – Nebenwert."]
+  ["EVTC", "Evotech SE", 'health', 7.5, 0.18, 1.5, 0.55, 0.01, -1, 0, "Wirkstoff-Forschung als Dienstleister für Pharmakonzerne – Nebenwert."],
+  // Erweiterung: Small & Mid Caps – Nebenwerte und mittelgroße Firmen aus allen Branchen (realistische Übernahmeziele)
+  ["SFWN", "Softwerk Nord AG", 'tech', 18.4, 0.045, 1.2, 0.4, 0.007, 24, 0.012, "Branchensoftware für Handwerksbetriebe und Kommunen – Nebenwert."],
+  ["KRNS", "Kernsicht Security AG", 'tech', 27.0, 0.03, 1.4, 0.5, 0.009, 40, 0, "Cybersecurity-Dienste für den Mittelstand – Nebenwert."],
+  ["STRX", "Stratex Gaming SE", 'tech', 9.8, 0.06, 1.4, 0.55, 0.01, -1, 0, "Browser- und Handyspiele, setzt alles auf den nächsten Hit – Nebenwert."],
+  ["SLTW", "Siltronik Wafer AG", 'semi', 58.0, 0.03, 1.6, 0.5, 0.008, 18, 0.02, "Siliziumscheiben für Chiphersteller in aller Welt – Nebenwert."],
+  ["ELMR", "Elmar Mikrochips AG", 'semi', 72.0, 0.017, 1.5, 0.48, 0.008, 16, 0.012, "Sensor- und Steuerchips für Autos – Nebenwert."],
+  ["JNOP", "Jenaoptik AG", 'semi', 27.0, 0.057, 1.3, 0.4, 0.007, 17, 0.013, "Laser, Optiken und Messtechnik für Chipfabriken – Nebenwert."],
+  ["PFVK", "Pfeilner Vakuum AG", 'ind', 142.0, 0.0099, 1.0, 0.32, 0.004, 22, 0.025, "Vakuumpumpen für Chipfabriken und Labore – Nebenwert."],
+  ["HDDM", "Heidelfeld Druckmaschinen AG", 'ind', 1.45, 0.3, 1.6, 0.6, 0.015, -1, 0, "Druckmaschinen im Umbau zur Ladetechnik für E-Autos – Nebenwert."],
+  ["HKLB", "Hafenkrane Lübeck AG", 'ind', 19.0, 0.042, 1.0, 0.32, 0.005, 14, 0.04, "Containerterminals und Hafenlogistik an der Ostsee – Nebenwert."],
+  ["ELRD", "Elring Dichtungen AG", 'auto', 6.9, 0.063, 1.3, 0.42, 0.007, 8, 0.03, "Dichtungen und Brennstoffzellen-Teile für Autozulieferer – Nebenwert."],
+  ["GRNL", "Grenkel Leasing AG", 'fin', 14.2, 0.046, 1.3, 0.45, 0.008, 9, 0.035, "Leasing von Computern und Kopierern für kleine Firmen – Nebenwert."],
+  ["FLTS", "Finanzlotsen AG", 'fin', 7.1, 0.11, 1.0, 0.32, 0.005, 12, 0.045, "Finanzberatung für Ärzte und Akademiker – Nebenwert."],
+  ["BRGQ", "Bergquell Mineralbrunnen AG", 'cons', 34.0, 0.012, 0.5, 0.26, 0.003, 17, 0.03, "Mineralwasser und Limonaden aus dem Schwarzwald – Nebenwert."],
+  ["FNKL", "Spielwaren Funkel AG", 'cons', 12.3, 0.032, 1.0, 0.4, 0.007, 15, 0.025, "Holzspielzeug und Modelleisenbahnen – Nebenwert."],
+  ["CMPG", "Compugrupp Medical SE", 'health', 23.5, 0.053, 0.9, 0.38, 0.006, 19, 0.02, "Praxis- und Kliniksoftware für Ärzte und Apotheken – Nebenwert."],
+  ["LBLM", "Lichtblick Laser Medizin AG", 'health', 48.0, 0.019, 1.2, 0.46, 0.008, 30, 0, "Augenlaser und Geräte für die Augenchirurgie – Nebenwert."],
+  ["BVRS", "Biovaris Biosimilars AG", 'health', 32.0, 0.017, 1.4, 0.6, 0.01, -1, 0, "Nachahmer-Präparate teurer Biotech-Medikamente – Nebenwert."],
+  ["GRKF", "Grünkraft Biofuels AG", 'energy', 11.8, 0.063, 1.6, 0.6, 0.012, -1, 0, "Biodiesel und Biomethan aus Reststoffen – Nebenwert."],
+  ["KRNW", "Kornwerk Saaten KGaA", 'chem', 52.0, 0.033, 0.6, 0.24, 0.003, 18, 0.016, "Zuckerrüben-, Mais- und Getreidesaatgut aus eigener Züchtung – Nebenwert."],
+  ["SDCH", "Südchemie Spezial AG", 'chem', 31.0, 0.028, 1.1, 0.34, 0.005, 16, 0.03, "Pigmente, Lacke und Spezialklebstoffe – Nebenwert."],
+  ["ALPW", "Alpenstrom Wasserkraft AG", 'util', 24.0, 0.04, 0.5, 0.18, 0.003, 15, 0.042, "Wasserkraftwerke in Bayern und Tirol – Nebenwert."],
+  ["STBL", "Stadtwerke Bergland AG", 'util', 11.6, 0.06, 0.45, 0.16, 0.003, 12, 0.05, "Strom, Gas und Wasser für eine Mittelgebirgsregion – Nebenwert."],
+  ["KBFK", "Kabelfunk Regional AG", 'tel', 9.4, 0.11, 0.6, 0.24, 0.005, 11, 0.06, "Kabelnetz und Glasfaser in Mitteldeutschland – Nebenwert."],
+  ["HHLF", "Hamburger Hafenlofts AG", 'realty', 7.2, 0.09, 0.9, 0.3, 0.006, 12, 0.045, "Büros und Lofts in umgebauten Speichern am Hafen – Nebenwert."],
+  ["WSCD", "Wohnscout Digital AG", 'tech', 68.0, 0.075, 1.2, 0.38, 0.005, 35, 0.01, "Online-Portale für Immobilien und Autos."],
+  ["NMTB", "Nemetschi Bausoftware SE", 'tech', 76.0, 0.115, 1.2, 0.36, 0.005, 45, 0.006, "Software für Architekten, Bauplaner und Ingenieure."],
+  ["HSNS", "Hensold Sensorik AG", 'ind', 34.0, 0.115, 1.0, 0.48, 0.009, 30, 0.012, "Radare und Optronik für Verteidigung und Luftfahrt."],
+  ["TLNV", "Talentia Versicherung AG", 'fin', 92.0, 0.058, 0.8, 0.2, 0.003, 11, 0.04, "Industrie- und Rückversicherung für den Mittelstand."],
+  ["FLMO", "Fellmann Optik AG", 'cons', 44.0, 0.084, 0.6, 0.22, 0.003, 24, 0.025, "Brillen und Hörgeräte in über 900 Filialen."],
+  ["PUMO", "Pumo SE", 'cons', 28.0, 0.15, 1.2, 0.42, 0.007, 18, 0.02, "Sportschuhe und Trikots – die ewige Nummer drei."],
+  ["GRHM", "Gerrenheim Glas AG", 'health', 62.0, 0.035, 1.0, 0.36, 0.006, 15, 0.02, "Spritzen, Fläschchen und Pens für Pharmakonzerne."],
+  ["ENKV", "Enkavia Solarparks AG", 'energy', 16.5, 0.16, 1.1, 0.34, 0.005, 26, 0.015, "Betreibt Solar- und Windparks in ganz Europa."],
+  ["LEXW", "LEX Wohnen AG", 'realty', 78.0, 0.074, 1.0, 0.3, 0.005, 15, 0.04, "170.000 Mietwohnungen in Nordrhein-Westfalen."],
+  ["WCKL", "Wackerland Chemie AG", 'chem', 96.0, 0.05, 1.2, 0.34, 0.005, 14, 0.03, "Silikone und Reinst-Silizium für Solar und Chips."],
+  ["VRNT", "Vereinte Netze AG", 'tel', 21.0, 0.19, 0.9, 0.3, 0.005, 16, 0.025, "Mobilfunk, DSL und Webhosting unter mehreren Marken."],
+  ["HLMN", "Hellmann Lichttechnik KGaA", 'auto', 84.0, 0.11, 1.1, 0.3, 0.005, 18, 0.016, "Scheinwerfer und Elektronik für Autohersteller."],
+  ["SXTA", "Sixtra Autovermietung SE", 'auto', 78.0, 0.047, 1.2, 0.36, 0.006, 14, 0.035, "Autovermietung an Flughäfen in Europa und den USA."]
 ];
 export const CORE = new Set(STOCKS.slice(0, 24).map(d => d[0])); // Bestandteile des WELTIX 24
 export const BONDS = [
@@ -160,7 +198,8 @@ export const ETFS = [
   { id: 'OILX', name: 'WisdomFree Brent Crude Oil ETC', px: 18.60, ter: 0.0049, sprd: 0.0008, adv: 4e7, comp: { BRNT: 1 }, desc: 'Bildet den Ölpreis der Sorte Brent ab, nicht währungsgesichert.' },
   { id: 'CMDX', name: 'iShores Diversified Commodity ETF', px: 36.20, ter: 0.0019, sprd: 0.0006, adv: 3e7, comp: { GOLD: .3, BRNT: .25, COPR: .2, SILV: .1, NGAS: .1, WHEA: .05 }, desc: 'Breiter Rohstoffkorb aus Edelmetallen, Energie, Industriemetallen und Agrar.' },
   { id: 'FINX', name: 'Vanguardian Global Financials ETF', px: 42.90, ter: 0.0018, sprd: 0.0005, adv: 4e7, comp: { JPMG: .3, VIZZ: .25, ALNX: .2, DBNK: .15, CBZE: .1 }, desc: 'Banken, Versicherer und Zahlungsdienstleister.' },
-  { id: 'DEFX', name: 'Xtrakt Europe Defence ETF', px: 27.10, ter: 0.0035, sprd: 0.0008, adv: 2e7, comp: { RHST: .4, ABZZ: .35, SIMZ: .25 }, desc: 'Europäische Rüstungs- und Luftfahrtwerte.' }
+  { id: 'DEFX', name: 'Xtrakt Europe Defence ETF', px: 27.10, ter: 0.0035, sprd: 0.0008, adv: 2e7, comp: { RHST: .4, ABZZ: .35, SIMZ: .25 }, desc: 'Europäische Rüstungs- und Luftfahrtwerte.' },
+  { id: 'SMCX', name: 'Xtrakt Europe Small & Mid Cap ETF', px: 24.60, ter: 0.0030, sprd: 0.0010, adv: 1.5e7, comp: { SFWN: 1, KRNS: 1, SLTW: 1, ELMR: 1, PFVK: 1, HKLB: 1, GRNL: 1, BRGQ: 1, CMPG: 1, LBLM: 1, KRNW: 1, ALPW: 1, KBFK: 1, WSCD: 1, NMTB: 1, HSNS: 1, TLNV: 1, FLMO: 1, GRHM: 1, ENKV: 1, LEXW: 1, WCKL: 1 }, desc: 'Zweiundzwanzig europäische Nebenwerte und mittelgroße Firmen aus allen Branchen, gleich gewichtet.' }
 ];
 export const FUNDS = [
   { id: 'DWZT', name: 'DWZ Top Dividende', px: 142.85, aa: 0.05, ter: 0.0145, av: 0.02, type: 'Aktienfonds', comp: { ALNX: .12, NSTL: .12, KOKA: .12, TTEL: .12, EXXF: .10, SHLL: .10, PFZR: .10, SIMZ: .11, MHRD: .11 }, desc: 'Aktiv gemanagter Dividendenfonds mit Fokus auf defensive Substanzwerte.' },
@@ -231,7 +270,8 @@ export const FUNDA = {
   RHST: { g: 0.30, psr: 2.6, fy: 1 }, LUFZ: { g: 0.04, psr: 0.2, fy: 2 }, BSFA: { g: -0.01, psr: 0.6, fy: 0 }, CBZE: { g: 0.35, psr: 8, fy: 1 },
   KRNH: { g: 0.02, psr: 0.9, fy: 2 }, RTST: { g: 0.03, psr: 0.35, fy: 0 }, MDVO: { g: 0.12, psr: 2.8, fy: 1 }, NWDT: { g: 0.18, psr: 1.1, fy: 2 },
   OKRL: { g: 0.09, psr: 8, fy: 0 }, SLSF: { g: 0.1, psr: 7, fy: 1 }, ADOB: { g: 0.1, psr: 11, fy: 2 }, SPTF: { g: 0.16, psr: 4.5, fy: 0 }, UBRX: { g: 0.17, psr: 3.5, fy: 1 }, ZLND: { g: 0.06, psr: 0.75, fy: 2 }, TSMK: { g: 0.28, psr: 10, fy: 0 }, ASMR: { g: 0.12, psr: 9.5, fy: 1 }, INTL: { g: -0.04, psr: 1.9, fy: 2 }, AMDX: { g: 0.22, psr: 9, fy: 0 }, INFN: { g: 0.05, psr: 2.8, fy: 1 }, MBNZ: { g: -0.01, psr: 0.45, fy: 2 }, PRSH: { g: 0.02, psr: 1.4, fy: 0 }, BYDX: { g: 0.25, psr: 1.1, fy: 1 }, GSAC: { g: 0.06, psr: 3.8, fy: 2 }, BRKS: { g: 0.06, psr: 2.7, fy: 0 }, MCHR: { g: 0.04, psr: 0.9, fy: 1 }, PAYP: { g: 0.07, psr: 2.2, fy: 2 }, MCDO: { g: 0.05, psr: 8, fy: 0 }, LVMX: { g: 0.06, psr: 3.8, fy: 1 }, WMRT: { g: 0.05, psr: 1.0, fy: 2 }, NKEE: { g: 0.03, psr: 2.2, fy: 0 }, STBX: { g: 0.05, psr: 3.0, fy: 1 }, TTEN: { g: 0.0, psr: 0.65, fy: 2 }, NEXE: { g: 0.08, psr: 5.5, fy: 0 }, EONX: { g: 0.03, psr: 0.38, fy: 1 }, RWEX: { g: 0.05, psr: 1.0, fy: 2 }, LLLY: { g: 0.3, psr: 18, fy: 1 }, JNJX: { g: 0.04, psr: 4.3, fy: 2 }, BAYR: { g: -0.01, psr: 0.55, fy: 0 }, MRCK: { g: 0.04, psr: 0.9, fy: 1 }, CATX: { g: 0.03, psr: 2.6, fy: 2 }, BOEG: { g: 0.08, psr: 1.6, fy: 0 }, DHLX: { g: 0.03, psr: 0.55, fy: 1 }, SCHN: { g: 0.1, psr: 3.6, fy: 2 }, VZNX: { g: 0.01, psr: 1.2, fy: 0 }, LINX: { g: 0.05, psr: 6.2, fy: 1 }, VNVX: { g: 0.03, psr: 6.5, fy: 2 }, PLDX: { g: 0.07, psr: 13, fy: 0 }, DWNX: { g: 0.02, psr: 5.5, fy: 1 },
-  SNWF: { g: 0.25, psr: 14, fy: 0 }, SHPY: { g: 0.22, psr: 12, fy: 1 }, ATLS: { g: 0.18, psr: 11, fy: 2 }, SRVN: { g: 0.2, psr: 16, fy: 0 }, PNTR: { g: 0.1, psr: 4.5, fy: 1 }, DLVR: { g: 0.15, psr: 0.8, fy: 2 }, TMVW: { g: 0.07, psr: 2.8, fy: 0 }, ADYN: { g: 0.2, psr: 15, fy: 1 }, KLRN: { g: 0.22, psr: 4, fy: 2 }, SQRB: { g: 0.1, psr: 1.8, fy: 0 }, RVLT: { g: 0.35, psr: 7, fy: 1 }, HYPP: { g: 0.08, psr: 2.2, fy: 2 }, QLCM: { g: 0.08, psr: 4.5, fy: 0 }, ARMH: { g: 0.2, psr: 30, fy: 1 }, AIXT: { g: 0.05, psr: 3, fy: 2 }, VSTS: { g: 0.08, psr: 0.8, fy: 0 }, SMEN: { g: 0.12, psr: 1.2, fy: 1 }, ENPH: { g: 0.05, psr: 3.5, fy: 2 }, PLUG: { g: 0.2, psr: 2.2, fy: 0 }, NELH: { g: 0.15, psr: 4, fy: 1 }, BNTX: { g: -0.1, psr: 8, fy: 2 }, MODR: { g: -0.15, psr: 4.5, fy: 0 }, VRTX: { g: 0.1, psr: 10, fy: 1 }, QIAG: { g: 0.05, psr: 4.5, fy: 2 }, EVTC: { g: 0.08, psr: 1.6, fy: 0 }
+  SNWF: { g: 0.25, psr: 14, fy: 0 }, SHPY: { g: 0.22, psr: 12, fy: 1 }, ATLS: { g: 0.18, psr: 11, fy: 2 }, SRVN: { g: 0.2, psr: 16, fy: 0 }, PNTR: { g: 0.1, psr: 4.5, fy: 1 }, DLVR: { g: 0.15, psr: 0.8, fy: 2 }, TMVW: { g: 0.07, psr: 2.8, fy: 0 }, ADYN: { g: 0.2, psr: 15, fy: 1 }, KLRN: { g: 0.22, psr: 4, fy: 2 }, SQRB: { g: 0.1, psr: 1.8, fy: 0 }, RVLT: { g: 0.35, psr: 7, fy: 1 }, HYPP: { g: 0.08, psr: 2.2, fy: 2 }, QLCM: { g: 0.08, psr: 4.5, fy: 0 }, ARMH: { g: 0.2, psr: 30, fy: 1 }, AIXT: { g: 0.05, psr: 3, fy: 2 }, VSTS: { g: 0.08, psr: 0.8, fy: 0 }, SMEN: { g: 0.12, psr: 1.2, fy: 1 }, ENPH: { g: 0.05, psr: 3.5, fy: 2 }, PLUG: { g: 0.2, psr: 2.2, fy: 0 }, NELH: { g: 0.15, psr: 4, fy: 1 }, BNTX: { g: -0.1, psr: 8, fy: 2 }, MODR: { g: -0.15, psr: 4.5, fy: 0 }, VRTX: { g: 0.1, psr: 10, fy: 1 }, QIAG: { g: 0.05, psr: 4.5, fy: 2 }, EVTC: { g: 0.08, psr: 1.6, fy: 0 },
+  SFWN: { g: 0.08, psr: 2.6, fy: 0 }, KRNS: { g: 0.2, psr: 4.0, fy: 1 }, STRX: { g: 0.05, psr: 1.8, fy: 2 }, SLTW: { g: 0.04, psr: 1.2, fy: 0 }, ELMR: { g: 0.07, psr: 2.0, fy: 1 }, JNOP: { g: 0.06, psr: 1.4, fy: 2 }, PFVK: { g: 0.05, psr: 1.5, fy: 0 }, HDDM: { g: -0.02, psr: 0.2, fy: 1 }, HKLB: { g: 0.03, psr: 0.6, fy: 2 }, ELRD: { g: 0.02, psr: 0.25, fy: 0 }, GRNL: { g: 0.06, psr: 1.3, fy: 1 }, FLTS: { g: 0.04, psr: 0.8, fy: 2 }, BRGQ: { g: 0.02, psr: 0.9, fy: 0 }, FNKL: { g: 0.03, psr: 0.8, fy: 1 }, CMPG: { g: 0.05, psr: 1.1, fy: 2 }, LBLM: { g: 0.09, psr: 2.3, fy: 0 }, BVRS: { g: 0.25, psr: 4.5, fy: 1 }, GRKF: { g: 0.04, psr: 0.4, fy: 2 }, KRNW: { g: 0.04, psr: 1.0, fy: 0 }, SDCH: { g: 0.02, psr: 0.6, fy: 1 }, ALPW: { g: 0.03, psr: 2.2, fy: 2 }, STBL: { g: 0.02, psr: 0.7, fy: 0 }, KBFK: { g: 0.02, psr: 1.6, fy: 1 }, HHLF: { g: 0.02, psr: 7.5, fy: 2 }, WSCD: { g: 0.1, psr: 8.0, fy: 0 }, NMTB: { g: 0.12, psr: 9.0, fy: 1 }, HSNS: { g: 0.18, psr: 1.8, fy: 2 }, TLNV: { g: 0.05, psr: 0.5, fy: 0 }, FLMO: { g: 0.05, psr: 1.7, fy: 1 }, PUMO: { g: 0.04, psr: 0.5, fy: 2 }, GRHM: { g: 0.06, psr: 1.0, fy: 0 }, ENKV: { g: 0.08, psr: 5.0, fy: 1 }, LEXW: { g: 0.03, psr: 6.5, fy: 2 }, WCKL: { g: 0.01, psr: 0.8, fy: 0 }, VRNT: { g: 0.03, psr: 0.6, fy: 1 }, HLMN: { g: 0.04, psr: 0.85, fy: 2 }, SXTA: { g: 0.07, psr: 0.9, fy: 0 }
 };
 export const STORY = {
   MVDA: 'Gegründet von einer Gamerin, die Grafikkarten zu besseren Taschenrechnern umbaute. Heute laufen fast alle KI-Rechenzentren auf Mvidia-Chips – die Lieferzeiten betragen Monate.',
@@ -420,7 +460,8 @@ export const COMPANY_SENS = {
   MODR: { home: "us", exp: 0.4, sc: 0.2 },
   VRTX: { home: "us", exp: 0.4, sc: 0.2 },
   QIAG: { home: "eu", exp: 0.8, sc: 0.3 },
-  EVTC: { home: "eu", exp: 0.75, sc: 0.2 }
+  EVTC: { home: "eu", exp: 0.75, sc: 0.2 },
+  SFWN: { home: "eu", exp: 0.15, sc: 0.05 }, KRNS: { home: "eu", exp: 0.25, sc: 0.05 }, STRX: { home: "eu", exp: 0.6, sc: 0.05 }, SLTW: { home: "eu", exp: 0.85, sc: 0.4 }, ELMR: { home: "eu", exp: 0.75, sc: 0.5 }, JNOP: { home: "eu", exp: 0.65, sc: 0.3 }, PFVK: { home: "eu", exp: 0.75, sc: 0.3 }, HDDM: { home: "eu", exp: 0.8, sc: 0.4 }, HKLB: { home: "eu", exp: 0.3, sc: 0.2 }, ELRD: { home: "eu", exp: 0.6, sc: 0.5 }, GRNL: { home: "eu", exp: 0.4, sc: 0 }, FLTS: { home: "eu", exp: 0.05, sc: 0 }, BRGQ: { home: "eu", exp: 0.1, sc: 0.2 }, FNKL: { home: "eu", exp: 0.45, sc: 0.6 }, CMPG: { home: "eu", exp: 0.5, sc: 0.05 }, LBLM: { home: "eu", exp: 0.7, sc: 0.3 }, BVRS: { home: "eu", exp: 0.6, sc: 0.2 }, GRKF: { home: "eu", exp: 0.3, sc: 0.3 }, KRNW: { home: "eu", exp: 0.65, sc: 0.1 }, SDCH: { home: "eu", exp: 0.6, sc: 0.4 }, ALPW: { home: "eu", exp: 0.2, sc: 0.05 }, STBL: { home: "eu", exp: 0, sc: 0.2 }, KBFK: { home: "eu", exp: 0, sc: 0.1 }, HHLF: { home: "eu", exp: 0, sc: 0 }, WSCD: { home: "eu", exp: 0.2, sc: 0.05 }, NMTB: { home: "eu", exp: 0.6, sc: 0.05 }, HSNS: { home: "eu", exp: 0.55, sc: 0.3 }, TLNV: { home: "eu", exp: 0.6, sc: 0 }, FLMO: { home: "eu", exp: 0.3, sc: 0.4 }, PUMO: { home: "eu", exp: 0.75, sc: 0.8 }, GRHM: { home: "eu", exp: 0.65, sc: 0.3 }, ENKV: { home: "eu", exp: 0.4, sc: 0.2 }, LEXW: { home: "eu", exp: 0, sc: 0 }, WCKL: { home: "eu", exp: 0.75, sc: 0.3 }, VRNT: { home: "eu", exp: 0.1, sc: 0.1 }, HLMN: { home: "eu", exp: 0.7, sc: 0.5 }, SXTA: { home: "eu", exp: 0.5, sc: 0.2 }
 };
 export const sensOf = x => Object.assign({ home: 'eu', exp: 0.4, sc: 0.3 }, SECTOR_SENS[x.sector] || { rate: 0.5, infl: 0, cyc: 1 }, COMPANY_SENS[x.id] || {}, x.sens || {});
 export const REGION = { eu: 'Europa', us: 'USA', asia: 'Fernost' };
