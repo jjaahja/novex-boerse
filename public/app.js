@@ -1,10 +1,12 @@
 // NOVEX Börse – Browser-Einstieg: Anmeldung, Live-Verbindung, Navigation, Ereignisse
 import { BUILD } from './version.js';
 import { unpackSeries } from './pack.js';
-import { S, E, $, esc, toast, getJSON, post, actions, inputs, changes, setRefresh, berlinNow, act, setHolds, putHold } from './ui/store.js';
+import { S, E, $, esc, noteVisit, toast, getJSON, post, actions, inputs, changes, setRefresh, berlinNow, act, setHolds, putHold } from './ui/store.js';
 import { togglePop, hidePop } from './ui/glossary.js';
 import { hover } from './ui/chart.js';
 import * as Palette from './ui/palette.js';
+import * as Nav from './ui/nav.js';
+import * as Theme from './ui/theme.js';
 import * as Home from './ui/views/home.js';
 import * as Markets from './ui/views/markets.js';
 import * as Detail from './ui/views/detail.js';
@@ -27,22 +29,26 @@ import './ui/minigame.js'; // Deep Work: registriert actions.mgopen
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
 S.toast = toast; S.berlin = berlinNow;
-const More = {
-  render: () => `<div class="stack" style="gap:16px"><h1 class="h1">Mehr</h1><div class="rows">${[['pulse', 'Pulse', 'Thesen, Calls und Whale-Moves – der Social Feed der Börse'], ['ventures', 'Ventures', 'Dein eigenes Startup – von der Garage bis zur Börse'], ['bank', 'Meine Bank', 'Geschäftsbank, Research, eigene ETFs und Zertifikate, Investment Banking'], ['makro', 'Makro', 'Konjunktur, Inflation, Zinsen, Zölle und Politik'], ['firmen', 'Unternehmen', 'Beteiligungen, Übernahmen und eigene Firmen'], ['holding', 'Holdings', 'Eigene Holding-Gesellschaften mit eigenem Depot – ab Stufe Börsenlegende'], ['spieler', 'Spieler', 'Kennzahlen der Mitspieler: Vermögen, Rendite, Startups, Pulse'], ['fortschritt', 'Fortschritt', 'Stufen, Erfolge, Rangliste, Lizenzen'], ['casino', 'Casino', 'Roulette und Blackjack mit Mitspielern – zählt nicht in Liga und Rendite'], ...(Admin.showAdmin() ? [['admin', 'Admin-Konsole', 'Spieler, Startups, Banken, Markt, Monitoring, Einstellungen']] : [])].map(([k, l, d]) => `<button class="r noav" data-go="${k}"><span><span class="nm" style="display:block">${l}</span><span class="sub" style="display:block">${d}</span></span><span></span><span class="val">›</span></button>`).join('')}</div></div>`,
-  update() { }
-};
-const VIEWS = { home: Home, markt: Markets, ventures: Venture, makro: Macro, news: News, pulse: Pulse, bank: Bank, admin: Admin, konto: Account, firmen: Companies, holding: Holdings, fortschritt: Progress, spieler: Players, casino: Casino, mehr: More };
-const ICON = {
-  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
-  markt: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
-  news: '<path d="M5 5h11v14H6a1 1 0 0 1-1-1z"/><path d="M16 9h3v9a1 1 0 0 1-1 1h-2M8 9h5M8 12h5M8 15h3"/>',
-  konto: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
-  fortschritt: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
-  mehr: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
-};
-const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['holding', 'Holdings'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['casino', 'Casino'], ['admin', 'Admin']];
-const SYS = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse' }; // Kennfarbe je Spielsystem (Punkt in der Navigation)
-const BNAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['news', 'News'], ['konto', 'Konto'], ['mehr', 'Mehr']];
+const More = { render: () => Nav.hubHTML(), update() { } };
+/* ---------- Ansichten registrieren (zentrale NAV-Konfiguration: siehe ui/nav.js) ----------
+   Weitere Ansichten: Nav.registerView(key, {label, desc, group, mod, show, badge, zone, sys}) – kein Eingriff in app.js nötig. */
+const bonusBadge = () => !!S.A && S.A.bonus.day !== dayStart(berlinNow());
+Nav.registerView('home', { label: 'Übersicht', desc: 'Cockpit mit Vermögen, Depot und nächsten Schritten', group: 'home', mod: Home });
+Nav.registerView('markt', { label: 'Markt', desc: 'Aktien, ETFs, Anleihen, Rohstoffe, Devisen, Hebelprodukte', group: 'markt', mod: Markets, zone: 'mkt', sys: 'mkt' });
+Nav.registerView('konto', { label: 'Konto', desc: 'Depot, Verrechnungskonto, Kredite, Sparpläne, Steuern', group: 'markt', mod: Account });
+Nav.registerView('ventures', { label: 'Ventures', desc: 'Dein eigenes Startup – von der Garage bis zur Börse', group: 'ventures', mod: Venture, zone: 'ven', sys: 'ven' });
+Nav.registerView('firmen', { label: 'Unternehmen', desc: 'Beteiligungen, Übernahmen und eigene Firmen', group: 'ventures', mod: Companies, zone: 'ven' });
+Nav.registerView('holding', { label: 'Holdings', desc: 'Eigene Holding-Gesellschaften mit eigenem Depot', group: 'ventures', mod: Holdings, zone: 'ven', show: () => Holdings.showHold() });
+Nav.registerView('bank', { label: 'Bank', desc: 'Geschäftsbank, Research, eigene ETFs und Zertifikate', group: 'bank', mod: Bank, zone: 'bank', sys: 'bank', show: () => Bank.showBank(S.A) });
+Nav.registerView('makro', { label: 'Makro', desc: 'Konjunktur, Inflation, Zinsen, Zölle und Politik', group: 'macro', mod: Macro, zone: 'mac', sys: 'mac' });
+Nav.registerView('news', { label: 'News', desc: 'Marktberichte, Quartalszahlen, Gerüchte', group: 'macro', mod: News });
+Nav.registerView('pulse', { label: 'Pulse', desc: 'Thesen, Calls und Whale-Moves – der Social Feed', group: 'social', mod: Pulse, zone: 'pulse', sys: 'pulse', badge: () => S.A ? E.inboxUnread(S.A) : 0 });
+Nav.registerView('spieler', { label: 'Spieler', desc: 'Kennzahlen der Mitspieler: Vermögen, Rendite, Startups', group: 'social', mod: Players, zone: 'game' });
+Nav.registerView('fortschritt', { label: 'Fortschritt', desc: 'Stufen, Erfolge, Rangliste, Lizenzen, Darstellung', group: 'game', mod: Progress, zone: 'game', badge: bonusBadge });
+Nav.registerView('casino', { label: 'Casino', desc: 'Roulette und Blackjack – zählt nicht in Liga und Rendite', group: 'game', mod: Casino, zone: 'game' });
+Nav.registerView('admin', { label: 'Admin-Konsole', desc: 'Spieler, Startups, Banken, Markt, Monitoring', group: 'game', mod: Admin, show: () => Admin.showAdmin() });
+Nav.registerView('mehr', { label: 'Mehr', group: 'home', mod: More, hidden: true });
+const VIEWS = new Proxy({}, { get: (_, k) => Nav.viewMod(k), has: (_, k) => Nav.hasView(k) });
 let WS = null, wsRetry = 1000, hideTimer = null, loading = false;
 
 /* ---------- Navigation ---------- */
@@ -55,7 +61,7 @@ export function go(route) {
   if (!isDetail(route) && route !== S.UI.route) S.UI.back = route;
   if (isDetail(route) && !isDetail(S.UI.route)) S.UI.back = S.UI.route;
   if (from === 'casino' && route !== 'casino') Casino.casinoLeave(); // Tisch verlassen (laufende Hand: automatisch Stand)
-  S.UI.route = route; hover.id = null; hover.a = null; hidePop(); S.qa = null;
+  S.UI.route = route; Nav.closeMenus(); if (!isDetail(route) && route !== 'mehr') noteVisit(route); hover.id = null; hover.a = null; hidePop(); S.qa = null;
   // Detailansichten bekommen einen eigenen Verlaufseintrag: „Zurück“ im Browser oder am Handy führt zur Liste zurück
   try { if (location.hash.slice(1) !== route) { if (isDetail(route) && !isDetail(from)) history.pushState(null, '', '#' + route); else history.replaceState(null, '', '#' + route); } } catch { }
   buildView();
@@ -63,15 +69,9 @@ export function go(route) {
   window.scrollTo(0, back ? S.scrollPos[route] : 0);
 }
 S.go = go;
-function navHTML(bottom) {
-  const r = S.UI.route, act0 = isDetail(r) ? S.UI.back : r, badge = S.A && S.A.bonus.day !== dayStart(berlinNow()), pn = E.inboxUnread(S.A);
-  const active = bottom && ['ventures', 'makro', 'firmen', 'holding', 'spieler', 'fortschritt', 'casino', 'bank', 'admin'].includes(act0) ? 'mehr' : bottom && act0 === 'pulse' ? 'news' : act0;
-  return (bottom ? BNAV : NAV).filter(([k]) => (k !== 'bank' || Bank.showBank(S.A)) && (k !== 'holding' || Holdings.showHold()) && (k !== 'admin' || Admin.showAdmin())).map(([k, l]) => `<button data-go="${k}" class="${active === k ? 'on' : ''}" ${!bottom && SYS[k] ? `data-sys="${SYS[k]}" ` : ''}${active === k ? 'aria-current="page"' : ''}>${bottom ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>` : ''}${l}${(k === 'fortschritt' || (bottom && k === 'mehr')) && badge ? '<span class="badge" aria-label="Tagesbonus verfügbar"></span>' : ''}${(k === 'pulse' || (bottom && k === 'news')) && pn ? `<span class="pcnt" aria-label="${pn} neue Interaktionen">+${pn > 9 ? '9' : pn}</span>` : ''}</button>`).join('');
-}
-function buildNav() { $('#tabs').innerHTML = navHTML(false); $('#bnav').innerHTML = navHTML(true); }
-// Zone je Spielsystem (Broker Plus): tönt Kopfband, aktiven Reiter und Umschalter; Fortschritt bekommt den Spielbrett-Stil
-const ZONE = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse', firmen: 'ven', holding: 'ven', fortschritt: 'game', spieler: 'game', casino: 'game' };
-const zoneOf = r => r.startsWith('i-') || r.startsWith('p-') ? 'mkt' : ZONE[r] || '';
+function buildNav() { $('#tabs').innerHTML = Nav.topHTML(); $('#bnav').innerHTML = Nav.bottomHTML(); }
+S.navRefresh = buildNav;
+const zoneOf = r => Nav.isDetail(r) ? 'mkt' : Nav.zoneOf(r);
 function buildView() {
   buildNav(); const r = S.UI.route, v = $('#view'), z = zoneOf(r), de = document.documentElement;
   if ((de.dataset.zone || '') !== z) { if (z) de.dataset.zone = z; else delete de.dataset.zone; }
@@ -203,7 +203,7 @@ export async function ensureHist(id) {
   finally { histLoading.delete(id); }
 }
 S.ensureHist = ensureHist;
-Palette.init({ nav: NAV.filter(n => n[0] !== 'admin'), go: r => { if (Order.isOpenSheet()) Order.close(); go(r); }, order: (id, side, pre) => Order.openOrder(id, side, pre) });
+Palette.init({ nav: () => Nav.navList(false), go: r => { if (Order.isOpenSheet()) Order.close(); go(r); }, order: (id, side, pre) => Order.openOrder(id, side, pre) });
 
 /* ---------- Anmeldung ---------- */
 function showAuth() {
@@ -295,7 +295,7 @@ async function start() {
   Notify.catchUp();
 }
 (async function init() {
-  setSave(); setPro(); try { const th = localStorage.getItem('novex-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch { }
+  setSave(); setPro();
   const r = await getJSON('/api/session');
   if (r.status !== 200) { $('#view').innerHTML = '<div class="auth"><h1 class="h1">NOVEX</h1><p class="err">Der Server ist gerade nicht erreichbar. Bitte später noch einmal versuchen.</p></div>'; return; }
   if (!r.data.user) { showAuth(); return; }

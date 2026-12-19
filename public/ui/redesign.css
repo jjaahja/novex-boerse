@@ -1,0 +1,46 @@
+/* NOVEX Redesign (Phase 6) – lädt NACH dem Inline-Stil in index.html und überschreibt gezielt.
+   Neue Komponenten und Themes stehen hier, nicht in index.html. Regeln: siehe DESIGN.md im Repo-Root. */
+
+/* ===== Navigation: Top-Leiste mit Gruppen-Dropdowns ===== */
+.tabs{overflow:visible;gap:4px;align-items:center}
+.ng{position:relative;flex:none}
+.ng-btn{background:none;border:0;padding:8px 13px;border-radius:999px;color:var(--fg2);font-weight:500;font-size:14px;position:relative;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ng-btn:hover,.ng.open .ng-btn{color:var(--fg);background:var(--bg2)}
+.ng-btn.on{background:var(--bg2);color:var(--fg)}
+.ng-btn[data-sys]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--sys);order:-1}
+.ng-btn.on[data-sys]{background:color-mix(in srgb,var(--sys) 13%,var(--bg2))}
+.ng-btn .chev{opacity:.55;transition:transform .15s}
+.ng.open .chev{transform:rotate(180deg)}
+.tabs .ng-btn .badge{top:4px;right:2px}
+.ng-menu{display:none;position:absolute;left:0;top:calc(100% + 6px);min-width:280px;background:var(--bg);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--pop);padding:6px;z-index:50}
+.ng.open .ng-menu{display:block;animation:ngin .12s ease-out}
+@keyframes ngin{from{opacity:0;transform:translateY(-4px)}}
+.ng-menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;border-radius:9px;padding:9px 12px;position:relative}
+.ng-menu button:hover,.ng-menu button:focus-visible{background:var(--bg2)}
+.ng-menu button.on{background:color-mix(in srgb,var(--sys,var(--fg)) 11%,var(--bg2))}
+.ng-t{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ng-t b{font-weight:600;font-size:14px}
+.ng-t small{font-size:12px;color:var(--fg2);line-height:1.35;white-space:normal}
+.ng-menu .pcnt{position:static;margin:0}
+.ng-menu .badge{position:static;width:7px;height:7px;flex:none}
+.ng:last-child .ng-menu,.ng:nth-last-child(2) .ng-menu{left:auto;right:0}
+@media (max-width:1500px){.status .stl{display:none}.status{gap:10px}.hdr-in{gap:18px}}
+@media (max-width:1320px){.status .clk{display:none}.ng-btn{padding:8px 10px;font-size:13.5px}.hdr-in{gap:14px}.me{max-width:140px}}
+@media (max-width:980px){.ng-btn{padding:8px 8px}.me{max-width:120px}}
+@media (max-width:760px){.tabs{display:none}}
+.pro .ng-btn.on,.pro .ng-btn.on[data-sys]{background:var(--pro);color:var(--profg)}
+
+/* ===== Hub „Mehr“ (mobil) ===== */
+.hub{gap:22px}
+.hub-h{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--fg2)}
+.hub-h i{width:8px;height:8px;border-radius:50%;background:var(--sys,var(--mute))}
+.hub-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.hub-t{position:relative;display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--bg);border:1px solid var(--line2);border-left:3px solid var(--sys,var(--line2));border-radius:12px;padding:12px 14px;min-height:76px}
+.hub-t:active{background:var(--bg2)}
+.hub-n{font-weight:600;font-size:15px}
+.hub-d{font-size:12px;line-height:1.35;color:var(--fg2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hub-t .badge{position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--up)}
+.hub-t .pcnt{position:absolute;top:8px;right:8px;margin:0}
+@media (min-width:640px){.hub-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tabs .ng-menu[data-sys]::after{content:none}
+.tabs .ng-btn[data-sys]::after{margin-left:0;vertical-align:0}
