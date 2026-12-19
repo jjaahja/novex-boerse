@@ -86,7 +86,13 @@ export function setBank(A, b) {
 export function bankCapital(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const amt = Number(b.amt); if (!(amt > 0)) return 'Bitte einen Betrag eingeben.';
   const P = ENV.payee ? ENV.payee(A, 'b') : A; // gehört die Bank einer Holding, zahlt bzw. empfängt die Holding
-  if (b.dir === 'in') { if (amt > (P === A ? A.cash : Math.max(0, availCash(P, null, true))) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben.` : 'Nicht genug Guthaben.'; P.cash -= amt; k.cet1 += amt; k.cbRes += amt; book(P, 'venture', -amt, `Kapitalerhöhung ${k.nm}`); if (k.run) { k.run = Math.max(0, k.run - 1); } }
+  if (b.dir === 'in') { if (amt > (P === A ? A.cash : Math.max(0, availCash(P, null, true))) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben.` : 'Nicht genug Guthaben.';
+    // Kernkapital darf nicht aus Krediten stammen: offene Privatkredite (auch Organkredite der eigenen Bank) mindern das einzahlbare Guthaben.
+    // Sonst ließe sich Kapital im Kreis schöpfen: Organkredit aufnehmen → als Kapitalerhöhung einzahlen → größeren Organkredit aufnehmen …
+    const debt = [A, P].filter((x, i, a) => a.indexOf(x) === i).reduce((s, x) => s + (x.bl || []).reduce((t, l) => t + (l.amt || 0), 0), 0);
+    const free = (P === A ? A.cash : Math.max(0, availCash(P, null, true))) - debt;
+    if (debt > 0 && amt > free + 1e-6) return `Kernkapital darf nicht aus Krediten stammen: Du hast ${fmtE(debt, 0)} offene Privatkredite${(A.bl || []).some(l => l.own) ? ' (inkl. Organkredit)' : ''}. Einzahlbar sind höchstens ${fmtE(Math.max(0, free), 0)} – erst tilgen.`;
+    P.cash -= amt; k.cet1 += amt; k.cbRes += amt; book(P, 'venture', -amt, `Kapitalerhöhung ${k.nm}`); if (k.run) { k.run = Math.max(0, k.run - 1); } }
   else { const after = Object.assign({}, k, { cet1: k.cet1 - amt }); if (cet1Ratio(after) < BANK.minCET1 + 0.02) return `Die CET1-Quote muss danach über ${fmt((BANK.minCET1 + 0.02) * 100, 1)} % bleiben.`; if (amt > k.cbRes - BANK.minRes * k.dep) return 'Dafür fehlt Zentralbankgeld (Liquidität).';
     k.cet1 -= amt; k.cbRes -= amt; P.cash += amt; book(P, 'venture', amt, `Dividende ${k.nm}`); }
   if (P !== A) ENV.dirty(P); ENV.dirty(A); return null;
