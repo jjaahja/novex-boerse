@@ -58,6 +58,7 @@ export function render() {
     <section class="sec"><h2>Markt heute</h2><div id="h-mkt"></div></section>
   </aside></div>`;
 }
+const fm = (v, d = 2) => E.fmtMoney(v, d, 1e9);
 export function update() {
   const A = S.A, M = E.M, T = totals(A), U = S.UI;
   const cel = S.celebrate && Date.now() - S.celebrate.t < 60000 ? S.celebrate : null;
@@ -65,7 +66,7 @@ export function update() {
   const core = coreMode(A, T), side = hasSide(A, T), mk = side ? (core ? 'c' : 't') : '';
   const hm = $('#h-mode'); if (hm.dataset.k !== mk) { hm.dataset.k = mk; hm.innerHTML = side ? `<span class="seg sm h-mode" role="group" aria-label="Ansicht"><button data-a="hcore" data-v="" class="${core ? '' : 'on'}" aria-pressed="${!core}">Gesamt</button><button data-a="hcore" data-v="1" class="${core ? 'on' : ''}" aria-pressed="${core}">Nur Portfolio</button></span>` : '';
     $('#h-lbl').innerHTML = core ? `Portfolio ohne Startup & Bank ${info('coreret')}` : `Nettovermögen ${info('networth')}`; }
-  flap($('#h-total'), fmtE(core ? E.coreValue(T) : T.total));
+  flap($('#h-total'), E.fmtMoney(core ? E.coreValue(T) : T.total, 2, 1e11));
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
@@ -79,11 +80,11 @@ export function update() {
   if (core) { const c = s.filter(p => p[4] > 0); if (c.length) drawChart($('#pchart'), c.map(p => [p[0], p[4], 0, 0, p[4]]), { cmp: U.cmp ? c.filter(p => p[3]).map(p => [p[0], p[3]]) : null, pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' }); }
   else if (U.cmp) drawChart($('#pchart'), s.map(p => [p[0], p[2] || p[1], 0, 0, p[2] || p[1]]), { cmp: s.filter(p => p[3]).map(p => [p[0], p[3]]), pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' });
   else drawChart($('#pchart'), s.map(p => [p[0], p[1], p[1], p[1], p[1]]), { digits: 2, daily: U.pRange === 'Max' || U.pRange === '1M', fmtV: v => fmtE(v) });
-  $('#h-figs').innerHTML = `<div><span class="label">Depot ${info('invested')}</span><b>${fmtE(T.invested)}</b><span class="small fg2">Aktien, ETFs, Anleihen, Hebel</span></div>
-    <div><span class="label">Verrechnungskonto ${info('cash')}</span><b class="${T.cash < 0 ? 'dn' : ''}">${fmtE(T.cash)}</b><span class="small fg2">${T.cash < 0 ? 'Wertpapierkredit genutzt' : `+ ${fmtE(T.dep + T.fxv, 0)} Festgeld & Währung`}</span></div>
-    ${T.pe > 0 || A.pe.length ? `<div><span class="label">Beteiligungen ${info('evmult')}</span><b>${fmtE(T.pe, 0)}</b><span class="small fg2">${A.pe.length} eigene${A.pe.length === 1 ? 's Unternehmen' : ' Unternehmen'}</span></div>` : ''}
-    ${T.vent > 0 ? `<div><span class="label">Startup (illiquide) ${info('liqdisc')}</span><b>${fmtE(T.vent, 0)}</b><span class="small fg2">liquide: ${fmtE(T.liquid, 0)}</span></div>` : ''}
-    ${T.debt > 0 ? `<div><span class="label">Kredite ${info('credit')}</span><b class="dn">−${fmtE(T.debt, 0)}</b><span class="small fg2">${T.loans > 0 ? 'inkl. Unternehmenskredit' : 'Wertpapierkredit'}</span></div>` : `<div><span class="label">Stufe ${info('tier')}</span><b class="txt">${esc(TIERS[A.tier || 0].name)}</b></div>`}`;
+  $('#h-figs').innerHTML = `<div><span class="label">Depot ${info('invested')}</span><b>${fm(T.invested)}</b><span class="small fg2">Aktien, ETFs, Anleihen, Hebel</span></div>
+    <div><span class="label">Verrechnungskonto ${info('cash')}</span><b class="${T.cash < 0 ? 'dn' : ''}">${fm(T.cash)}</b><span class="small fg2">${T.cash < 0 ? 'Wertpapierkredit genutzt' : `+ ${fm(T.dep + T.fxv, 0)} Festgeld & Währung`}</span></div>
+    ${T.pe > 0 || A.pe.length ? `<div><span class="label">Beteiligungen ${info('evmult')}</span><b>${fm(T.pe, 0)}</b><span class="small fg2">${A.pe.length} eigene${A.pe.length === 1 ? 's Unternehmen' : ' Unternehmen'}</span></div>` : ''}
+    ${T.vent > 0 ? `<div><span class="label">Startup (illiquide) ${info('liqdisc')}</span><b>${fm(T.vent, 0)}</b><span class="small fg2">liquide: ${fm(T.liquid, 0)}</span></div>` : ''}
+    ${T.debt > 0 ? `<div><span class="label">Kredite ${info('credit')}</span><b class="dn">−${fm(T.debt, 0)}</b><span class="small fg2">${T.loans > 0 ? 'inkl. Unternehmenskredit' : 'Wertpapierkredit'}</span></div>` : `<div><span class="label">Stufe ${info('tier')}</span><b class="txt">${esc(TIERS[A.tier || 0].name)}</b></div>`}`;
   const ids = Object.keys(A.pos).sort((a, b) => posValue(b, A.pos[b]) - posValue(a, A.pos[a]));
   $('#h-pos').innerHTML = ids.length ? ids.map(id => {
     const x = E.I(id), p = A.pos[id], v = posValue(id, p), g = v - p.cost;

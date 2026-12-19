@@ -1,5 +1,5 @@
 // NOVEX – Admin-Konsole: reine Eingriffsfunktionen (Konten, Startups, Banken, Markt). Aufgerufen nur vom Worker nach Admin-Prüfung.
-import { M, I, clamp, fmt, fmtE, addNews, setWhy, recomputeDerived, normalizeAccount, book, pct, byCls } from './engine.js';
+import { M, I, posValue, extFlow, clamp, fmt, fmtE, addNews, setWhy, recomputeDerived, normalizeAccount, book, pct, byCls } from './engine.js';
 import { shockStocks, startRegime, cbSet } from './events.js';
 import { REGIMES, VENTURE_STAGES } from './data.js';
 import { CRISES } from './venture-ops.js';
@@ -42,9 +42,13 @@ export function adminSet(A, path, value) {
 /* ---------- Position setzen ---------- */
 export function adminPos(A, id, qty) {
   const x = I(id); if (!x || x.cls === 'index') return 'Unbekanntes Wertpapier.'; qty = Number(qty); if (!isFinite(qty) || qty < 0 || qty > 1e12) return 'Ungültige Stückzahl.';
-  if (qty === 0) { delete A.pos[x.id]; return null; }
-  const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }), avg = p.qty > 0 ? p.cost / p.qty : x.price;
-  p.qty = qty; p.cost = qty * avg; return null;
+  const before = A.pos[x.id] ? posValue(x.id, A.pos[x.id]) : 0;
+  if (qty === 0) delete A.pos[x.id];
+  else { const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }), avg = p.qty > 0 ? p.cost / p.qty : x.price; p.qty = qty; p.cost = qty * avg; }
+  // Wertänderung wie eine Einzahlung/Entnahme behandeln, sonst springen Rendite (unitNav) und Wochenliga
+  const d = (qty ? posValue(x.id, A.pos[x.id]) : 0) - before;
+  if (A.tw && isFinite(d) && Math.abs(d) > 0.005) { extFlow(A, d); if (A.week) A.week.flow += d; }
+  return null;
 }
 
 /* ---------- Startup ---------- */

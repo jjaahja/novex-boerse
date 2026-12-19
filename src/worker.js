@@ -55,7 +55,9 @@ function berlinNow() {
   for (const x of BERLIN.formatToParts(new Date(now))) p[x.type] = x.value;
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) + now % 1000;
 }
-const round9 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(9) : v;
+// 9 Stellen reichen für Kurse und Quoten, würden bei Beträgen ab ~1 Mio. € aber Cent und später Euro abschneiden: große Werte behalten 16 Stellen (Cent exakt bis ~9e13 €).
+const round9 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(Math.abs(v) >= 1e6 ? 16 : 9) : v;
+const ADM_CASH_MAX = 9e13; // 16 Stellen: bis hier bleiben Cent beim Speichern erhalten
 const round7 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(7) : v;
 const round8 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(8) : v;
 const utcDay = () => Math.floor(Date.now() / DAY);
@@ -530,12 +532,16 @@ export class Exchange extends DurableObject {
       if (row.id !== A.uid) this.kick(row.id, 'Passwort geändert'); return ok(`Passwort von ${row.name} zurückgesetzt`);
     }
     if (!V) return bad('Zu diesem Spieler gibt es kein Konto.');
-    if (t === 'money') {
-      const amt = E.r2(n(b.amt)); if (!isFinite(amt) || !amt || Math.abs(amt) > 1e9) return bad('Betrag: ungleich 0, höchstens ±1 Mrd. €.');
-      V.cash += amt; E.book(V, 'adm', amt, String(b.why || 'Korrektur durch den Betreiber').slice(0, 80)); this.bank.minted += amt; this.bankDirty = true; V.week.flow += amt; E.extFlow(V, amt);
+    const moneyBook = (V, amt, why) => { // saubere Admin-Buchung: Rendite, Wochenfluss und Geldschöpfung bleiben konsistent
+      V.cash = E.r2(V.cash + amt); E.book(V, 'adm', amt, String(why || 'Korrektur durch den Betreiber').slice(0, 80)); this.bank.minted += amt; this.bankDirty = true; V.week.flow += amt; E.extFlow(V, amt);
       V.hist.unshift({ t: M.t, id: '', nm: 'Betreiber', side: amt > 0 ? 'Gutschrift' : 'Belastung', q: 1, px: Math.abs(amt), amt: Math.abs(amt), fee: 0, pnl: null }); if (V.hist.length > 300) V.hist.length = 300;
-      this.note(V, `${amt > 0 ? 'Gutschrift' : 'Belastung'} durch den Betreiber: ${amt > 0 ? '+' : ''}${E.fmtE(amt)}`, amt > 0 ? 'up' : 'dn');
-      touchAcct(V); return ok(`${row.name}: ${amt > 0 ? '+' : ''}${amt} €`, { cash: V.cash });
+      this.note(V, `${amt > 0 ? 'Gutschrift' : 'Belastung'} durch den Betreiber: ${amt > 0 ? '+' : ''}${E.fmtBig(amt)} €`, amt > 0 ? 'up' : 'dn');
+    };
+    if (t === 'money') {
+      const amt = E.r2(n(b.amt)); if (!isFinite(amt) || !amt || Math.abs(amt) > ADM_CASH_MAX) return bad(`Betrag: ungleich 0, höchstens ±${E.fmtBig(ADM_CASH_MAX)} € je Buchung.`);
+      if (V.cash + amt > ADM_CASH_MAX) return bad(`Bargeld darf ${E.fmtBig(ADM_CASH_MAX)} € nicht übersteigen (darüber sind Zahlen nicht mehr centgenau). Höchstens noch +${E.fmtBig(Math.max(0, ADM_CASH_MAX - V.cash))} € möglich.`);
+      moneyBook(V, amt, b.why);
+      touchAcct(V); return ok(`${row.name}: ${amt > 0 ? '+' : ''}${amt} € (Bargeld jetzt ${V.cash} €)`, { cash: V.cash });
     }
     if (t === 'reset') {
       const cfg = this.cfg(); E.holdLeave(row.id); E.dropPlayer(row.id); this.hotDirty = true;
@@ -544,6 +550,11 @@ export class Exchange extends DurableObject {
       touchAcct(N); return ok(`${row.name} zurückgesetzt`);
     }
     if (t === 'set') {
+      if (String(b.path) === 'cash') { // Bargeld nie roh überschreiben, sondern als Buchung (sonst verzerrt es Rendite und Liga)
+        const to = E.r2(n(b.value)); if (!isFinite(to) || to < 0 || to > ADM_CASH_MAX) return bad(`Bargeld: 0 bis ${E.fmtBig(ADM_CASH_MAX)} €.`);
+        const d = E.r2(to - V.cash); if (d) moneyBook(V, d, 'Bargeld gesetzt durch den Betreiber');
+        touchAcct(V); return ok(`${row.name}.cash: → ${to}`, { v: V.cash });
+      }
       const r = E.adminSet(V, b.path, b.value); if (r.err) return bad(r.err);
       touchAcct(V); return ok(`${row.name}.${String(b.path)}: ${JSON.stringify(r.old)} → ${JSON.stringify(r.v)}`, { v: r.v });
     }

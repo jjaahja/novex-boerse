@@ -59,7 +59,9 @@ export function nextOpenFrom(t) { let d = dayStart(t); if (isTradingDay(d) && t 
 const NF = {};
 export function fmt(n, d = 2) { if (n === null || n === undefined || !isFinite(n)) return '–'; if (!NF[d]) NF[d] = new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }); return NF[d].format(n); }
 export const fmtE = (n, d = 2) => fmt(n, d) + ' €';
-export function fmtBig(n) { const a = Math.abs(n); if (!isFinite(n)) return '–'; if (a >= 1e12) return fmt(n / 1e12, 2) + ' Bio.'; if (a >= 1e9) return fmt(n / 1e9, 2) + ' Mrd.'; if (a >= 1e6) return fmt(n / 1e6, 2) + ' Mio.'; if (a >= 1e4) return fmt(n / 1e3, 1) + ' Tsd.'; return fmt(n, a < 10 && n % 1 ? 2 : 0); }
+// Geldbetrag mit Kurzform ab einer Schwelle (Standard 1 Bio.), damit riesige Beträge in Kacheln und Karten nicht umbrechen
+export const fmtMoney = (n, d = 2, from = 1e12) => Math.abs(n) >= from ? fmtBig(n) + ' €' : fmtE(n, d);
+export function fmtBig(n) { const a = Math.abs(n); if (!isFinite(n)) return '–'; if (a >= 1e18) return fmt(n / 1e18, 2) + ' Trio.'; if (a >= 1e15) return fmt(n / 1e15, 2) + ' Brd.'; if (a >= 1e12) return fmt(n / 1e12, 2) + ' Bio.'; if (a >= 1e9) return fmt(n / 1e9, 2) + ' Mrd.'; if (a >= 1e6) return fmt(n / 1e6, 2) + ' Mio.'; if (a >= 1e4) return fmt(n / 1e3, 1) + ' Tsd.'; return fmt(n, a < 10 && n % 1 ? 2 : 0); }
 export const pct = (n, d = 2) => isFinite(n) ? (n > 0 ? '+' : '') + fmt(n * 100, d) + ' %' : '–';
 const p2 = n => String(n).padStart(2, '0');
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -528,6 +530,7 @@ export function newAccount(uid, name, cash) {
 // Fehlende Felder älterer Konten ergänzen (Migration)
 export function normalizeAccount(A) {
   const d = (k, v) => { if (A[k] === undefined || A[k] === null) A[k] = v; };
+  if (!Number.isFinite(A.cash)) A.cash = 0; // NaN/Infinity würden sonst beim Speichern zu null
   d('fxc', { USD: 0, CHF: 0, GBP: 0 }); d('fxCost', { USD: 0, CHF: 0, GBP: 0 }); d('fxAcc', { USD: 0, CHF: 0, GBP: 0 });
   d('agg', { div: 0, int: 0, cpn: 0, prize: 0, fee: 0, pnl: 0, fx: 0, debt: 0 }); d('flows', []);
   d('drip', false); d('credit', false); d('plans', []); d('deps', []); d('intAcc', 0); d('intMonth', 0);
