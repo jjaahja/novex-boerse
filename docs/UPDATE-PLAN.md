@@ -10,6 +10,10 @@ Entscheidungen des Auftraggebers:
 | Vermögenssteuer | **nur auf das Verrechnungskonto** (freies Cash), nicht auf Depot, Firmen, Bank |
 | Umfang | Bank & Firmen-Perks, Geld-Senken & Endgame, Welt & Events, Mehrspieler-Tiefe |
 | Design | **Komplett-Redesign** |
+| Bestehende Konten | **bleiben reich, kein Reset** (siehe Phase 1, Punkt 4) |
+| Spielerbanken | **echte Einlagen mit Einlagensicherung; jeder Spieler und jedes Startup wählt eine Hausbank** (siehe Phase 2) |
+| Länder-Makro | **verschoben** in ein Folgeupdate |
+| Vermögenssteuer-Freibetrag | **an das Medianvermögen gekoppelt** |
 
 Randbedingungen: Vanilla-JS ohne Build, Cloudflare Free-Plan (Laufzeit heute ~48 % des Tageslimits, jede neue Rechnung im Tick muss billig sein), jede neue Struktur braucht `buildMissing()`-Migration und `BUILD`-Erhöhung in `public/version.js`, Spiellogik läuft identisch im Browser und Worker.
 
@@ -42,7 +46,8 @@ Randbedingungen: Vanilla-JS ohne Build, Cloudflare Free-Plan (Laufzeit heute ~48
 3. **Vermögenssteuer auf das Verrechnungskonto**
    - Progressiv auf freies Cash oberhalb eines Freibetrags (z. B. Staffel je Vielfachem des Medianvermögens), Abrechnung täglich/wöchentlich im `open`-Hook, Ertrag in die Zentralbank-Reserve (`ENV.fee`). Politik kann den Satz verändern (`M.pol.tax` existiert).
    - Wirkung: Cash horten lohnt nicht, Geld muss arbeiten (Depot, Firmen, Bank, Immobilien). Steuersätze und Freibeträge werden mit Simulation kalibriert, nicht geraten.
-4. **Migration bestehender Konten**: siehe offene Punkte.
+4. **Migration bestehender Konten (kein Reset):** Bargeld, Festgeld, Firmen- und Startup-Kassen, Schuldlimits und alle Prämien-/Reserve-Werte einmalig ×100, damit Altspieler nicht gegenüber neuen Konten verarmen. **Wertpapier-Stückzahlen bleiben unverändert**, weil der Aktienmarkt (138 Aktien, Gesamtwert ~3,2e13 €) nicht ×100 wächst; sonst würde `buyRoom` greifen. Gekaufte Firmen (`A.pe`), Startups und Banken behalten ihre Kennzahlen, nur die Kassen werden skaliert. Einmalig über Migrationsschritt in `normalizeAccount` mit Versionsmarke (`A.mig`), vorher Sicherung der Zeilen (Export im Admin). Vor dem Livegang Testlauf auf einer Kopie des Spielstands.
+   - Ungeklärt, wird in der Umsetzung geprüft: Kredite (Lombard, LBO, Startup-/Privatkredite) werden mitskaliert, sonst sind sie sofort getilgt.
 
 ## Phase 2 – Bank & Firmen-Perks (Kern der Ideenliste)
 
@@ -50,14 +55,16 @@ Randbedingungen: Vanilla-JS ohne Build, Cloudflare Free-Plan (Laufzeit heute ~48
    - Finanzen: eigene Beteiligungsbank, senkt Bank-Lizenzschwelle. Energie/Versorger: stabiler Cashflow erhöht Kreditrahmen (`credit.js:82-96`), Preis-Hedging. Pharma: Pipeline mit Patentablauf. Tech/Semi: Kooperation mit eigenem Startup. Telekom/Medien: Reichweiten-Bonus in Pulse. Chemie/Industrie: Zulieferer-Vorteile für Startups. Auto/Konsum: Marken, Leasing. Immobilien: Sicherheit für Bankkredite.
 2. **Bank ↔ Firma verbinden**: Spielerbank finanziert Übernahmen (LBO-Anteil heute „aus dem Nichts“, `ma.js:149`), Firmenkonto bei der Bank, Bank kennt `A.pe`.
 3. **Bank-Ausbau** (`bank.js`, `bank-play.js`, `ui/views/bank.js`): Lizenzen je Geschäftsfeld (Konsortialführung, Verbriefung, Versicherung, Zahlungsverkehr, Custody), Zahlungsverkehr/Wechselgebühren (billig), Leasing, M&A-Beratung, Unternehmensanleihen-Platzierung, schärfere Aufsicht (LCR, Einlagensicherung, ansteckender Bank Run).
-   - **Größere, riskante Blöcke** (nach Phase-2-Kern entscheiden): echte Spielereinlagen bei Spielerbanken (Spieler-gegen-Spieler-Risiko), Versicherungssparte, Bankenübernahme.
+   - **Entschieden: Hausbank-Pflicht und echte Einlagen.** Jeder Spieler und jedes Startup wählt eine Hausbank (KI-Bank oder Spielerbank; Standard: eine KI-Bank, wechselbar mit Wartezeit). Das Verrechnungskonto und Startup-Kassen sind dort Einlagen: Zins nach `dr` der Bank, Bank hat eine echte Verbindlichkeit (`k.cust`), Einlagenmenge hängt an Ruf, Rating und Zinsvorsprung. Zahlungsverkehr und Wechselgebühren fließen an die Hausbank.
+   - **Einlagensicherung:** Fonds aus einer Umlage auf alle Banken (Prozent der Kundeneinlagen, ENV.fee/ENV.collect). Fällt eine Bank, zahlt der Fonds Einlagen bis zu einer Grenze je Kunde (Medianvermögen-gekoppelt), darüber droht Verlust. Bank Run (CET1 < 8,5 % oder Pulse-Gerücht) betrifft echte Kunden; Auszahlungsstopp und Abwicklung brauchen klare UI und Warnungen. Altkonten werden bei der Migration einer KI-Bank zugeordnet.
+   - Weiterhin offen für später: Versicherungssparte (Exploit-Gefahr, braucht Selbstbehalt und Wartezeit) und Bankenübernahme.
 4. Mehr Tiefe für gekaufte Firmen: Standorte, Marke, Personal, Firmen-Ereignisdeck.
 
 ## Phase 3 – Geld-Senken & Endgame
 Immobilienmarkt (neue Klasse `prop`, Bewertung in `totals()`, Lombard-fähig), Auktionshaus (Luxus, Pakete, Startup-Anteile; Gebühr als Sink; ersetzt starren 80 %-Rückkauf), viel mehr Luxus und Prestige (Sportteams, Stiftungen, Museen, Raumfahrt) mit neuen Erfolgsstufen oberhalb 1 Bio., High-Roller-Casino mit mitwachsenden Caps, VIP-Tischen, Jackpot und Lotterie, Broker-Upgrades (Gebühr sinkt gegen dauerhafte Zahlung), Blocktrade/OTC als Ventil für Marktimpact bei Großorders, Kartell-/Machtreaktion des Staates bei Marktdominanz.
 
 ## Phase 4 – Welt & Events
-Event-Pool vervielfachen (Katastrophen, Skandale, Cyberangriffe, Pandemien, Wahlen; heute nur 4 Gerüchte, 11 Sektor-Termine, 11 Policies, 5 Makro-Meldungen), Krisen als Storylines (Staatsschulden-, Banken-, Währungskrise), Rating-Agenturen (Länder, Firmen, Spielerfirmen), Krypto-Klasse mit Regulierungsrisiko, physischer Rohstoffhandel/Futures, Länder-Makro je Region (größter Block, zuletzt und nur wenn Laufzeitbudget reicht).
+Event-Pool vervielfachen (Katastrophen, Skandale, Cyberangriffe, Pandemien, Wahlen; heute nur 4 Gerüchte, 11 Sektor-Termine, 11 Policies, 5 Makro-Meldungen), Krisen als Storylines (Staatsschulden-, Banken-, Währungskrise), Rating-Agenturen (Länder, Firmen, Spielerfirmen), Krypto-Klasse mit Regulierungsrisiko, physischer Rohstoffhandel/Futures, ~~Länder-Makro je Region~~ (verschoben in ein Folgeupdate, belastet das Free-Plan-Laufzeitbudget).
 
 ## Phase 5 – Mehrspieler-Tiefe
 Gilden/Allianzen (auf Holdings-Mitgesellschaftern aufbauen), Übernahme-Abwehr (Giftpille, Weißer Ritter, feindliches Angebot mit Frist, KI-Gegenbieter), Insiderhandel-Aufsicht und Whistleblower (Aufsichts-Score aus `pulse.js` erweitern), Wirtschaftsspionage/Aktivisten, spielbare Zentralbank (Lobbying, Personalien), Optionsstrategien (Straddle, Spreads, Collar), Duell-/Überweisungsgrenzen skalieren.
@@ -83,9 +90,9 @@ Phase 0 → 1 → (2 ∥ 6.1–6.2) → 3 → 6 (Rest) → 4 → 5. Jede Phase a
 - Balance: Bei „Cheat zählt voll mit“ kann ein Admin-Konto Rangliste und Übernahmen dominieren. Der Admin-Log macht es nachvollziehbar, die Vermögenssteuer und die prozentuale Skalierung dämpfen es.
 - Gelände mit Spieler-gegen-Spieler-Verlust (Spielereinlagen, Versicherung) kann Frust erzeugen und wird deshalb als Option am Ende von Phase 2 entschieden.
 
-## Offene Punkte (mit vorgeschlagenem Standard)
-1. Bestehende Konten: **einmalige ×100-Migration** (Vermögen, Cash, Positionen unverändert, nur Reserve/Prämien/Limits skalieren) oder **neue Saison mit Reset**? Vorschlag: neue Saison, weil die Wirtschaft sonst inkonsistent wird.
-2. Anzahl aktiver Spieler (Limit 30) für Gilden/Auktionshaus.
-3. Spielereinlagen bei Spielerbanken und Versicherung (Spieler-gegen-Spieler-Risiko): ja oder nein?
-4. Länder-Makro (größter Block) in dieses Update oder verschieben?
-5. Freibetrag der Vermögenssteuer: fester Betrag oder an das Medianvermögen gekoppelt (Vorschlag)?
+## Entschieden (vorher offen)
+Altkonten bleiben reich (kein Reset, Migration siehe Phase 1.4), Spielereinlagen mit Einlagensicherung und Hausbank-Pflicht auch für Startups, Länder-Makro verschoben, Steuer-Freibetrag am Medianvermögen.
+
+## Noch offen
+1. Anzahl aktiver Spieler (Limit 30) für Gilden/Auktionshaus.
+2. Versicherungssparte und Bankenübernahme: später entscheiden.
