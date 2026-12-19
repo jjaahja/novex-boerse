@@ -17,6 +17,8 @@ Randbedingungen: Vanilla-JS ohne Build, Cloudflare Free-Plan (Laufzeit heute ~48
 
 ## Phase 0 – Fundament: große Zahlen und Admin-Geld (zuerst, alles baut darauf auf)
 
+**Status: umgesetzt (Branch `claude/busy-thompson-nzovuy`).** Erledigt: `round9` speichert große Beträge mit 16 Stellen (Cent exakt bis ~9·10¹³ €), Admin-Geld bis ±9·10¹³ € je Buchung und Konto-Cap 9·10¹³ €, „Bargeld setzen" und „Position setzen" laufen als saubere Buchung (Rendite/Wochenfluss bleiben konsistent), Schnellwahl + Vorschau im Admin, `fmtBig` bis Billiarde/Trillion, `fmtMoney`, Eingabe „Brd./Trio.", NaN-Schutz beim Konto-Laden, Hero/Karten/Chart-Achse für große Zahlen. **Verschoben nach Phase 1:** Tageslimit für Überweisungen (`season.js:100`, gehört zur ×100-Skalierung), Holding-`cash` per `hset` (roh), Anheben der `adminSet`-Deckel (1e15) für Nicht-Geldfelder, Messung der Datenbankzeilengröße.
+
 1. **Admin „Unendlich Geld“** (`src/worker.js:533-539`, `:488`, `public/ui/views/admin.js`, `public/admin.js`)
    - Limit ±1 Mrd. je Aufruf entfernen. Eingabe versteht „3 Mrd“, „5e12“, „1 Bio“.
    - Schnellwahl: 1 Mio / 1 Mrd / 1 Bio / „Max“. Vorschau in Kurzform, Bestätigungsdialog (`confirmRun`), Admin-Log.

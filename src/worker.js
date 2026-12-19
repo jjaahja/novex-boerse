@@ -55,9 +55,9 @@ function berlinNow() {
   for (const x of BERLIN.formatToParts(new Date(now))) p[x.type] = x.value;
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) + now % 1000;
 }
-// 9 Stellen reichen für Kurse und Quoten, würden bei Beträgen ab ~1 Mio. € aber Cent und später Euro abschneiden: große Werte behalten 15 Stellen.
-const round9 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(Math.abs(v) >= 1e6 ? 15 : 9) : v;
-const ADM_CASH_MAX = 9e12; // 15 Stellen: bis hier bleiben Cent beim Speichern erhalten
+// 9 Stellen reichen für Kurse und Quoten, würden bei Beträgen ab ~1 Mio. € aber Cent und später Euro abschneiden: große Werte behalten 16 Stellen (Cent exakt bis ~9e13 €).
+const round9 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(Math.abs(v) >= 1e6 ? 16 : 9) : v;
+const ADM_CASH_MAX = 9e13; // 16 Stellen: bis hier bleiben Cent beim Speichern erhalten
 const round7 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(7) : v;
 const round8 = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(8) : v;
 const utcDay = () => Math.floor(Date.now() / DAY);

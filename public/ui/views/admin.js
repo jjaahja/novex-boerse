@@ -67,7 +67,7 @@ function detailHTML() {
     </div></section>
     ${A && A.venture ? ventHTML(A.venture) : ''}${A && A.bk ? bankHTML(A.bk) : ''}${A ? treeHTML(A) : ''}`;
 }
-const ADM_MAX = 9e12; // Server begrenzt identisch: bis hier bleiben Cent beim Speichern erhalten
+const ADM_MAX = 9e13; // Server begrenzt identisch: bis hier bleiben Cent beim Speichern erhalten
 actions.adq = el => { const inp = $('#ad-amt'); if (!inp) return; const cash = AD.info ? AD.info.cash : 0, v = el.dataset.v === 'max' ? Math.max(0, ADM_MAX - cash) : Number(el.dataset.v); inp.value = String(Math.round(v * 100) / 100).replace('.', ','); prevAmt(); };
 const prevAmt = () => { const p = $('#ad-prev'), a = num('ad-amt'); if (p) p.textContent = isFinite(a) && a ? `= ${a > 0 ? '+' : '−'}${E.fmtBig(Math.abs(a))} €${AD.info && AD.info.cash + a > ADM_MAX ? ' · über dem Limit' : ''}` : ''; };
 inputs['ad-amt'] = prevAmt;

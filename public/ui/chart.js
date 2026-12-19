@@ -18,7 +18,8 @@ export function drawChart(cv, bars, o = {}) {
   if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css();
   g.font = `12px ${C.f}`;
   if (!bars.length) { g.fillStyle = C.mute; g.fillText('Noch keine Kursdaten', 4, 20); return; }
-  const padR = 58, padT = 10, padB = 22, pw = W - padR, ph = H - padT - padB, n = bars.length;
+  let bigY = false; if (!o.cmp && !o.pct) for (const b of bars) if (Math.abs(b[4]) >= 1e6 || Math.abs(b[2]) >= 1e6) { bigY = true; break; }
+  const padR = bigY ? 76 : 58, padT = 10, padB = 22, pw = W - padR, ph = H - padT - padB, n = bars.length;
   // Vergleichsmodus: beide Reihen in % ab Start
   const base = bars[0][4], cmp = o.cmp && o.cmp.length > 1 ? o.cmp : null, cbase = cmp ? cmp[0][1] : 1;
   const yv = b => cmp || o.pct ? b[4] / base - 1 : b[4];
