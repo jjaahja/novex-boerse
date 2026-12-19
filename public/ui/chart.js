@@ -18,23 +18,29 @@ export function drawChart(cv, bars, o = {}) {
   if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css();
   g.font = `12px ${C.f}`;
   if (!bars.length) { g.fillStyle = C.mute; g.fillText('Noch keine Kursdaten', 4, 20); return; }
-  const padR = 58, padT = 10, padB = 22, pw = W - padR, ph = H - padT - padB, n = bars.length;
+  let padR = 58; const padT = 10, padB = 22, ph = H - padT - padB, n = bars.length; let pw = W - padR;
   // Vergleichsmodus: beide Reihen in % ab Start
   const base = bars[0][4], cmp = o.cmp && o.cmp.length > 1 ? o.cmp : null, cbase = cmp ? cmp[0][1] : 1;
-  const yv = b => cmp || o.pct ? b[4] / base - 1 : b[4];
+  // Log-Achse (nur Linie ohne Vergleich/Prozent/Kerzen): Werte werden logarithmiert, Hilfslinien liegen bei 1·2·5 je Zehnerpotenz
+  const lg = !!o.log && !cmp && !o.pct && !o.candle && bars.every(b => b[4] > 0), tv = v => lg ? Math.log(v) : v;
+  const yv = b => cmp || o.pct ? b[4] / base - 1 : tv(b[4]);
   let hi = -Infinity, lo = Infinity;
   for (const b of bars) { const h = o.candle && !cmp ? b[2] : yv(b), l = o.candle && !cmp ? b[3] : yv(b); if (h > hi) hi = h; if (l < lo) lo = l; }
   if (cmp) for (const c of cmp) { const v = c[1] / cbase - 1; if (v > hi) hi = v; if (v < lo) lo = v; }
   // Linien einbeziehen, wenn sie nicht allzu weit weg liegen (sonst Pfeil am Rand)
-  const lines = !cmp && !o.pct && o.lines ? o.lines.filter(l => isFinite(l.v) && l.v > 0) : [];
+  const lines = !cmp && !o.pct && !lg && o.lines ? o.lines.filter(l => isFinite(l.v) && l.v > 0) : [];
   { const span = Math.max(hi - lo, Math.abs(hi) * 0.01); for (const l of lines) if (l.v >= lo - span * 1.5 && l.v <= hi + span * 1.5) { hi = Math.max(hi, l.v); lo = Math.min(lo, l.v); } }
   if (hi - lo < Math.abs(hi) * 1e-6 + 1e-9) { hi += Math.abs(hi) * 0.001 + 1e-6; lo -= Math.abs(lo) * 0.001 + 1e-6; }
   const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
+  if (!cmp && !o.pct) { const smp = v => o.fmtV ? o.fmtV(lg ? Math.exp(v) : v) : fmt(lg ? Math.exp(v) : v, o.digits === undefined ? 2 : o.digits); padR = Math.min(W * 0.3, Math.max(58, Math.max(g.measureText(smp(hi)).width, g.measureText(smp(lo)).width) + 14)); pw = W - padR; } // Beschriftung am rechten Rand nie abschneiden (große Zahlen)
   const sp = pw / Math.max(n - 1, 1), X = i => n === 1 ? pw / 2 : i * sp, Y = v => padT + (hi - v) / (hi - lo) * ph;
   // dezente Hilfslinien
   const st = niceStep((hi - lo) / 3), dd = cmp || o.pct ? 1 : Math.max(0, Math.min(5, -Math.floor(Math.log10(st)) + 1));
   g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.mute; g.textBaseline = 'middle';
-  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : fmt(v, dd), pw + 8, y); }
+  if (lg) { const e0 = Math.floor(Math.log10(Math.exp(lo))) - 1, e1 = Math.ceil(Math.log10(Math.exp(hi))) + 1, ticks = [];
+    for (let e = e0; e <= e1; e++) for (const m of [1, 2, 5]) { const val = m * Math.pow(10, e), t = Math.log(val); if (t >= lo && t <= hi) ticks.push(val); }
+    const every = ticks.length > 6 ? 2 : 1; ticks.forEach((val, k) => { if (k % every) return; const y = Math.round(Y(Math.log(val))) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(o.fmtV ? o.fmtV(val) : fmt(val, 0), pw + 8, y); }); }
+  else for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : fmt(v, dd), pw + 8, y); }
   const last = bars[n - 1][4], ref = o.ref !== undefined ? o.ref : bars[0][1] || base, col = last >= ref ? C.up : C.dn;
   if (o.candle && !cmp) {
     const bw = Math.max(1, Math.min(9, sp * 0.65));
@@ -177,4 +183,24 @@ export function drawFan(cv, hist, fc, o = {}) {
     g.fillStyle = C.bg; g.strokeStyle = C.line2; g.lineWidth = 1; g.beginPath(); g.roundRect ? g.roundRect(bx, 0, bw, 38, 8) : g.rect(bx, 0, bw, 38); g.fill(); g.stroke();
     g.fillStyle = C.fg; g.font = `600 13px ${C.f}`; g.fillText(l1, bx + 10, 16); g.fillStyle = C.mute; g.font = `12px ${C.f}`; g.fillText(l2, bx + 10, 31);
   }
+}
+
+// Gestapelte Fläche (Vermögen nach Quelle): rows [[t, v1, v2, …]], names = CSS-Token-Klassen src0…src7 (Farben aus --src0…)
+export function drawStack(cv, rows, names, o = {}) {
+  if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css(), cs = getComputedStyle(document.documentElement);
+  g.font = `12px ${C.f}`; if (rows.length < 2) return;
+  const padT = 8, padB = 20, ph = H - padT - padB, t0 = rows[0][0], t1 = rows[rows.length - 1][0] || t0 + 1;
+  const sum = r => r.slice(1).reduce((s, v) => s + v, 0); let hi = 0; for (const r of rows) hi = Math.max(hi, sum(r)); hi = hi * 1.05 || 1;
+  const padR = Math.min(W * 0.3, Math.max(58, g.measureText(o.fmtV ? o.fmtV(hi) : fmt(hi, 0)).width + 14)), pw = W - padR;
+  const X = t => (t1 > t0 ? (t - t0) / (t1 - t0) : 0) * pw, Y = v => padT + (1 - v / hi) / 1 * ph;
+  g.strokeStyle = C.line; g.fillStyle = C.mute; g.textBaseline = 'middle';
+  const st = niceStep(hi / 3); for (let v = st; v < hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(o.fmtV ? o.fmtV(v) : fmt(v, 0), pw + 8, y); }
+  const nS = rows[0].length - 1, acc = rows.map(() => 0);
+  for (let k = 0; k < nS; k++) {
+    const lower = acc.slice(); rows.forEach((r, i) => { acc[i] += r[k + 1]; });
+    if (!rows.some(r => r[k + 1] > 0)) continue;
+    g.beginPath(); rows.forEach((r, i) => i ? g.lineTo(X(r[0]), Y(acc[i])) : g.moveTo(X(r[0]), Y(acc[i]))); for (let i = rows.length - 1; i >= 0; i--) g.lineTo(X(rows[i][0]), Y(lower[i])); g.closePath();
+    g.fillStyle = cs.getPropertyValue('--' + names[k]).trim() || C.fg2; g.globalAlpha = 0.9; g.fill(); g.globalAlpha = 1;
+  }
+  g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(fDate(t0).slice(0, 6), 0, H - 4); g.textAlign = 'right'; g.fillText(fDate(t1).slice(0, 6), pw, H - 4); g.textAlign = 'left';
 }

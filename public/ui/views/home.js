@@ -1,9 +1,11 @@
 // Übersicht: Vermögen, Verlauf, Depot, Termine, Analyse
-import { S, E, esc, sc, pctS, signE, actions, $, act } from '../store.js';
+import { S, E, esc, sc, pctS, signE, actions, $, act, lsGet, lsSet } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
 import { row, upcoming, av } from '../parts.js';
 import { flap } from '../fx.js';
+import * as W from '../widgets.js';
+import { drawStack } from '../chart.js';
 import { phaseTone } from './macro.js';
 const { fmt, fmtE, fmtQty, fmtPx, fDate, fTime, dayStart, DAY, chg, totals, unitNav, posValue, derivValue, derivName, REGIMES, TIERS } = E;
 
@@ -36,32 +38,84 @@ function eqSeries(range) {
 }
 export function render() {
   const U = S.UI;
-  return `<div class="grid2"><div class="stack">
+  return `<div id="h-next"></div><div class="cock-bar"><span class="small fg2" id="h-greet"></span><button class="btn sm ghost" data-a="hcfg" aria-expanded="${!!U.hcfg}">Cockpit anpassen</button></div><div id="h-cfgbox"></div>
+  <div class="grid2"><div class="stack">
     <div id="h-mc"></div><div id="h-co"></div><div id="h-cele"></div>
-    <section class="hero" aria-live="polite">
+    ${W.wd('net', `<section class="hero" aria-live="off">
       <span class="label" id="h-lbl">Nettovermögen ${info('networth')}</span><span id="h-mode"></span>
       <span class="big" id="h-total">–</span>
       <span class="delta" id="h-delta"></span>
     </section>
     <div class="chart-wrap"><canvas id="pchart" class="chart" aria-label="Verlauf deines Vermögens"></canvas></div><p class="note" id="h-empty" hidden>Dein Verlauf startet gerade – der Chart füllt sich mit jedem Handelstag.</p>
-    <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
-    <div class="figs" id="h-figs" style="margin-top:18px"></div>
-    <section class="sec" style="margin-top:8px"><h2>Depot <span class="sp"></span></h2><div class="rows" id="h-pos"></div></section>
-    <div id="h-sh"></div>
-    <section class="sec" id="h-der-sec" hidden><h2>Hebelprodukte ${info('lever')}</h2><div class="rows" id="h-der"></div></section>
+    <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="plog" class="${U.pLog ? 'on' : ''}" aria-pressed="${!!U.pLog}" title="Logarithmische Achse: gleiche Prozentschritte sind gleich hoch – sinnvoll bei starkem Wachstum">Log</button><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
+    <div class="figs" id="h-figs" style="margin-top:18px"></div>`)}
+    ${W.wd('src', `<section class="sec" style="margin-top:8px"><h2>Vermögen nach Quelle <span class="sp"></span></h2><div id="h-src"></div></section>`)}
+    ${W.wd('depot', `<section class="sec" style="margin-top:8px"><h2>Depot <span class="sp"></span></h2><div class="rows" id="h-pos"></div></section>
+    <div id="h-sh"></div>`)}
+    ${W.wd('der', `<section class="sec" id="h-der-sec" hidden><h2>Hebelprodukte ${info('lever')}</h2><div class="rows" id="h-der"></div></section>`)}
   </div>
   <aside class="stack">
     <section class="sec" id="h-bonus" hidden></section>
-    <section class="sec"><h2>Merkliste ${info('watch')}<span class="sp"></span><button class="link small" data-a="mwatch">Alle</button></h2><div class="rows" id="h-watch"></div></section>
-    <section class="sec"><h2>Demnächst</h2><div id="h-up"></div></section>
-    <section class="sec"><h2>Dein Depot unter der Lupe ${info('divers')}</h2><div id="h-an"></div></section>
-    <section class="sec"><h2>Markt heute</h2><div id="h-mkt"></div></section>
+    ${W.wd('watch', `<section class="sec"><h2>Merkliste ${info('watch')}<span class="sp"></span><button class="link small" data-a="mwatch">Alle</button></h2><div class="rows" id="h-watch"></div></section>`)}
+    ${W.wd('up', `<section class="sec"><h2>Demnächst</h2><div id="h-up"></div></section>`)}
+    ${W.wd('an', `<section class="sec"><h2>Dein Depot unter der Lupe ${info('divers')}</h2><div id="h-an"></div></section>`)}
+    ${W.wd('mkt', `<section class="sec"><h2>Markt heute</h2><div id="h-mkt"></div></section>`)}
   </aside></div>`;
+}
+/* ---------- Nächste Aktion: die wichtigste Sache jetzt, danach zwei weitere ---------- */
+function nextActions(A, T) {
+  const out = [], M = E.M;
+  if (A.mc) out.push({ k: 'bad', t: 'Margin Call: Kredit prüfen', s: `Noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden`, a: 'gocredit', b: 'Zum Kredit-Monitor' });
+  if (A.bonus.day !== dayStart(S.berlin())) out.push({ k: 'good', t: 'Tagesbonus abholen', s: 'Deine Serie wartet', a: 'bonus', b: 'Abholen' });
+  const co = E.corpOf(A); if (co.length) out.push({ k: 'warn', t: `${co.length} Kapitalmaßnahme${co.length > 1 ? 'n' : ''} offen`, s: 'Bezugsrecht oder Rückkauf mit Frist', a: 'gocorp', b: 'Ansehen' });
+  const ids = Object.keys(A.pos), ua = upcoming(1, true).filter(e => dayStart(e.t) === dayStart(M.t) && e.id);
+  if (ua.length) out.push({ k: 'info', t: ua[0].txt, s: 'Heute – deine Position ist betroffen', go: 'i-' + ua[0].id, b: 'Zur Aktie' });
+  const nw = Math.max(1, T.total);
+  if (!ids.length && T.cash > 0) out.push({ k: 'info', t: 'Erste Position aufbauen', s: 'Dein Geld liegt im Verrechnungskonto – ein ETF auf den WELTIX ist ein solider Start.', go: 'markt', b: 'Zum Markt' });
+  else if (T.cash / nw > 0.7 && nw > 1000) out.push({ k: 'info', t: `${fmt(T.cash / nw * 100, 0)} % deines Vermögens liegen als Bargeld`, s: 'Anlegen oder als Festgeld verzinsen', go: 'konto', b: 'Konto öffnen' });
+  const nt = TIERS[(A.tier || 0) + 1]; if (nt && !out.length) out.push({ k: 'info', t: `Nächste Stufe: ${nt.name}`, s: `Noch ${E.fmtE(Math.max(0, nt.min - T.total), 0)} bis zur Freischaltung`, go: 'fortschritt', b: 'Fortschritt' });
+  if (!out.length) out.push({ k: 'info', t: 'Alles im grünen Bereich', s: 'Schau dir die Termine der nächsten Tage an oder stöbere im Markt.', go: 'markt', b: 'Zum Markt' });
+  return out.slice(0, 3);
+}
+function nextHTML(A, T) {
+  const L = nextActions(A, T), btn = x => x.go ? `<button class="btn sm${x.k === 'good' || x.k === 'bad' ? '' : ' ghost'}" data-go="${x.go}">${esc(x.b)}</button>` : `<button class="btn sm" data-a="${x.a}">${esc(x.b)}</button>`;
+  const f = L[0];
+  return `<section class="next ${f.k}" aria-label="Nächste Aktion"><span class="next-l">Nächste Aktion</span><div class="next-t"><b>${esc(f.t)}</b><small>${esc(f.s)}</small></div>${btn(f)}</section>`
+    + (L.length > 1 ? `<div class="next-more">${L.slice(1).map(x => `<span class="chip">${esc(x.t)}</span>`).join('')}</div>` : '');
+}
+/* ---------- Vermögen nach Quelle ---------- */
+function sourcesOf(T) {
+  const L = [['Wertpapiere & Hebel', T.sec + T.der + (T.pend || 0), 'src0'], ['Verrechnungskonto', Math.max(0, T.cash), 'src1'], ['Festgeld & Währung', T.dep + T.fxv, 'src2'], ['Beteiligungen', T.pe, 'src3'], ['Startup', T.vent, 'src4'], ['Bank', T.bank, 'src5'], ['Holdings', T.hold, 'src6'], ['Luxusgüter', T.lux, 'src7']];
+  return L.filter(x => x[1] > 0.5).map(([label, v, c]) => ({ label, v, c }));
+}
+// Verlauf der Quellen: lokal im Browser alle 10 Minuten festgehalten (der Server speichert nur den Gesamtverlauf)
+function srcSnap(T) {
+  const h = lsGet('srchist', []), now = E.M.t, last = h[h.length - 1];
+  if (!last || now - last[0] >= 10 * 60000) { h.push([now, Math.round(T.sec + T.der + (T.pend || 0)), Math.round(Math.max(0, T.cash)), Math.round(T.dep + T.fxv), Math.round(T.pe), Math.round(T.vent), Math.round(T.bank), Math.round(T.hold), Math.round(T.lux)]); if (h.length > 300) h.shift(); lsSet('srchist', h); }
+  return h;
+}
+function srcHTML(T) {
+  const L = sourcesOf(T), tot = L.reduce((s, x) => s + x.v, 0) || 1;
+  if (!L.length) return '<p class="empty">Noch nichts angelegt.</p>';
+  const h = srcSnap(T), hist = h.length >= 4;
+  return `<div class="alloc stackbar" role="img" aria-label="Vermögen nach Quelle">${L.map(x => `<i class="${x.c}" style="flex:${Math.max(x.v / tot, 0.004)}"></i>`).join('')}</div>
+    <div class="legend src-leg">${L.map(x => `<div><i class="${x.c}"></i>${esc(x.label)}<b>${fmt(x.v / tot * 100, 0)} %</b><span class="small fg2">${(E.fmtMoney || fmtE)(x.v, 0)}</span></div>`).join('')}</div>
+    ${T.debt > 0 ? `<p class="note" style="margin-top:6px">Davon abzuziehen: Kredite ${(E.fmtMoney || fmtE)(T.debt, 0)}.</p>` : ''}
+    ${hist ? `<div class="chart-wrap" style="margin-top:10px"><canvas id="srcchart" class="chart sm" style="height:150px" aria-label="Verlauf des Vermögens nach Quelle, gestapelt"></canvas></div><p class="note" style="margin:4px 0 0">Verlauf seit ${fDate(h[0][0]).slice(0, 6)} (in diesem Browser aufgezeichnet).</p>` : '<p class="note" style="margin-top:8px">Der Verlauf nach Quelle baut sich auf, solange du die Übersicht öffnest.</p>'}`;
+}
+function srcDraw(T) {
+  const cv = $('#srcchart'); if (!cv) return; const h = lsGet('srchist', []);
+  const names = ['src0', 'src1', 'src2', 'src3', 'src4', 'src5', 'src6', 'src7'];
+  drawStack(cv, h.map(r => [r[0], ...r.slice(1)]), names, { fmtV: v => (E.fmtMoney || fmtE)(v, 0) });
 }
 export function update() {
   const A = S.A, M = E.M, T = totals(A), U = S.UI;
   const cel = S.celebrate && Date.now() - S.celebrate.t < 60000 ? S.celebrate : null;
   const hc = $('#h-cele'), ck = cel ? String(cel.t) : ''; if (hc.dataset.k !== ck) { hc.dataset.k = ck; hc.innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : ''; }
+  { const h = new Date(S.berlin()).getUTCHours(), g = $('#h-greet'); if (g) g.textContent = (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : 'Guten Abend') + ', ' + S.ME.name; }
+  const nx = nextHTML(A, T), hn = $('#h-next'); if (hn.dataset.k !== nx) { hn.dataset.k = nx; hn.innerHTML = nx; }
+  const cb = U.hcfg ? W.editorHTML() : '', hb = $('#h-cfgbox'); if (hb.dataset.k !== cb) { hb.dataset.k = cb; hb.innerHTML = cb; }
+  const sr = srcHTML(T), hs = $('#h-src'); if (hs && hs.dataset.k !== sr) { hs.dataset.k = sr; hs.innerHTML = sr; } srcDraw(T);
   const core = coreMode(A, T), side = hasSide(A, T), mk = side ? (core ? 'c' : 't') : '';
   const hm = $('#h-mode'); if (hm.dataset.k !== mk) { hm.dataset.k = mk; hm.innerHTML = side ? `<span class="seg sm h-mode" role="group" aria-label="Ansicht"><button data-a="hcore" data-v="" class="${core ? '' : 'on'}" aria-pressed="${!core}">Gesamt</button><button data-a="hcore" data-v="1" class="${core ? 'on' : ''}" aria-pressed="${core}">Nur Portfolio</button></span>` : '';
     $('#h-lbl').innerHTML = core ? `Portfolio ohne Startup & Bank ${info('coreret')}` : `Nettovermögen ${info('networth')}`; }
@@ -78,7 +132,7 @@ export function update() {
   $('#h-empty').hidden = s.length >= 4;
   if (core) { const c = s.filter(p => p[4] > 0); if (c.length) drawChart($('#pchart'), c.map(p => [p[0], p[4], 0, 0, p[4]]), { cmp: U.cmp ? c.filter(p => p[3]).map(p => [p[0], p[3]]) : null, pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' }); }
   else if (U.cmp) drawChart($('#pchart'), s.map(p => [p[0], p[2] || p[1], 0, 0, p[2] || p[1]]), { cmp: s.filter(p => p[3]).map(p => [p[0], p[3]]), pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' });
-  else drawChart($('#pchart'), s.map(p => [p[0], p[1], p[1], p[1], p[1]]), { digits: 2, daily: U.pRange === 'Max' || U.pRange === '1M', fmtV: v => fmtE(v) });
+  else drawChart($('#pchart'), s.map(p => [p[0], p[1], p[1], p[1], p[1]]), { log: U.pLog, digits: 2, daily: U.pRange === 'Max' || U.pRange === '1M', fmtV: v => fmtE(v) });
   $('#h-figs').innerHTML = `<div><span class="label">Depot ${info('invested')}</span><b>${fmtE(T.invested)}</b><span class="small fg2">Aktien, ETFs, Anleihen, Hebel</span></div>
     <div><span class="label">Verrechnungskonto ${info('cash')}</span><b class="${T.cash < 0 ? 'dn' : ''}">${fmtE(T.cash)}</b><span class="small fg2">${T.cash < 0 ? 'Wertpapierkredit genutzt' : `+ ${fmtE(T.dep + T.fxv, 0)} Festgeld & Währung`}</span></div>
     ${T.pe > 0 || A.pe.length ? `<div><span class="label">Beteiligungen ${info('evmult')}</span><b>${fmtE(T.pe, 0)}</b><span class="small fg2">${A.pe.length} eigene${A.pe.length === 1 ? 's Unternehmen' : ' Unternehmen'}</span></div>` : ''}
@@ -141,5 +195,12 @@ try { S.UI.hCore = localStorage.getItem('novex-hcore') === '1'; } catch { }
 actions.qa = el => { S.qa = S.qa === el.dataset.v ? null : el.dataset.v; update(); };
 actions.gocredit = () => { S.UI.acct = 'credit'; S.go('konto'); };
 actions.prange = el => { S.UI.pRange = el.dataset.v; el.parentElement.querySelectorAll('[data-a="prange"]').forEach(b => b.classList.toggle('on', b === el)); update(); };
+actions.plog = el => { S.UI.pLog = !S.UI.pLog; lsSet('plog', S.UI.pLog ? 1 : null); el.classList.toggle('on', S.UI.pLog); el.setAttribute('aria-pressed', !!S.UI.pLog); update(); };
+try { S.UI.pLog = !!lsGet('plog'); } catch { }
+actions.hcfg = el => { S.UI.hcfg = !S.UI.hcfg; el.setAttribute('aria-expanded', !!S.UI.hcfg); update(); };
+actions.wtoggle = el => { W.toggle(el.dataset.v); W.applyLayout(); };
+actions.wmove = el => { W.move(el.dataset.v, +el.dataset.d); W.applyLayout(); const b = $('#h-cfgbox'); b.dataset.k = ''; update(); };
+actions.wreset = () => { W.reset(); W.applyLayout(); $('#h-cfgbox').dataset.k = ''; update(); };
+actions.gocorp = () => { const e = document.querySelector('#h-co'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
 actions.cmp = el => { S.UI.cmp = !S.UI.cmp; el.classList.toggle('on', S.UI.cmp); el.setAttribute('aria-pressed', S.UI.cmp); update(); };
 export function redraw() { update(); }
