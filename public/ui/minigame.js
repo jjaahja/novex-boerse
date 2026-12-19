@@ -25,17 +25,19 @@ export function open() {
   R.col = { bg: css('--bg'), bg2: css('--bg2'), fg: css('--fg'), fg2: css('--fg2'), mute: css('--mute'), line: css('--line'), up: css('--up'), dn: css('--dn'), warn: css('--warn'), acc: css('--sys-ven') || css('--fg'), fn: css('--fn') || 'monospace' };
   R.c3 = { up: rgb(R.col.up), warn: rgb(R.col.warn), dn: rgb(R.col.dn) };
   R.on = [
-    [cv, 'pointermove', onMove], [cv, 'pointerdown', onDown], [window, 'resize', () => { size(); if (!R.raf) drawIdle(); }],
+    [cv, 'pointermove', onMove], [cv, 'pointerdown', onDown], [window, 'resize', resized],
     [document, 'visibilitychange', () => { if (document.hidden && (R.phase === 'run' || R.phase === 'count')) abort('Tab verlassen – diese Schicht zählt nicht.'); }],
     [document, 'keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } }],
     [scrim, 'click', e => { const b = e.target.closest('[data-mg]'); if (!b) return; const k = b.dataset.mg; if (k === 'close') close(); else if (k === 'start') start(); }]
   ];
   for (const [t, ev, fn] of R.on) t.addEventListener(ev, fn);
-  S.mgOpen = true; size(); drawIdle(); intro();
+  // Die Bühne kann sich auch ohne Fenster-Resize ändern (Kopfzeile bricht um, Handy dreht, Adressleiste) – dann neu vermessen
+  if (typeof ResizeObserver === 'function') { R.ro = new ResizeObserver(resized); R.ro.observe(cv.parentElement); }
+  S.mgOpen = true; intro(); size(); drawIdle();
 }
 export function close() {
   if (!R) return; const r = R; R = null;
-  cancelAnimationFrame(r.raf); for (const [t, ev, fn] of r.on) t.removeEventListener(ev, fn);
+  cancelAnimationFrame(r.raf); if (r.ro) r.ro.disconnect(); for (const [t, ev, fn] of r.on) t.removeEventListener(ev, fn);
   r.scrim.remove(); document.body.style.overflow = ''; S.mgOpen = false;
   refresh(); // Ansicht nach der Pause einmal aktualisieren
 }
@@ -53,9 +55,11 @@ function onMove(e) {
 function onDown(e) { if (!R || !e.isTrusted) return; const p = toField(e); R.ptr.x = p.x; R.ptr.y = p.y; R.ptr.down = 1; try { R.cv.setPointerCapture(e.pointerId); } catch { } }
 
 /* ---------- Größe: Querformat 1000 × 600, am Handy hochkant gedreht (Server rechts → unten) ---------- */
+function resized() { if (!R) return; size(); if (!R.raf) { if (R.s) draw(); else drawIdle(); } }
 function size() {
-  if (!R) return; const box = R.cv.parentElement, w = box.clientWidth, h = box.clientHeight, d = Math.min(2, devicePixelRatio || 1);
-  R.cv.width = Math.round(w * d); R.cv.height = Math.round(h * d); R.cv.style.width = w + 'px'; R.cv.style.height = h + 'px'; R.g.setTransform(d, 0, 0, d, 0, 0);
+  if (!R) return; const box = R.cv.parentElement, w = Math.max(1, box.clientWidth), h = Math.max(1, box.clientHeight), d = Math.min(2, devicePixelRatio || 1);
+  if (w === R.w && h === R.h && d === R.d) return; R.d = d;
+  R.cv.width = Math.round(w * d); R.cv.height = Math.round(h * d); R.g.setTransform(d, 0, 0, d, 0, 0);
   R.rot = h > w * 1.15; const fw = R.rot ? MGC.H : MGC.W, fh = R.rot ? MGC.W : MGC.H;
   R.sc = Math.min(w / fw, h / fh); R.ox = (w - fw * R.sc) / 2; R.oy = (h - fh * R.sc) / 2; R.w = w; R.h = h;
 }
@@ -64,7 +68,7 @@ function rect(x, y, w, h) { const g = R.g, s = R.sc; if (R.rot) g.rect(R.ox + y 
 const P = (x, y) => R.rot ? [R.ox + y * R.sc, R.oy + x * R.sc] : [R.ox + x * R.sc, R.oy + y * R.sc];
 
 /* ---------- Ablauf ---------- */
-function panel(html) { const p = R.scrim.querySelector('#mg-panel'); p.innerHTML = html; p.hidden = !html; const b = p.querySelector('button.btn'); if (b) b.focus(); }
+function panel(html) { const p = R.scrim.querySelector('#mg-panel'); p.innerHTML = html; p.hidden = !html; p.scrollTop = 0; const b = p.querySelector('button.btn'); if (b) b.focus({ preventScroll: true }); }
 function todayHTML(t) {
   const e = t.e / 10, we = t.we / 10;
   return `<div class="mg-stats"><div><span>Heute erspielt</span><b>${fmt1(Math.round(e * 10) / 10)} / 5 Fokus</b><i class="meter"><i style="width:${Math.min(100, t.e / 50 * 100).toFixed(0)}%"></i></i></div>
