@@ -34,7 +34,7 @@ export function drawChart(cv, bars, o = {}) {
   // dezente Hilfslinien
   const st = niceStep((hi - lo) / 3), dd = cmp || o.pct ? 1 : Math.max(0, Math.min(5, -Math.floor(Math.log10(st)) + 1));
   g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.mute; g.textBaseline = 'middle';
-  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : fmt(v, dd), pw + 8, y); }
+  for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : (Math.abs(v) >= 1e6 ? E.fmtBig(v) : fmt(v, dd)), pw + 8, y); }
   const last = bars[n - 1][4], ref = o.ref !== undefined ? o.ref : bars[0][1] || base, col = last >= ref ? C.up : C.dn;
   if (o.candle && !cmp) {
     const bw = Math.max(1, Math.min(9, sp * 0.65));

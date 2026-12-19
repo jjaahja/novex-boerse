@@ -65,7 +65,7 @@ export function update() {
   const core = coreMode(A, T), side = hasSide(A, T), mk = side ? (core ? 'c' : 't') : '';
   const hm = $('#h-mode'); if (hm.dataset.k !== mk) { hm.dataset.k = mk; hm.innerHTML = side ? `<span class="seg sm h-mode" role="group" aria-label="Ansicht"><button data-a="hcore" data-v="" class="${core ? '' : 'on'}" aria-pressed="${!core}">Gesamt</button><button data-a="hcore" data-v="1" class="${core ? 'on' : ''}" aria-pressed="${core}">Nur Portfolio</button></span>` : '';
     $('#h-lbl').innerHTML = core ? `Portfolio ohne Startup & Bank ${info('coreret')}` : `Nettovermögen ${info('networth')}`; }
-  flap($('#h-total'), fmtE(core ? E.coreValue(T) : T.total));
+  flap($('#h-total'), E.fmtMoney(core ? E.coreValue(T) : T.total));
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';

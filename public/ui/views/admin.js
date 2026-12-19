@@ -58,14 +58,19 @@ function detailHTML() {
   const i = AD.info, A = AD.acct; if (!i) return '<p class="note">Lade Konto …</p>';
   const me = S.ME && i.name.toLowerCase() === S.ME.name.toLowerCase();
   return `<section class="sec" style="border-top:0;padding-top:0"><h2>${esc(i.name)} ${i.banned ? '<span class="tag dn">gesperrt</span>' : ''}</h2>
-    <div class="lines"><div><span>Nettovermögen</span><b>${fmtE(i.total, 0)}</b></div><div><span>Bargeld</span><b>${fmtE(i.cash, 2)}</b></div><div><span>Positionen / Hebel</span><b>${i.pos} / ${i.derivs}</b></div><div><span>Registriert</span><b>${dt(i.created)}</b></div><div><span>Letzte Anmeldung</span><b>${dt(i.last)}</b></div><div><span>Online</span><b>${i.online ? i.online + ' Tab(s)' : 'nein'}</b></div></div>
+    <div class="lines"><div><span>Nettovermögen</span><b>${E.fmtMoney(i.total, 0, 1e10)}</b></div><div><span>Bargeld</span><b>${E.fmtMoney(i.cash, 2, 1e10)}</b></div><div><span>Positionen / Hebel</span><b>${i.pos} / ${i.derivs}</b></div><div><span>Registriert</span><b>${dt(i.created)}</b></div><div><span>Letzte Anmeldung</span><b>${dt(i.last)}</b></div><div><span>Online</span><b>${i.online ? i.online + ' Tab(s)' : 'nein'}</b></div></div>
     <div class="adm-acts">
-      <span class="adm-f"><input class="inp" id="ad-amt" placeholder="Betrag, z. B. 10k oder -500"><button class="btn sm" data-a="admoney">Gutschreiben / Abziehen</button></span>
+      <span class="adm-f"><input class="inp" id="ad-amt" placeholder="Betrag, z. B. 10k, 3 Mrd, 5e12 oder -500"><button class="btn sm" data-a="admoney">Gutschreiben / Abziehen</button></span>
+      <span class="adm-f" role="group" aria-label="Schnellwahl Betrag"><button class="btn sm ghost" data-a="adq" data-v="1e6">+1 Mio.</button><button class="btn sm ghost" data-a="adq" data-v="1e9">+1 Mrd.</button><button class="btn sm ghost" data-a="adq" data-v="1e12">+1 Bio.</button><button class="btn sm ghost" data-a="adq" data-v="max">Max</button><span class="small fg2" id="ad-prev" aria-live="polite"></span></span>
       <span class="adm-f"><input class="inp" id="ad-pw" type="text" placeholder="Neues Passwort (mind. 8)" autocomplete="off"><button class="btn sm ghost" data-a="adpw">Passwort setzen</button></span>
       <span class="adm-f"><button class="btn sm ghost" data-a="adspy" ${A ? '' : 'disabled'}>Als Spieler ansehen</button>${me ? '' : `<button class="btn sm ghost" data-a="adban">${i.banned ? 'Entsperren' : 'Sperren'}</button><button class="btn sm ghost" data-a="adreset">Zurücksetzen</button><button class="btn sm ghost dn" data-a="addel">Löschen</button>`}</span>
     </div></section>
     ${A && A.venture ? ventHTML(A.venture) : ''}${A && A.bk ? bankHTML(A.bk) : ''}${A ? treeHTML(A) : ''}`;
 }
+const ADM_MAX = 9e12; // Server begrenzt identisch: bis hier bleiben Cent beim Speichern erhalten
+actions.adq = el => { const inp = $('#ad-amt'); if (!inp) return; const cash = AD.info ? AD.info.cash : 0, v = el.dataset.v === 'max' ? Math.max(0, ADM_MAX - cash) : Number(el.dataset.v); inp.value = String(Math.round(v * 100) / 100).replace('.', ','); prevAmt(); };
+const prevAmt = () => { const p = $('#ad-prev'), a = num('ad-amt'); if (p) p.textContent = isFinite(a) && a ? `= ${a > 0 ? '+' : '−'}${E.fmtBig(Math.abs(a))} €${AD.info && AD.info.cash + a > ADM_MAX ? ' · über dem Limit' : ''}` : ''; };
+inputs['ad-amt'] = prevAmt;
 actions.admoney = () => { const a = num('ad-amt'); if (!isFinite(a) || !a) return toast('Bitte einen Betrag eingeben.', 'dn'); confirmRun(a > 0 ? 'Gutschrift' : 'Belastung', [['Spieler', esc(AD.sel)], ['Betrag', fmtE(a, 2)]], 'Wird als Buchung „Korrektur durch den Betreiber“ verbucht und dem Spieler gemeldet.', { type: 'money', amt: a }); };
 actions.adpw = () => { const pw = val('ad-pw'); if (pw.length < 8) return toast('Passwort: mindestens 8 Zeichen.', 'dn'); confirmRun('Passwort zurücksetzen', [['Spieler', esc(AD.sel)]], 'Alle Sitzungen des Spielers werden beendet.', { type: 'pw', pw }); };
 actions.adban = () => { const b = AD.info.banned; confirmRun(b ? 'Entsperren' : 'Sperren', [['Spieler', esc(AD.sel)]], b ? 'Der Spieler kann sich wieder anmelden.' : 'Der Spieler wird sofort abgemeldet und kann sich nicht mehr anmelden.', { type: b ? 'unban' : 'ban' }); };

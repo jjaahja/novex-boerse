@@ -34,8 +34,8 @@ export const initials = s => String(s).replace(/[^A-Za-zÄÖÜäöü ]/g, ' ').t
 export function parseNum(s) {
   if (s === null || s === undefined) return NaN;
   s = String(s).trim().toLowerCase().replace(/\s|€|\$/g, ''); if (!s) return NaN;
-  let mult = 1; const m = s.match(/(bio|mrd|mio|tsd|k|m)$/);
-  if (m) { mult = { bio: 1e12, mrd: 1e9, mio: 1e6, m: 1e6, tsd: 1e3, k: 1e3 }[m[1]]; s = s.slice(0, -m[1].length); }
+  let mult = 1; const m = s.match(/(trio|brd|bio|mrd|mio|tsd|k|m)$/);
+  if (m) { mult = { trio: 1e18, brd: 1e15, bio: 1e12, mrd: 1e9, mio: 1e6, m: 1e6, tsd: 1e3, k: 1e3 }[m[1]]; s = s.slice(0, -m[1].length); }
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if ((s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
   const v = parseFloat(s); return isFinite(v) ? v * mult : NaN;
 }
