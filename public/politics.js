@@ -1,7 +1,7 @@
 // NOVEX Börse – Politik & Geopolitik: Zölle, Gegenzölle, Handelsabkommen, Konjunkturpakete, Steuerreform, Deregulierung,
 // Kartellverfahren, Exportverbote, Verteidigungsetats. Jede Storyline kündigt sich an (Gerücht → Entwurf → Entscheidung).
 // Ob sie wirklich kommt, liegt geheim in M.sec.pol; öffentlich ist nur die Markt-Einschätzung (Wahrscheinlichkeit).
-import { M, hook, byCls, addNews, setWhy, gauss, pick, clamp, pct, fmt, fDate, dayStart, MIN, recomputeDerived, bumpCmd, WK } from './engine.js';
+import { M, ENV, hook, byCls, addNews, setWhy, gauss, pick, clamp, pct, fmt, fDate, dayStart, MIN, recomputeDerived, bumpCmd, WK } from './engine.js';
 import { POLICIES, sensOf, SECTORS, REGION } from './data.js';
 import { addTradingDays } from './events.js';
 
@@ -72,7 +72,7 @@ function candidates() {
     if (P.k === 'deal' && !Object.values(t).some(v => v > 0)) return;                            // nichts zu verhandeln
     if (P.k === 'taxcut' && M.pol.tax <= 25) return;
     const key = P.k + (P.by || '') + (P.on || ''); if (busy.has(key)) return;
-    out.push({ i, key, w: P.k === 'tariff' ? 1.2 : P.k === 'deal' ? 2.5 : 1 });
+    out.push({ i, key, w: (P.k === 'tariff' ? 1.2 : P.k === 'deal' ? 2.5 : 1) * (ENV.polW ? ENV.polW(P) : 1) }); // ENV.polW: Wahlsieger verschiebt die Gewichte (events2.js)
   });
   return out;
 }

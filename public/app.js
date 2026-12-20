@@ -24,6 +24,7 @@ import * as Admin from './ui/views/admin.js';
 import * as Players from './ui/views/players.js';
 import * as Casino from './ui/views/casino.js';
 import * as Holdings from './ui/views/holding.js';
+import * as WorldX2 from './ui/views/x2.js';
 import './ui/minigame.js'; // Deep Work: registriert actions.mgopen
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
@@ -32,7 +33,7 @@ const More = {
   render: () => `<div class="stack" style="gap:16px"><h1 class="h1">Mehr</h1><div class="rows">${[['pulse', 'Pulse', 'Thesen, Calls und Whale-Moves – der Social Feed der Börse'], ['ventures', 'Ventures', 'Dein eigenes Startup – von der Garage bis zur Börse'], ['bank', 'Meine Bank', 'Geschäftsbank, Research, eigene ETFs und Zertifikate, Investment Banking'], ['makro', 'Makro', 'Konjunktur, Inflation, Zinsen, Zölle und Politik'], ['firmen', 'Unternehmen', 'Beteiligungen, Übernahmen und eigene Firmen'], ['holding', 'Holdings', 'Eigene Holding-Gesellschaften mit eigenem Depot – ab Stufe Börsenlegende'], ['spieler', 'Spieler', 'Kennzahlen der Mitspieler: Vermögen, Rendite, Startups, Pulse'], ['fortschritt', 'Fortschritt', 'Stufen, Erfolge, Rangliste, Lizenzen'], ['casino', 'Casino', 'Roulette und Blackjack mit Mitspielern – zählt nicht in Liga und Rendite'], ...(Admin.showAdmin() ? [['admin', 'Admin-Konsole', 'Spieler, Startups, Banken, Markt, Monitoring, Einstellungen']] : [])].map(([k, l, d]) => `<button class="r noav" data-go="${k}"><span><span class="nm" style="display:block">${l}</span><span class="sub" style="display:block">${d}</span></span><span></span><span class="val">›</span></button>`).join('')}</div></div>`,
   update() { }
 };
-const VIEWS = { home: Home, markt: Markets, ventures: Venture, makro: Macro, news: News, pulse: Pulse, bank: Bank, admin: Admin, konto: Account, firmen: Companies, holding: Holdings, fortschritt: Progress, spieler: Players, casino: Casino, mehr: More };
+const VIEWS = { home: Home, markt: Markets, ventures: Venture, makro: Macro, news: News, pulse: Pulse, bank: Bank, admin: Admin, konto: Account, firmen: Companies, holding: Holdings, welt: WorldX2, fortschritt: Progress, spieler: Players, casino: Casino, mehr: More };
 const ICON = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
   markt: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
@@ -41,7 +42,7 @@ const ICON = {
   fortschritt: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
   mehr: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
-const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['holding', 'Holdings'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['casino', 'Casino'], ['admin', 'Admin']];
+const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['holding', 'Holdings'], ['welt', 'Welt'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['casino', 'Casino'], ['admin', 'Admin']];
 const SYS = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse' }; // Kennfarbe je Spielsystem (Punkt in der Navigation)
 const BNAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['news', 'News'], ['konto', 'Konto'], ['mehr', 'Mehr']];
 let WS = null, wsRetry = 1000, hideTimer = null, loading = false;
@@ -169,7 +170,7 @@ async function applyTickInner(m) {
   S.seq = m.seq;
   Object.assign(M, { t: m.t, isOpen: m.isOpen, lv: m.lv, r: m.r, slope: m.slope, U: m.U, week: m.week, lastClose: m.lastClose, eqMark: m.eqMark });
   if (m.idsV !== undefined && M.idsV !== undefined && m.idsV !== M.idsV) { await loadState(); update(); return; } // Börsengang oder Delisting
-  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'vl', 'pl', 'sh', 'ds', 'bkLg', 'halt', 'ch', 'sl']) if (m[k] !== undefined) M[k] = m[k];
+  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'vl', 'pl', 'sh', 'ds', 'bkLg', 'halt', 'ch', 'sl', 'x2']) if (m[k] !== undefined) M[k] = m[k];
   if (m.du !== undefined) M.du = Object.assign(M.du || { seq: 0, log: [] }, { list: m.du }); if (m.co !== undefined) M.co = Object.assign(M.co || { seq: 0 }, { list: m.co });
   if (m.mac) M.mac = m.mac.h ? m.mac : Object.assign({}, m.mac, { h: (M.mac && M.mac.h) || [] });
   if (m.bank) S.BANK = m.bank;

@@ -52,7 +52,7 @@ const NUM = {
   etf: ['ter', 'vol', 'chg', 'm1', 'y1', 'hi'],
   fund: ['ter', 'aa', 'vol', 'chg', 'm1', 'y1'],
   bond: ['ytm', 'cpn', 'yrs', 'dur', 'chg', 'm1', 'y1'],
-  cmd: ['beta', 'vol', 'chg', 'm1', 'y1', 'hi'],
+  cmd: ['beta', 'vol', 'chg', 'm1', 'y1', 'hi'], crypto: ['beta', 'vol', 'chg', 'm1', 'y1', 'hi'],
   fx: ['carry', 'vol', 'chg', 'm1', 'y1']
 };
 // Kategorien: Auswahl als Chips (mehrfach = oder-verknüpft)
@@ -70,7 +70,7 @@ const CAT = {
     { k: 'iss', l: 'Emittent', o: () => [['gov', 'Staaten'], ['corp', 'Unternehmen']], g: x => x.linked ? 'corp' : 'gov' },
     { k: 'live', l: 'Status', o: () => [['live', 'Laufend'], ['done', 'Getilgt']], g: x => x.matured ? 'done' : 'live' }
   ],
-  cmd: [], fx: []
+  cmd: [], crypto: [], fx: []
 };
 // Vorlagen: übliche Screens, setzen Filter und Sortierung
 const PRESETS = {
