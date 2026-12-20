@@ -42,8 +42,8 @@ function timer(t) {
 }
 // Chips aus dem aktuellen Spielraum (1-2-5-Reihe), höchstens 6 Stück, dazu freies Feld mit ½ / 2× / Max
 function chipVals(L) {
-  const lo = L ? L.min : 10, hi = L ? Math.max(L.min, L.max) : 1e5, all = [];
-  for (let e = 1; e <= 1e9 && all.length < 40; e *= 10) for (const m of [1, 2, 5]) { const v = m * e; if (v >= lo && v <= hi) all.push(v); }
+  const lo = L ? L.min : 1000, hi = L ? Math.max(L.min, L.max) : 1e7, all = [];
+  for (let e = 1; e <= 1e12 && all.length < 60; e *= 10) for (const m of [1, 2, 5]) { const v = m * e; if (v >= lo && v <= hi) all.push(v); }
   if (!all.length) return [lo]; if (all.length <= 6) return all;
   const out = []; for (let i = 0; i < 6; i++) out.push(all[Math.round(i * (all.length - 1) / 5)]); return [...new Set(out)];
 }

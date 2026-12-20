@@ -70,6 +70,15 @@ export function toast(msg, tone) {
   const el = document.createElement('div'); el.className = 'toast ' + (tone || '');
   el.innerHTML = `<span class="m"></span><span>${esc(msg)}</span>`; box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
+  try { S.sfx && S.sfx(tone); } catch { }
   setTimeout(() => el.remove(), tone === 'tier' || tone === 'ath' ? 7000 : 5000);
   if (tone === 'tier' || tone === 'ath') { S.celebrate = { msg, tone, t: Date.now() }; burst(); }
 }
+
+/* ---------- Lokale Einstellungen (Redesign): kleine Helfer für localStorage ---------- */
+// Alles rein im Browser; Fehler (Privatmodus, voller Speicher) werden verschluckt.
+export const lsGet = (k, d = null) => { try { const v = localStorage.getItem('novex-' + k); return v === null ? d : JSON.parse(v); } catch { return d; } };
+export const lsSet = (k, v) => { try { if (v === null || v === undefined) localStorage.removeItem('novex-' + k); else localStorage.setItem('novex-' + k, JSON.stringify(v)); } catch { } };
+// Zuletzt besuchte Ansichten (für den Hub „Mehr“ und die Befehlspalette)
+export function noteVisit(key) { const L = lsGet('recent', []).filter(k => k !== key); L.unshift(key); lsSet('recent', L.slice(0, 8)); }
+export const recentViews = () => lsGet('recent', []);

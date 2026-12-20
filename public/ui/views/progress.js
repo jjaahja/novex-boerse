@@ -2,6 +2,7 @@
 import { S, E, esc, sc, pctS, act, actions, post, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { openReview } from './order.js';
+import * as Theme from '../theme.js';
 const { fmt, fmtE, fDate, dayStart, DAY, totals, TIERS, TIER_REWARD, ACH, LIC, LUX, LUX_BUYBACK, availCash } = E;
 
 export function render() {
@@ -17,7 +18,7 @@ export function render() {
     <section class="sec"><h2>Wochenliga</h2><div id="p-league"></div></section>
     <section class="sec"><h2>Saison ${info('season')}</h2><div id="p-season"></div></section>
     <section class="sec"><h2>Zentralbank ${info('zentral')}</h2><div id="p-bank"></div></section>
-    <section class="sec"><h2>Darstellung</h2><div class="seg"><button data-a="theme" data-v="auto">System</button><button data-a="theme" data-v="light">Hell</button><button data-a="theme" data-v="dark">Dunkel</button></div>
+    <section class="sec"><h2>Darstellung</h2><div data-pref-box>${Theme.settingsHTML()}</div>
       <div class="setting" style="margin-top:14px"><div class="t"><b>Sparmodus</b><small>Für Akku und Datenvolumen: Kurse werden nur alle 15 statt 5 Sekunden neu gezeichnet, ohne Sparklines und Blink-Effekte. „Automatisch“ folgt der Datensparen-Einstellung des Browsers.</small></div>
       <div class="seg" role="group" aria-label="Sparmodus">${[['auto', 'Automatisch'], ['on', 'An'], ['off', 'Aus']].map(([k, l]) => `<button data-a="savemode" data-v="${k}" class="${(S.saveMode || 'auto') === k ? 'on' : ''}" aria-pressed="${(S.saveMode || 'auto') === k}">${l}</button>`).join('')}</div></div>
       <div class="setting"><div class="t"><b>Profi-Modus</b><small>Handelsraum-Look für Vielspieler: dichter, Zahlen und Beschriftungen in Mono, Bernstein als Signalfarbe. Tasten: 1–8 Ansichten, B/S Kaufen/Verkaufen in der Aktie, H Heatmap, / Suche.</small></div>
@@ -62,7 +63,6 @@ actions.luxbuy = el => { const it = LUX.find(i => i.id === el.dataset.v); openRe
 actions.luxsell = async el => { el.disabled = true; await act({ type: 'luxsell', id: el.dataset.v }); };
 actions.savemode = el => { const v = el.dataset.v; try { if (v === 'auto') localStorage.removeItem('novex-save'); else localStorage.setItem('novex-save', v === 'on' ? '1' : '0'); } catch { } S.setSave && S.setSave(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); };
 actions.promode = el => { S.setPro && S.setPro(el.dataset.v === '1'); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); }); };
-actions.theme = el => { const v = el.dataset.v; if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v); try { localStorage.setItem('novex-theme', v); } catch { } S.redraw(); };
 
 /* ---------- Erfolge: Kategorien mit Stufen, Prestige-Punkte ---------- */
 const TIER_CLS = { bronze: 'tb', silber: 'ts', gold: 'tg', platin: 'tp', diamant: 'td' };
@@ -73,7 +73,7 @@ function achHTML(A, T) {
   const head = `<div class="ach-head"><div><span class="label">Prestige ${info('prestige')}</span><span class="big" style="font-size:28px">${fmt(pp, 0)}</span><span class="fg2"> · ${esc(rk.name)}</span></div>
     ${nx ? `<div style="flex:1;min-width:160px"><span class="small fg2">Noch ${fmt(nx.min - pp, 0)} Punkte bis „${esc(nx.name)}“</span><div class="meter"><i style="width:${Math.min(100, (pp - rk.min) / (nx.min - rk.min) * 100).toFixed(1)}%"></i></div></div>` : ''}
     <label class="small"><input type="checkbox" data-a="achopen" ${open ? 'checked' : ''}> Nur offene</label></div>
-    <p class="note" style="margin:4px 0 10px">Bronze 10 · Silber 25 · Gold 60 · Platin 150 · Diamant 400 Punkte. Prämien (250 €–2.500 € bzw. bisherige Beträge) zahlt die Zentralbank einmal aus, solange ihre Reserve reicht; Platin und Diamant zählen nur für das Prestige.</p>`;
+    <p class="note" style="margin:4px 0 10px">Bronze 10 · Silber 25 · Gold 60 · Platin 150 · Diamant 400 Punkte. Prämien (25.000 €–250.000 € bzw. bisherige Beträge) zahlt die Zentralbank einmal aus, solange ihre Reserve reicht; Platin und Diamant zählen nur für das Prestige.</p>`;
   const cats = E.ACH_CATS.map(([c, name]) => {
     const steps = P.filter(p => p.s.cat === c && (!open || p.next)), ones = E.ACH_ONE.filter(o => o.cat === c && (!open || !A.ach[o.id]));
     if (!steps.length && !ones.length) return '';

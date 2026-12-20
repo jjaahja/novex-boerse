@@ -2,6 +2,8 @@
 // Daten kommen mit der Rangliste (ws 'board', alle 30 s) – keine eigene Anfrage an den Server.
 import { S, E, esc, sc, pctS, act, actions, inputs, $, toast, parseNum } from '../store.js';
 import { info } from '../glossary.js';
+import { pavatar, titleOf } from '../profile.js';
+import { tableHTML } from '../table.js';
 const { fmt, fmtE, fmtBig, fDate, TIERS, BIZ_MODELS, VENTURE_STAGES, LUX } = E;
 
 const big = v => Math.abs(v) >= 1e7 ? fmtBig(v) + ' €' : fmtE(v, 0);
@@ -13,7 +15,7 @@ export function render() {
     <section class="sec" style="border-top:0;padding-top:0"><h1 class="h1" style="margin-bottom:6px">Spieler</h1>
       <p class="note" style="margin:0 0 12px">Öffentliche Kennzahlen aller Mitspieler. Depotinhalte, Kasse und Zahlen privater Startups bleiben privat.</p>
       <div class="plbar"><input class="inp" id="pl-q" placeholder="Spieler oder Startup suchen …" value="${esc(S.UI.plQ || '')}" autocomplete="off">
-        <div class="seg" role="group" aria-label="Sortierung">${SORT.map(([k, l]) => `<button data-a="plsort" data-v="${k}" class="${(S.UI.plS || 'total') === k ? 'on' : ''}" aria-pressed="${(S.UI.plS || 'total') === k}">${l}</button>`).join('')}</div></div>
+        <div class="seg" role="group" aria-label="Darstellung"><button data-a="plview" data-v="cards" class="${S.UI.plV === 'table' ? '' : 'on'}">Karten</button><button data-a="plview" data-v="table" class="${S.UI.plV === 'table' ? 'on' : ''}">Tabelle</button></div><div class="seg" role="group" aria-label="Sortierung">${SORT.map(([k, l]) => `<button data-a="plsort" data-v="${k}" class="${(S.UI.plS || 'total') === k ? 'on' : ''}" aria-pressed="${(S.UI.plS || 'total') === k}">${l}</button>`).join('')}</div></div>
       <div id="pl-sum" class="plsum"></div>
       <div class="pldu"><h2 style="margin:14px 0 6px">Duelle ${info('duel')}</h2><div id="pl-du"></div>
         <div class="row2" style="margin-top:8px"><label class="field"><span>Gegner</span><input class="inp" id="du-to" list="du-names" placeholder="Name" autocomplete="off"></label><label class="field"><span>Einsatz (€)</span><input class="inp" id="du-s" inputmode="decimal" placeholder="z. B. 1.000"></label></div>
@@ -34,8 +36,8 @@ function card(p, rank) {
   let pu = '<span class="fg2">noch nicht aktiv</span>';
   if (p.pu) { const [c, f, h, n] = p.pu, L = E.credLabel(c), F = E.FAME[E.fameTier(f)];
     pu = `Glaubwürdigkeit <b>${c}</b> <span class="pill ${L[1] === 'up' ? 'ok' : L[1] === 'dn' ? 'crit' : L[1] === 'amb' ? 'warn' : 'n'}">${L[0]}</span><br><span class="small">${fmt(f, 0)} Follower · ${esc(F.name)}${n ? ` · Treffer ${h}/${n} (${fmt(h / n * 100, 0)} %)` : ''}</span>`; }
-  return `<article class="plc${mine ? ' mine' : ''}">
-    <div class="plh"><span class="plr">${rank}</span><div class="pln"><b>${esc(p.name)}</b>${mine ? ' <span class="tag">du</span>' : ''}<small class="fg2">${esc(tier.name)} · ${esc(pr.name)}${p.cr ? ` · dabei seit ${fDate(p.cr)}` : ''}</small></div><b class="num plv">${big(p.total)}</b></div>
+  return `<article class="plc${mine ? ' mine' : ''} ${S.tierFrame ? S.tierFrame(p.tm || 0) : ''}">
+    <div class="plh"><span class="plr">${rank}</span>${pavatar(p, 40)}<div class="pln"><b>${esc(p.name)}</b>${titleOf(p) ? `<span class="pl-title">${esc(titleOf(p))}</span>` : ''}${mine ? ' <span class="tag">du</span>' : ''}<small class="fg2">${esc(tier.name)} · ${esc(pr.name)}${p.cr ? ` · dabei seit ${fDate(p.cr)}` : ''}</small></div><b class="num plv">${big(p.total)}</b></div>
     <div class="plk">
       <div><span>Woche</span><b class="num ${sc(p.perf)}">${pctS(p.perf)}</b></div>
       <div><span>Liga-Score ${info('lscore')}</span><b class="num">${p.ls === undefined ? '–' : p.perf > 0 ? fmt(p.ls, 2) : '–'} <small class="fg2">(Rückgang ${(p.dd || 0) > 0.0005 ? '−' : ''}${fmt((p.dd || 0) * 100, 1)} %)</small></b></div>
@@ -68,7 +70,14 @@ export function update() {
   const tot = L.reduce((s, p) => s + p.total, 0), ven = L.filter(p => p.v).length, lst = L.filter(p => p.v && p.v[3]).length;
   const sum = `<div><span>Spieler</span><b class="num">${L.length}</b></div><div><span>Vermögen gesamt</span><b class="num">${big(tot)}</b></div><div><span>Startups</span><b class="num">${ven}${lst ? ` <small class="fg2">(${lst} an der Börse)</small>` : ''}</b></div>`;
   const s = $('#pl-sum'); if (s && s.dataset.h !== sum) { s.dataset.h = sum; s.innerHTML = sum; }
-  const h = list.length ? list.map(p => card(p, rank.get(p.name))).join('') : '<p class="empty">Kein Spieler gefunden.</p>';
+  const tv = S.UI.plV === 'table', h = tv ? tableHTML({ id: 'pl-t', def: { k: 'total', dir: -1 }, rows: list, empty: '<p class="empty">Kein Spieler gefunden.</p>', cols: [
+    { k: 'name', label: 'Spieler', sort: p => p.name, html: p => `<span class="plt-n">${pavatar(p, 28)}<b>${esc(p.name)}</b></span>` },
+    { k: 'total', label: 'Vermögen', num: true, sort: p => p.total, html: p => big(p.total) },
+    { k: 'perf', label: 'Woche', num: true, sort: p => p.perf, html: p => `<span class="${sc(p.perf)}">${pctS(p.perf)}</span>` },
+    { k: 'tr', label: 'Gesamtrendite', num: true, sort: p => p.tr ?? -1e9, html: p => p.tr === undefined ? '–' : `<span class="${sc(p.tr)}">${pctS(p.tr)}</span>` },
+    { k: 'tm', label: 'Stufe', sort: p => p.tm || 0, html: p => esc((TIERS[p.tm || 0] || TIERS[0]).name) },
+    { k: 'pp', label: 'Prestige', num: true, sort: p => p.pp || 0, html: p => fmt(p.pp || 0, 0) }] })
+    : list.length ? list.map(p => card(p, rank.get(p.name))).join('') : '<p class="empty">Kein Spieler gefunden.</p>';
   const el = $('#pl-list'); if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   { const d = duHTML(), b = $('#pl-du'); if (b && b.dataset.h !== d) { b.dataset.h = d; b.innerHTML = d; } }
   xfInfo();
@@ -100,3 +109,5 @@ actions.xfgo = async el => {
   S.xfOk = null; el.disabled = true; const r = await act({ type: 'xfer', to, amt: v, memo }); el.disabled = false;
   if (r.ok) { $('#xf-amt').value = ''; $('#xf-memo').value = ''; } xfInfo();
 };
+
+actions.plview = el => { S.UI.plV = el.dataset.v; S.rebuild && S.rebuild(); };

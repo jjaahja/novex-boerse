@@ -1,6 +1,7 @@
 // NOVEX Börse – Steuerung eigener (übernommener) Unternehmen: Ausrichtung, Ausschüttungsquote, Wachstumsprojekte,
 // Management & Umbau, Finanzierung. Die Quartalsrechnung in ma.js ruft peFx (Effekte im Quartal) und peAfter (Gewinnverwendung) auf.
 // Felder je Firma: dir (grow/bal/cash), dirQ, pay (0–1), cash (Firmenkasse), ceo {k}, ceoQ, pj {k, q, ok}, refiQ, carveQ, rb (Wachstumsschub aus Reinvestition)
+import { perkInit, perkAct } from './perks.js';
 import { M, ENV, book, availCash, logHist, fmt, fmtE, r2, clamp, coEbit, coValue } from './engine.js';
 
 export const PE_DIRS = {
@@ -25,6 +26,7 @@ const cover = co => { const i = co.debt * (co.rate || 0); return i > 0 ? coEbit(
 export function peInit(co) {
   if (!co.dir) co.dir = 'bal'; if (co.pay === undefined) co.pay = 1; if (!(co.cash >= 0)) co.cash = 0;
   if (co.ceo === undefined) co.ceo = null; if (co.pj === undefined) co.pj = null;
+  perkInit(co); // Branchen-Perk, Standorte, Marke, Personal (perks.js)
   return co;
 }
 // Kosten bezahlen: zuerst aus der Firmenkasse, der Rest erhöht die Schulden
@@ -129,6 +131,7 @@ export function peAct(A, b) {
     const fee = r2(PE_OPS.refiFee * co.debt); spend(co, fee); const old = co.spread; co.spread = Math.max(PE_OPS.refiMin, co.spread - PE_OPS.refiCut); co.rate = (M.lz || 0) + co.spread; co.refiQ = co.qs;
     return done(`Refinanziert: Zinsaufschlag ${fmt(old * 100, 2)} % → ${fmt(co.spread * 100, 2)} % (Gebühr ${fmtE(fee, 0)}).`);
   }
+  const pr = perkAct(A, co, k, v); if (pr) return pr.err || done(pr.ok); // Branchen-Perk, Standorte, Marke, Personal, Ereignisse (perks.js)
   return 'Unbekannte Entscheidung.';
 }
 export const peValueNote = co => ({ val: coValue(co), cov: cover(co) });

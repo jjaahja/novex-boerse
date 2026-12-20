@@ -216,45 +216,45 @@ export const NEGN = ['{n} verfehlt die Umsatzerwartungen', '{n} senkt die Progno
 /* ---------- Spielökonomie (Definitionen, gemeinsam für Server und Browser) ---------- */
 export const LIC = [
   { name: 'Basis', price: 0, ko: 10, fac: 3, cfd: 5, opt: false, desc: 'Aktien, ETFs, ETCs, Fonds, Anleihen. Turbos bis Hebel 10, Faktor bis 3, CFDs und Devisen bis 1:5.' },
-  { name: 'Derivate-Lizenz', price: 2500, ko: 50, fac: 10, cfd: 30, opt: true, desc: 'Turbos bis Hebel 50, Faktor bis 10, Optionsscheine, CFDs und Devisen bis 1:30.' },
-  { name: 'Profi-Lizenz', price: 25000, ko: 500, fac: 20, cfd: 200, opt: true, desc: 'Turbos bis Hebel 500, Faktor bis 20, CFDs und Devisen bis 1:200.' }
+  { name: 'Derivate-Lizenz', price: 250000, ko: 50, fac: 10, cfd: 30, opt: true, desc: 'Turbos bis Hebel 50, Faktor bis 10, Optionsscheine, CFDs und Devisen bis 1:30.' },
+  { name: 'Profi-Lizenz', price: 2500000, ko: 500, fac: 20, cfd: 200, opt: true, desc: 'Turbos bis Hebel 500, Faktor bis 20, CFDs und Devisen bis 1:200.' }
 ];
 export const LUX = [
-  { id: 'uhr', name: 'Rolexx Daytona', price: 15000, supply: 12, desc: 'Die Uhr, auf die jeder beim Händeschütteln schaut.' },
-  { id: 'glocke', name: 'Goldene Börsenglocke', price: 40000, supply: 8, desc: 'Einmal läuten, und alle wissen: Du hast es geschafft.' },
-  { id: 'auto', name: 'Ferrino 812 Superfast', price: 250000, supply: 5, desc: 'V12, 800 PS, nur fünf Stück für die ganze Börse.' },
-  { id: 'penthouse', name: 'Penthouse an der Kaiserstraße', price: 1500000, supply: 3, desc: 'Dachterrasse mit Blick auf die Börse.' },
-  { id: 'yacht', name: 'Yacht „Bullenmarkt“', price: 8000000, supply: 1, desc: 'Es gibt genau eine. Wer sie hat, hat sie.' },
-  { id: 'insel', name: 'Privatinsel Taleria', price: 25000000, supply: 1, desc: 'Das Endgame. Steuerfrei und unerreichbar.' }
+  { id: 'uhr', name: 'Rolexx Daytona', price: 1500000, supply: 12, desc: 'Die Uhr, auf die jeder beim Händeschütteln schaut.' },
+  { id: 'glocke', name: 'Goldene Börsenglocke', price: 4000000, supply: 8, desc: 'Einmal läuten, und alle wissen: Du hast es geschafft.' },
+  { id: 'auto', name: 'Ferrino 812 Superfast', price: 25000000, supply: 5, desc: 'V12, 800 PS, nur fünf Stück für die ganze Börse.' },
+  { id: 'penthouse', name: 'Penthouse an der Kaiserstraße', price: 150000000, supply: 3, desc: 'Dachterrasse mit Blick auf die Börse.' },
+  { id: 'yacht', name: 'Yacht „Bullenmarkt“', price: 800000000, supply: 1, desc: 'Es gibt genau eine. Wer sie hat, hat sie.' },
+  { id: 'insel', name: 'Privatinsel Taleria', price: 2500000000, supply: 1, desc: 'Das Endgame. Steuerfrei und unerreichbar.' }
 ];
 export const LUX_BUYBACK = 0.8;
 export const ACH = [
-  { id: 'first', name: 'Erster Trade', desc: 'Führe deine erste Börsenorder aus.', reward: 500 },
-  { id: 'divers', name: 'Breit gestreut', desc: 'Halte gleichzeitig Aktie, ETF, Fonds und Anleihe.', reward: 2000 },
-  { id: 'coupon', name: 'Kuponjäger', desc: 'Erhalte deine erste Kuponzahlung.', reward: 1000 },
-  { id: 'fund', name: 'Sparfuchs', desc: 'Lass eine Fondsorder abrechnen.', reward: 500 },
-  { id: 'fx', name: 'Devisenhändler', desc: 'Eröffne eine Devisenposition oder tausche Währung.', reward: 500 },
-  { id: 'cmd', name: 'Rohstoffhändler', desc: 'Handle ein Rohstoff-ETC oder ein Hebelprodukt auf einen Rohstoff.', reward: 500 },
-  { id: 'lever', name: 'Hebelkünstler', desc: 'Schließe ein Hebelprodukt mit mindestens +50 % Gewinn.', reward: 2500 },
-  { id: 'limit', name: 'Geduldig', desc: 'Lass 10 Limit-Orders ausführen.', reward: 1000 },
-  { id: 'streak', name: 'Treue', desc: 'Hole den Tagesbonus 7 Tage in Folge ab.', reward: 1500 },
-  { id: 'drip', name: 'Zinseszins-Maschine', desc: 'Lass eine Dividende automatisch wieder anlegen.', reward: 500 },
-  { id: 'plan', name: 'Dranbleiben', desc: 'Lass Sparpläne insgesamt 5-mal ausführen.', reward: 1000 },
-  { id: 'passive100', name: 'Passives Einkommen', desc: 'Kassiere insgesamt 100 € Dividenden, Zinsen und Kupons.', reward: 1000 },
-  { id: 'league', name: 'Wochensieger', desc: 'Gewinne die Wochenliga.', reward: 5000 },
-  { id: 'crisis', name: 'Krisen-Gewinner', desc: 'Beende eine komplette Rezession mit Portfolio im Plus.', reward: 5000 },
-  { id: 'tenbagger', name: '10-Bagger', desc: 'Halte eine Position, die das Zehnfache ihres Einstands wert ist (ab 100 € Einsatz).', reward: 10000 },
-  { id: 'owner', name: 'Großaktionär', desc: 'Besitze 1 % eines Unternehmens.', reward: 5000 },
-  { id: 'million', name: 'Millionär', desc: 'Erreiche 1 Mio. € Gesamtvermögen.', reward: 10000 },
-  { id: 'takeover', name: 'Übernahme-Profi', desc: 'Übernimm ein komplettes Unternehmen und nimm es von der Börse.', reward: 50000 },
-  { id: 'ipo', name: 'Börsengang', desc: 'Bring ein eigenes Unternehmen wieder an die Börse.', reward: 50000 },
-  { id: 'founder', name: 'Gründer', desc: 'Gründe dein eigenes Startup.', reward: 500 },
-  { id: 'pmf', name: 'Product-Market Fit', desc: 'Erreiche 80 % Product-Market Fit.', reward: 2500 },
-  { id: 'arr1m', name: 'Erste Million', desc: 'Erreiche 1 Mio. € wiederkehrenden Jahresumsatz (ARR).', reward: 10000 },
-  { id: 'beatmkt', name: 'Besser als der Markt', desc: 'Dein Vermögen als Gründer ist doppelt so viel wert wie ein passives Indexinvestment seit der Gründung.', reward: 5000 },
-  { id: 'unicorn', name: 'Einhorn', desc: 'Dein Startup wird mit mindestens 1 Mrd. € bewertet.', reward: 50000 },
-  { id: 'ownipo', name: 'Glocke geläutet', desc: 'Bring dein eigenes Startup an die Börse.', reward: 50000 },
-  { id: 'exit', name: 'Exit', desc: 'Verkaufe dein Startup an einen Konzern.', reward: 25000 }
+  { id: 'first', name: 'Erster Trade', desc: 'Führe deine erste Börsenorder aus.', reward: 50000 },
+  { id: 'divers', name: 'Breit gestreut', desc: 'Halte gleichzeitig Aktie, ETF, Fonds und Anleihe.', reward: 200000 },
+  { id: 'coupon', name: 'Kuponjäger', desc: 'Erhalte deine erste Kuponzahlung.', reward: 100000 },
+  { id: 'fund', name: 'Sparfuchs', desc: 'Lass eine Fondsorder abrechnen.', reward: 50000 },
+  { id: 'fx', name: 'Devisenhändler', desc: 'Eröffne eine Devisenposition oder tausche Währung.', reward: 50000 },
+  { id: 'cmd', name: 'Rohstoffhändler', desc: 'Handle ein Rohstoff-ETC oder ein Hebelprodukt auf einen Rohstoff.', reward: 50000 },
+  { id: 'lever', name: 'Hebelkünstler', desc: 'Schließe ein Hebelprodukt mit mindestens +50 % Gewinn.', reward: 250000 },
+  { id: 'limit', name: 'Geduldig', desc: 'Lass 10 Limit-Orders ausführen.', reward: 100000 },
+  { id: 'streak', name: 'Treue', desc: 'Hole den Tagesbonus 7 Tage in Folge ab.', reward: 150000 },
+  { id: 'drip', name: 'Zinseszins-Maschine', desc: 'Lass eine Dividende automatisch wieder anlegen.', reward: 50000 },
+  { id: 'plan', name: 'Dranbleiben', desc: 'Lass Sparpläne insgesamt 5-mal ausführen.', reward: 100000 },
+  { id: 'passive100', name: 'Passives Einkommen', desc: 'Kassiere insgesamt 10.000 € Dividenden, Zinsen und Kupons.', reward: 100000 },
+  { id: 'league', name: 'Wochensieger', desc: 'Gewinne die Wochenliga.', reward: 500000 },
+  { id: 'crisis', name: 'Krisen-Gewinner', desc: 'Beende eine komplette Rezession mit Portfolio im Plus.', reward: 500000 },
+  { id: 'tenbagger', name: '10-Bagger', desc: 'Halte eine Position, die das Zehnfache ihres Einstands wert ist (ab 10.000 € Einsatz).', reward: 1000000 },
+  { id: 'owner', name: 'Großaktionär', desc: 'Besitze 1 % eines Unternehmens.', reward: 500000 },
+  { id: 'million', name: 'Hundertmillionär', desc: 'Erreiche 100 Mio. € Gesamtvermögen.', reward: 1000000 },
+  { id: 'takeover', name: 'Übernahme-Profi', desc: 'Übernimm ein komplettes Unternehmen und nimm es von der Börse.', reward: 5000000 },
+  { id: 'ipo', name: 'Börsengang', desc: 'Bring ein eigenes Unternehmen wieder an die Börse.', reward: 5000000 },
+  { id: 'founder', name: 'Gründer', desc: 'Gründe dein eigenes Startup.', reward: 50000 },
+  { id: 'pmf', name: 'Product-Market Fit', desc: 'Erreiche 80 % Product-Market Fit.', reward: 250000 },
+  { id: 'arr1m', name: 'Erste Million', desc: 'Erreiche 1 Mio. € wiederkehrenden Jahresumsatz (ARR).', reward: 1000000 },
+  { id: 'beatmkt', name: 'Besser als der Markt', desc: 'Dein Vermögen als Gründer ist doppelt so viel wert wie ein passives Indexinvestment seit der Gründung.', reward: 500000 },
+  { id: 'unicorn', name: 'Einhorn', desc: 'Dein Startup wird mit mindestens 1 Mrd. € bewertet.', reward: 5000000 },
+  { id: 'ownipo', name: 'Glocke geläutet', desc: 'Bring dein eigenes Startup an die Börse.', reward: 5000000 },
+  { id: 'exit', name: 'Exit', desc: 'Verkaufe dein Startup an einen Konzern.', reward: 2500000 }
 ];
 
 /* ---------- Fundamentaldaten & Geschichten ----------
@@ -484,19 +484,25 @@ export const POLICIES = [
 
 /* ---------- Vermögensstufen ---------- */
 export const TIERS = [
+  // Alle Schwellen liegen auf dem ×100-Geldniveau (Start 1 Mio. €); Stufen ab 1 Bio. € sind neu
   { name: 'Kleinanleger', min: 0, credit: 1, acq: 0, margin: 0.030, terms: [3], hint: false, feeRate: 0.0005, perks: ['Sparpläne und Dividenden-Wiederanlage', 'Zinsen auf dein Guthaben', 'Wertpapierkredit zu Leitzins + 3,0 %'] },
-  { name: 'Aktiver Trader', min: 25000, credit: 1, acq: 0, margin: 0.025, terms: [3, 6, 12], hint: false, feeRate: 0.0005, perks: ['Wertpapierkredit zu Leitzins + 2,5 %', 'Festgeld über 6 und 12 Monate', 'Erweiterte Risikoanalyse (Beta, Volatilität)'] },
-  { name: 'Fondsmanager', min: 250000, credit: 1, acq: 0.25, margin: 0.020, terms: [3, 6, 12], hint: false, phase: true, feeRate: 0.0004, perks: ['Unternehmenskredit bis 25 % des Vermögens', 'Wertpapierkredit zu Leitzins + 2,0 %', 'Marktphasen-Radar, Ordergebühr 0,04 %'] },
-  { name: 'Investor', min: 2500000, credit: 1, acq: 0.5, margin: 0.015, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0003, perks: ['Unternehmenskredit bis 50 % des Vermögens', 'Analystentendenz vor jeder Quartalsbilanz', 'Wertpapierkredit zu Leitzins + 1,5 %'] },
-  { name: 'Finanz-Tycoon', min: 25000000, credit: 1, acq: 1, margin: 0.010, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0002, perks: ['Unternehmenskredit bis 100 % des Vermögens', 'Wertpapierkredit zu Leitzins + 1,0 %', 'Ordergebühr 0,02 %'] },
+  { name: 'Aktiver Trader', min: 2.5e6, credit: 1, acq: 0, margin: 0.025, terms: [3, 6, 12], hint: false, feeRate: 0.0005, perks: ['Wertpapierkredit zu Leitzins + 2,5 %', 'Festgeld über 6 und 12 Monate', 'Erweiterte Risikoanalyse (Beta, Volatilität)'] },
+  { name: 'Fondsmanager', min: 25e6, credit: 1, acq: 0.25, margin: 0.020, terms: [3, 6, 12], hint: false, phase: true, feeRate: 0.0004, perks: ['Unternehmenskredit bis 25 % des Vermögens', 'Wertpapierkredit zu Leitzins + 2,0 %', 'Marktphasen-Radar, Ordergebühr 0,04 %'] },
+  { name: 'Investor', min: 250e6, credit: 1, acq: 0.5, margin: 0.015, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0003, perks: ['Unternehmenskredit bis 50 % des Vermögens', 'Analystentendenz vor jeder Quartalsbilanz', 'Wertpapierkredit zu Leitzins + 1,5 %'] },
+  { name: 'Finanz-Tycoon', min: 2.5e9, credit: 1, acq: 1, margin: 0.010, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0002, perks: ['Unternehmenskredit bis 100 % des Vermögens', 'Wertpapierkredit zu Leitzins + 1,0 %', 'Ordergebühr 0,02 %'] },
   // Ab hier zählt nicht nur Vermögen: jede Stufe verlangt zusätzlich einen Meilenstein (req: Text; Prüfung in wealth.js tierReq)
-  { name: 'Mogul', min: 100e6, credit: 1, acq: 1.25, margin: 0.009, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00018, req: '15 Erfolge', perks: ['Unternehmenskredit bis 125 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,9 %', 'Ordergebühr 0,018 %'] },
-  { name: 'Magnat', min: 250e6, credit: 1, acq: 1.5, margin: 0.008, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00016, req: 'eigenes Startup an der Börse oder eigene Bank', perks: ['Unternehmenskredit bis 150 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,8 %', 'Ordergebühr 0,016 %'] },
-  { name: 'Börsenlegende', min: 500e6, credit: 1, acq: 1.75, margin: 0.007, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00014, req: '3 Wochenliga-Siege und Pulse-Glaubwürdigkeit ab 60', perks: ['Unternehmenskredit bis 175 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,7 %', 'Ordergebühr 0,014 %'] },
-  { name: 'Dynastie', min: 1e9, credit: 1, acq: 2, margin: 0.006, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00012, req: 'Saisonsieg oder 10 gewonnene Duelle', perks: ['Unternehmenskredit bis 200 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,6 %', 'Ordergebühr 0,012 %'] },
-  { name: 'Weltfinanz-Ikone', min: 5e9, credit: 1, acq: 2.5, margin: 0.005, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0001, req: 'börsennotiertes Startup und eigene Bank, 10 Wochenliga-Siege', perks: ['Unternehmenskredit bis 250 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,5 %', 'Ordergebühr 0,01 %'] }
+  { name: 'Mogul', min: 10e9, credit: 1, acq: 1.25, margin: 0.009, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00018, req: '15 Erfolge', perks: ['Unternehmenskredit bis 125 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,9 %', 'Ordergebühr 0,018 %'] },
+  { name: 'Magnat', min: 25e9, credit: 1, acq: 1.5, margin: 0.008, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00016, req: 'eigenes Startup an der Börse oder eigene Bank', perks: ['Unternehmenskredit bis 150 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,8 %', 'Ordergebühr 0,016 %'] },
+  { name: 'Börsenlegende', min: 50e9, credit: 1, acq: 1.75, margin: 0.007, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00014, req: '3 Wochenliga-Siege und Pulse-Glaubwürdigkeit ab 60', perks: ['Unternehmenskredit bis 175 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,7 %', 'Ordergebühr 0,014 %'] },
+  { name: 'Dynastie', min: 100e9, credit: 1, acq: 2, margin: 0.006, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00012, req: 'Saisonsieg oder 10 gewonnene Duelle', perks: ['Unternehmenskredit bis 200 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,6 %', 'Ordergebühr 0,012 %'] },
+  { name: 'Weltfinanz-Ikone', min: 500e9, credit: 1, acq: 2.5, margin: 0.005, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.0001, req: 'börsennotiertes Startup und eigene Bank, 10 Wochenliga-Siege', perks: ['Unternehmenskredit bis 250 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,5 %', 'Ordergebühr 0,01 %'] },
+  // Neue Stufen oberhalb von 500 Mrd. €: Meilensteine in wealth.js (TIER_REQ), Vorteile wachsen nur noch langsam
+  { name: 'Wirtschaftsmacht', min: 1e12, credit: 1, acq: 2.75, margin: 0.0045, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00009, req: '40 Erfolge und mindestens 10 Wochenliga-Siege', perks: ['Unternehmenskredit bis 275 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,45 %', 'Ordergebühr 0,009 %'] },
+  { name: 'Schattenregent', min: 3e12, credit: 1, acq: 3, margin: 0.004, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00008, req: 'börsennotiertes Startup, eigene Bank und mindestens 2 Saisonsiege', perks: ['Unternehmenskredit bis 300 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,4 %', 'Ordergebühr 0,008 %'] },
+  { name: 'Weltkonzern', min: 10e12, credit: 1, acq: 3.5, margin: 0.0035, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00007, req: 'börsennotiertes Startup, eigene Bank und 60 Erfolge', perks: ['Unternehmenskredit bis 350 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,35 %', 'Ordergebühr 0,007 %'] },
+  { name: 'Jahrhundertvermögen', min: 30e12, credit: 1, acq: 4, margin: 0.003, terms: [3, 6, 12], hint: true, phase: true, feeRate: 0.00006, req: '5 Saisonsiege, 20 Wochenliga-Siege und 70 Erfolge', perks: ['Unternehmenskredit bis 400 % des Vermögens', 'Wertpapierkredit zu Leitzins + 0,3 %', 'Ordergebühr 0,006 %'] }
 ];
-export const TIER_REWARD = [0, 1000, 5000, 20000, 50000, 100000, 200000, 400000, 800000, 1500000];
+export const TIER_REWARD = [0, 100000, 500000, 2000000, 5000000, 10000000, 20000000, 40000000, 80000000, 150000000, 250000000, 400000000, 600000000, 1000000000]; // Aufstiegsprämien ×100; ab Stufe 11 aus der Zentralbank-Reserve, begrenzt durch deren Bestand
 // Beleihungswerte für den Wertpapierkredit
 export const LOMBARD = { stock: 0.5, etf: 0.6, fund: 0.5, bond: 0.8 }; // Grobwerte (für Altdaten); genaue Quoten je Wert in credit.js
 // Großaktionärs-Schwellen (Anteil an allen Aktien)
@@ -519,7 +525,7 @@ export const PE_STRATS = {
   special: { name: 'Sonderdividende ausschütten', desc: 'Das Unternehmen nimmt Kredit bis 3,5 × EBIT auf und schüttet das Geld an dich aus – zum Beispiel, um deine eigenen Kredite zu tilgen.' }
 };
 export const DEPOSIT_PREMIUM = { 3: 0.002, 6: 0.004, 12: 0.006 }; // Aufschlag aufs Festgeld über dem Leitzins
-export const CASH_RATE_CAP = 100000; // Guthabenzinsen bis zu diesem Betrag
+export const CASH_RATE_CAP = 10000000; // Guthabenzinsen bis zu diesem Betrag (10 Mio. €)
 
 /* ---------- Marktphasen ---------- */
 // mu: Marktrendite p. a., vol: Schwankungsfaktor, infl: Inflationsziel, tilt: Sektor-Rückenwind p. a., dur: Dauer in Handelstagen

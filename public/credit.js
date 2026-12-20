@@ -90,14 +90,15 @@ export function bonity(A) {
   const intA = Math.max(0, -A.cash) * creditRate(A) + (A.loans || []).reduce((s, l) => s + l.amt * ((M.lz || 0) + l.spread), 0) + (A.bl || []).reduce((s, l) => s + l.amt * l.r, 0);
   let k = RATINGS.findIndex(r => lev < r[1]); if (intA > 0 && cf / intA < 1.5) k = Math.min(RATINGS.length - 1, k + 1);
   if (ENV.insMalus && ENV.insMalus(A)) k = Math.min(RATINGS.length - 1, k + 1); // nach einer Holding-Insolvenz: eine Stufe schlechter (holding.js)
+  if (ENV.rtMalus) k = Math.min(RATINGS.length - 1, k + ENV.rtMalus(A)); // schwache Firmen-Ratings der eigenen Unternehmen (rating.js)
   const tier = TIERS[A.tierMax || 0] || TIERS[0], liquid = Math.max(0, A.cash) + T.sec + T.fxv + T.dep;
-  const limit = Math.max(0, Math.min(tier.acq * Math.max(0, T.total), 8 * cf + 0.3 * liquid) - (A.loans || []).reduce((s, l) => s + l.amt, 0));
+  const limit = Math.max(0, Math.min(tier.acq * Math.max(0, T.total), 8 * cf + 0.3 * liquid + (ENV.credX ? ENV.credX(A) : 0)) - (A.loans || []).reduce((s, l) => s + l.amt, 0));
   return { rating: RATINGS[k][0], spread: RATINGS[k][2], lev, cf, intA, cover: intA > 0 ? cf / intA : Infinity, limit, unlocked: tier.acq > 0 };
 }
 export function drawLoan(A, amt) {
   const b = bonity(A);
-  if (!b.unlocked) return 'Unternehmenskredite gibt es ab der Stufe „Fondsmanager“ (250.000 € Vermögen).';
-  if (!(typeof amt === 'number' && isFinite(amt) && amt >= 10000)) return 'Kreditbetrag: mindestens 10.000 €.';
+  if (!b.unlocked) return 'Unternehmenskredite gibt es ab der Stufe „Fondsmanager“ (25 Mio. € Vermögen).';
+  if (!(typeof amt === 'number' && isFinite(amt) && amt >= 1000000)) return 'Kreditbetrag: mindestens 1 Mio. €.';
   if (amt > b.limit + 0.01) return `Dein Kreditrahmen liegt bei ${fmtE(b.limit)} (Bonität ${b.rating}). Er hängt an Vermögen und laufendem Cashflow.`;
   const l = { id: A.seq++, amt: r2(amt), spread: b.spread, rating: b.rating, t0: M.t };
   A.loans.push(l); A.cash += l.amt; book(A, 'loan', l.amt, `Unternehmenskredit (${b.rating})`);

@@ -232,17 +232,17 @@ actions.admon = async () => { await loadMon(); bump(); };
 /* ---------- Einstellungen ---------- */
 function cfHTML() {
   const m = AD.meta; if (!m) return '<p class="note">Lade …</p>';
-  const c = m.cfg, e = m.env, row = (k, l, unit) => `<label class="field"><span>${l} <small class="fg2">(Standard ${fmt(e[k], 0)}${unit})</small></span><input class="inp" id="ad-c-${k}" value="${c[k]}"></label>`;
+  const c = m.cfg, e = m.env, row = (k, l, unit) => `<label class="field"><span>${l} <small class="fg2">(Standard ${fmt(e[k], k === 'leagueShare' ? 2 : 0)}${unit})</small></span><input class="inp" id="ad-c-${k}" value="${c[k]}"></label>`;
   const a = m.ann && m.ann.until > Date.now() ? m.ann : null;
-  return `<div class="adm-cards"><section class="card"><h2>Spiel-Einstellungen</h2>${row('start', 'Startkapital neuer Konten', ' €')}${row('bonus', 'Tagesbonus', ' €')}${row('relief', 'Insolvenzhilfe', ' €')}${row('maxUsers', 'Maximale Spielerzahl', '')}
+  return `<div class="adm-cards"><section class="card"><h2>Spiel-Einstellungen</h2>${row('start', 'Startkapital neuer Konten', ' €')}${row('bonus', 'Tagesbonus', ' €')}${row('relief', 'Insolvenzhilfe', ' €')}${row('maxUsers', 'Maximale Spielerzahl', '')}${row('reserve', 'Zentralbank-Reserve (setzt sofort den Bestand)', ' €')}${row('leagueShare', 'Ligapool (Anteil der Reserve je Woche, 0–0,2)', '')}
       <label class="field"><span>Registrierung</span><select class="inp" id="ad-c-reg"><option value="1" ${c.reg ? 'selected' : ''}>offen</option><option value="0" ${c.reg ? '' : 'selected'}>geschlossen</option></select></label>
       <label class="field"><span>Neuer Einladungscode (leer = unverändert)</span><input class="inp" id="ad-c-inv" autocomplete="off"></label>
-      <div class="adm-acts"><button class="btn" data-a="adcfg">Speichern</button><button class="btn ghost" data-a="adcfgdef">Auf Standard zurücksetzen</button></div><p class="small fg2">Gilt sofort, ohne neuen Deploy. Bestehende Konten behalten ihr Geld.</p></section>
+      <div class="adm-acts"><button class="btn" data-a="adcfg">Speichern</button><button class="btn ghost" data-a="adcfgdef">Auf Standard zurücksetzen</button></div><p class="small fg2">Gilt sofort, ohne neuen Deploy. Bestehende Konten behalten ihr Geld. Die Reserve wird beim Speichern direkt auf den eingegebenen Betrag gesetzt (nicht auf „Standard“ zurückgesetzt); Zinsen auf Festgeld und Guthaben kommen nicht mehr aus der Reserve.</p></section>
     <section class="card"><h2>Ankündigung an alle</h2>${a ? `<p class="note">Aktiv bis ${dt(a.until)}: „${esc(a.txt)}“</p>` : ''}<label class="field"><span>Text</span><textarea class="inp" id="ad-ann" rows="3" maxlength="300">${a ? esc(a.txt) : ''}</textarea></label><label class="field"><span>Dauer in Stunden</span><input class="inp" id="ad-annh" value="24"></label>
       <div class="adm-acts"><button class="btn" data-a="adann">Senden</button>${a ? '<button class="btn ghost" data-a="adannoff">Entfernen</button>' : ''}</div></section></div>`;
 }
-actions.adcfg = async () => { const b = { type: 'cfg', reg: val('ad-c-reg') === '1' }; for (const k of ['start', 'bonus', 'relief', 'maxUsers']) { const x = num('ad-c-' + k); if (!isFinite(x) || x < 0) return toast(`Ungültiger Wert: ${k}`, 'dn'); b[k] = x; } const inv = val('ad-c-inv'); if (inv) b.invite = inv; await api(b); await loadMeta(); bump(); };
-actions.adcfgdef = async () => { await api({ type: 'cfg', start: null, bonus: null, relief: null, maxUsers: null, reg: true, invite: '' }); await loadMeta(); bump(); };
+actions.adcfg = async () => { const b = { type: 'cfg', reg: val('ad-c-reg') === '1' }; for (const k of ['start', 'bonus', 'relief', 'maxUsers', 'reserve', 'leagueShare']) { const x = num('ad-c-' + k); if (!isFinite(x) || x < 0) return toast(`Ungültiger Wert: ${k}`, 'dn'); b[k] = x; } const inv = val('ad-c-inv'); if (inv) b.invite = inv; await api(b); await loadMeta(); bump(); };
+actions.adcfgdef = async () => { await api({ type: 'cfg', start: null, bonus: null, relief: null, maxUsers: null, leagueShare: null, reg: true, invite: '' }); await loadMeta(); bump(); };
 actions.adann = async () => { const txt = val('ad-ann'); if (txt.length < 3) return toast('Bitte einen Text eingeben.', 'dn'); await api({ type: 'ann', txt, hours: num('ad-annh') || 24 }); await loadMeta(); bump(); };
 actions.adannoff = async () => { await api({ type: 'ann', txt: '' }); await loadMeta(); bump(); };
 
