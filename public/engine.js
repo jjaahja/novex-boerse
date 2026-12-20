@@ -631,7 +631,9 @@ export function reservedCash(A, exceptId) {
 }
 export function reservedUnits(A, iid, exceptId) { let r = 0; for (const o of A.orders) if (isOpen(o) && o.id !== exceptId && o.side === 'sell' && o.iid === iid) r += o.type === 'fund' ? o.qty : o.qty - o.filled; return r; }
 // Beleihungsquote (Loan-to-Value) je Wertpapier: sichere Anlagen hoch, schwankende niedrig
-export function ltvOf(x) {
+const RT_LTV = [1, 1, 1, 1, 1, 1, 1, 0.95, 0.9, 0.85, 0.75, 0.7, 0.6, 0.5, 0.45, 0.35, 0.2, 0]; // Beleihungs-Multiplikator nach Rating (rating.js)
+export function ltvOf(x) { const b = ltvBase(x), r = x && x.cls === 'stock' && M.x2 && M.x2.rt ? M.x2.rt[x.id] : undefined; return r === undefined ? b : b * RT_LTV[r]; }
+function ltvBase(x) {
   if (!x || x.delisted) return 0;
   if (x.player) return 0.55; // börsennotiertes Spieler-Startup: Standard-Beleihung ab dem Börsengang
   if (x.cls === 'bond') {

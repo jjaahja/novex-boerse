@@ -30,3 +30,4 @@ export * from './casino.js';
 export * from './short.js';
 export * from './holding.js';
 export * from './events2.js';
+export * from './rating.js';
