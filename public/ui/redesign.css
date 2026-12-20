@@ -70,3 +70,32 @@
 .wcfg-r label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.wcfg-r small{display:block;color:var(--fg2);font-size:12px}
 .wcfg-mv{display:flex;gap:4px}
 input[type=checkbox],input[type=radio]{accent-color:var(--fg)}
+
+/* ===== Themes (Attribute am <html>, gesetzt von theme-boot.js / theme.js) ===== */
+/* OLED: nur im dunklen Modus (theme.js setzt data-oled nur dann) */
+:root[data-oled="1"]{--bg:#000;--bg2:#0f0f0e;--line:#1c1b19;--line2:#2c2a27;--btnfg:#000}
+/* Kontrast hoch: kräftigere Linien, dunklere Schrift, dicker Fokusrahmen */
+:root[data-contrast="hi"]{--fg:#000;--fg2:#1f1d1a;--mute:#3b3834;--line:#a9a49b;--line2:#5f5b54;--ctl:#3b3834;--up:#006b36;--dn:#b0001c}
+:root[data-theme="dark"][data-contrast="hi"]{--fg:#fff;--fg2:#e8e5de;--mute:#cfcbc3;--line:#6d6a63;--line2:#a09c94;--ctl:#cfcbc3;--up:#4ee08f;--dn:#ff8080}
+:root[data-contrast="hi"] :focus-visible{outline-width:3px;outline-offset:3px}
+:root[data-contrast="hi"] .btn.ghost,:root[data-contrast="hi"] .inp{border-width:2px}
+/* Saison-Looks: Akzent --acc färbt Primärbuttons, Kopfzeilen-Linie und Nächste-Aktion-Leiste */
+:root[data-season="0"]{--acc:#2e8b57}:root[data-season="1"]{--acc:#c26a00}:root[data-season="2"]{--acc:#a8461e}:root[data-season="3"]{--acc:#2f63c9}
+:root[data-theme="dark"][data-season="0"]{--acc:#52c685}:root[data-theme="dark"][data-season="1"]{--acc:#f0a63a}:root[data-theme="dark"][data-season="2"]{--acc:#e8825a}:root[data-theme="dark"][data-season="3"]{--acc:#7aa6ff}
+:root[data-season]{--btn:var(--acc);--btnfg:#fff;--bg2:color-mix(in srgb,var(--acc) 5%,var(--bg2))}
+:root[data-theme="dark"][data-season]{--btnfg:#0e0e0d}
+:root[data-season] .hdr{border-bottom-color:color-mix(in srgb,var(--acc) 45%,var(--line))}
+:root[data-season] .logo{color:var(--acc)}
+/* Schriftgröße: skaliert die ganze Oberfläche */
+:root[data-fs="115"] body{zoom:1.15}:root[data-fs="130"] body{zoom:1.3}
+/* Ruhige Oberfläche (zusätzlich zur Systemeinstellung) */
+:root[data-calm="1"] *,:root[data-calm="1"] *::before,:root[data-calm="1"] *::after{animation:none!important;transition:none!important}
+/* Bedienelemente mit 3:1-Kontrast zum Hintergrund (WCAG 1.4.11) */
+.inp,.btn.ghost,select.inp,textarea.inp{border-color:var(--ctl)}
+
+/* ===== Vermögensstufen-Rahmen (nur über den Rang in TIERS, siehe theme.js tierFrame) ===== */
+.frame-gold,.frame-plat{position:relative;box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fr)}
+.frame-gold{--fr:var(--frame-gold)}
+.frame-plat{--fr:var(--frame-plat);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--fr),0 0 14px color-mix(in srgb,var(--fr) 55%,transparent)}
+.plc.frame-gold,.plc.frame-plat{box-shadow:none;border-color:var(--fr);border-width:2px}
+.plc.frame-plat{box-shadow:0 0 18px color-mix(in srgb,var(--fr) 30%,transparent)}
