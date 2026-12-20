@@ -32,3 +32,5 @@ export * from './holding.js';
 export * from './events2.js';
 export * from './rating.js';
 export * from './crisis.js';
+export * from './crypto.js';
+export * from './cmdx.js';

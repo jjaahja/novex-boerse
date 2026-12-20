@@ -237,7 +237,7 @@ function buildMissing() {
   });
   CMDS.forEach((d, i) => {
     const [id, name, unit, px, vol, beta, sector, advB, hs, desc] = d; if (has(id)) return;
-    put({ id, cls: 'cmd', name, unit, sector, beta, vol, adv: advB * 1e9, sprd: hs, desc, isin: isin(id, 70 + i), f: px, tr: 0, liq: 1, price: px, volA: vol });
+    put({ id, cls: 'cmd', cy: sector === 'crypto' ? 1 : 0, name, unit, sector, beta, vol, adv: advB * 1e9, sprd: hs, desc, isin: isin(id, 70 + i), f: px, tr: 0, liq: 1, price: px, volA: vol });
   });
   ETFS.forEach((d, i) => { if (has(d.id)) return; put({ id: d.id, cls: 'etf', name: d.name, ter: d.ter, sprd: d.sprd, adv: d.adv, comp: compOf(d.comp).map(c => ({ id: c.id, c: c.w * d.px / bpx(I(c.id)) })), ff: 1, prem: 0, price: d.px, nav: d.px, desc: d.desc, isin: isin(d.id, 80 + i), volA: 0.16 }); });
   FUNDS.forEach((d, i) => { if (has(d.id)) return; put({ id: d.id, cls: 'fund', name: d.name, aa: d.aa, ter: d.ter, av: d.av, type: d.type, comp: compOf(d.comp).map(c => ({ id: c.id, c: c.w * d.px / bpx(I(c.id)) })), ff: 1, price: d.px, nav: d.px, desc: d.desc, isin: isin(d.id, 110 + i), volA: d.type === 'Rentenfonds' ? 0.05 : 0.15, sprd: 0 }); });
