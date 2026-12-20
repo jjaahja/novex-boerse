@@ -105,8 +105,7 @@ actions.xfpick = el => { const i = $('#xf-to'); if (i) { i.value = el.dataset.v;
 actions.xfgo = async el => {
   const to = (($('#xf-to') || {}).value || '').trim(), v = parseNum(($('#xf-amt') || {}).value || ''), memo = ($('#xf-memo') || {}).value || '';
   if (!to || !(v > 0)) return toast('Bitte Empfänger und Betrag angeben.', 'dn');
-  const k = to.toLowerCase() + '|' + v; if (S.xfOk !== k) { S.xfOk = k; xfInfo(); return; }
-  S.xfOk = null; el.disabled = true; const r = await act({ type: 'xfer', to, amt: v, memo }); el.disabled = false;
+  S.xfOk = null; el.disabled = true; // Bestätigung übernimmt der allgemeine Prüfschritt (ui/numinput.js) const r = await act({ type: 'xfer', to, amt: v, memo }); el.disabled = false;
   if (r.ok) { $('#xf-amt').value = ''; $('#xf-memo').value = ''; } xfInfo();
 };
 
