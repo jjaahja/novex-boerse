@@ -9,6 +9,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import * as E from '../public/market.js';
 import { verify as mgVerify } from './mgcheck.js';
+import { cyberVerify } from './cybercheck.js';
+import { genChallenge as cyGenChallenge } from '../public/cyber-sim.js';
 import { BUILD } from '../public/version.js';
 import { packSeries, unpackSeries } from '../public/pack.js';
 
@@ -70,7 +72,7 @@ export class Exchange extends DurableObject {
     this.accts = new Map(); this.holds = new Map(); this.hdirty = new Set(); this.hlazy = new Set(); this.hseq = 0; this.lastHLazy = Date.now(); this.dirty = new Set(); this.lazy = new Set(); this.inbox = new Map(); this.fails = new Map();
     this.bank = null; this.bankDirty = false; this.adm = { ban: [] }; this.admlog = []; this.admDirty = false; this.hotDirty = false; this.candlesDirty = false; this.touched = false; this.legacy = false;
     this.lastHot = Date.now(); this.lastCandles = Date.now(); this.lastLazy = Date.now(); this.lastBoard = 0; this.savedClose = 0; this.resync = false; this.wasOpen = null;
-    this.usage = { day: utcDay(), req: 0, wr: 0, awake: 0, wb: 0 }; this.lastAct = 0; this.ccKeys = null; this.ccOld = false; this.feedSig = '';
+    this.usage = { day: utcDay(), req: 0, wr: 0, awake: 0, wb: 0 }; this.lastAct = 0; this.ccKeys = null; this.ccOld = false; this.feedSig = ''; this.cySeq = 0;
     try { ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch { }
     ctx.blockConcurrencyWhile(async () => this.boot());
   }
@@ -82,7 +84,6 @@ export class Exchange extends DurableObject {
 
   /* ---------- Nutzung & Drosselung ---------- */
   bump(kind, n = 1) { const d = utcDay(); if (this.usage.day !== d) this.usage = { day: d, req: 0, wr: 0, awake: 0, wb: 0 }; this.usage[kind] = (this.usage[kind] || 0) + n; }
-  // Laufzeit schätzen: Zeit seit der letzten Aktivität, höchstens 10 s je Abstand (so lange bleibt ein Objekt ohne Arbeit wach)
   awake() { const now = Date.now(); if (this.lastAct) this.bump('awake', Math.min(now - this.lastAct, 10000) / 1000); this.lastAct = now; }
   pressure() { this.bump('req', 0); return Math.max(this.usage.req / BUDGET.req, this.usage.wr / BUDGET.wr, (this.usage.awake || 0) * MEM_GB / BUDGET.gbs); }
   tickMs() { const p = this.pressure(); return p < 0.5 ? TICK_MS : p < 0.7 ? 15000 : p < 0.85 ? 60000 : 300000; }
@@ -96,19 +97,21 @@ export class Exchange extends DurableObject {
     s.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, hash TEXT NOT NULL, salt TEXT NOT NULL, created INTEGER NOT NULL)`);
     s.exec(`CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, uid INTEGER NOT NULL, exp INTEGER NOT NULL)`);
     s.exec(`CREATE TABLE IF NOT EXISTS accounts (uid INTEGER PRIMARY KEY, v TEXT NOT NULL)`);
-    s.exec(`CREATE TABLE IF NOT EXISTS holdings (id INTEGER PRIMARY KEY, v TEXT NOT NULL)`); // Holdings der Spieler (public/holding.js)
+    s.exec(`CREATE TABLE IF NOT EXISTS holdings (id INTEGER PRIMARY KEY, v TEXT NOT NULL)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS cyber_ops (id TEXT PRIMARY KEY, idem TEXT UNIQUE, atk_uid INTEGER NOT NULL, tgt_key TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL, res TEXT, t0 INTEGER NOT NULL)`);
     const get = k => { const r = s.exec('SELECT v FROM blob WHERE k = ?', k).toArray(); return r.length ? r[0].v : null; };
     let m = null; const raw = get('market');
     if (raw) { try { m = JSON.parse(raw); } catch { m = null; } if (m && m.v !== E.VERSION) m = null; }
     if (m) {
       if (m._usage && m._usage.day === utcDay()) this.usage = m._usage;
       delete m._usage;
-      for (const id in m.inst) { const x = m.inst[id]; x.c1 = []; x.cH = []; x.cD = []; x.ts = []; } // auch von der Börse genommene Werte
+      for (const id in m.inst) { const x = m.inst[id]; x.c1 = []; x.cH = []; x.cD = []; x.ts = []; }
       const cc2 = s.exec("SELECT k, v FROM blob WHERE k LIKE 'cc2:%'").toArray(); this.ccKeys = new Set(cc2.map(r => r.k));
       for (const r of cc2) { try { const o = JSON.parse(r.v); for (const id in o) { const x = m.inst[id]; if (!x) continue; const c = o[id]; x.c1 = unpackSeries(c.c1); x.cH = unpackSeries(c.cH); x.cD = unpackSeries(c.cD); x.ts = c.ts || []; } } catch { } }
-      if (!cc2.length) for (const r of s.exec("SELECT v FROM blob WHERE k LIKE 'cc:%'").toArray()) { this.ccOld = true; try { const o = JSON.parse(r.v); for (const id in o) if (m.inst[id]) Object.assign(m.inst[id], o[id]); } catch { } } // altes Format → einmalig umschreiben
+      if (!cc2.length) for (const r of s.exec("SELECT v FROM blob WHERE k LIKE 'cc:%'").toArray()) { this.ccOld = true; try { const o = JSON.parse(r.v); for (const id in o) if (m.inst[id]) Object.assign(m.inst[id], o[id]); } catch { } }
       const fd = get('feed'); if (fd) { try { const f = JSON.parse(fd); if (f.news) m.news = f.news; if (f.nseq) m.nseq = f.nseq; if (f.pulse) m.pulse = f.pulse; } catch { } }
-      for (const r of s.exec("SELECT k, v FROM blob WHERE k LIKE 'c:%'").toArray()) { // ältere Speicherform: eine Zeile je Wertpapier
+      const cyRaw = get('cyber'); if (cyRaw) { try { m.cy = JSON.parse(cyRaw); this.cySeq = (m.cy && m.cy.seq) || 0; } catch { } }
+      for (const r of s.exec("SELECT k, v FROM blob WHERE k LIKE 'c:%'").toArray()) {
         this.legacy = true; const id = r.k.slice(2); if (m.inst[id] && !m.inst[id].c1.length) { try { Object.assign(m.inst[id], JSON.parse(r.v)); } catch { } }
       }
       E.setMarket(m);
@@ -125,8 +128,8 @@ export class Exchange extends DurableObject {
     for (const r of s.exec('SELECT id, v FROM holdings').toArray()) { try { const H = E.normalizeHolding(JSON.parse(r.v)); H.hid = r.id; H.uid = 'h' + r.id; this.holds.set(r.id, H); } catch { } this.hseq = Math.max(this.hseq, r.id); }
     this.hseq = Math.max(this.hseq, this.bank.hseq || 0);
     E.setEnv({
-      srv: true, // Aktionärsregister exakt aus allen Konten (holders.js)
-      accounts: () => this.allAccts(), // Spieler und Holdings (Holdings sind kontoähnlich, siehe public/holding.js)
+      srv: true,
+      accounts: () => this.allAccts(),
       note: (A, msg, tone, k) => this.note(A, msg, tone, k),
       dirty: A => this.mark(A),
       hold: id => this.holds.get(id), holds: () => this.holds.values(),
@@ -135,16 +138,16 @@ export class Exchange extends DurableObject {
       fee: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
       event: (A, type, data) => this.onEvent(A, type, data),
       week: w => this.settleLeague(w),
-      pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false), // Zinsen aus der Reserve (Rendite, keine Einzahlung)
-      reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true), // Prämie aus der Reserve (z. B. Wochen-Challenge) – zählt nicht als Rendite
+      pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false),
+      reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true),
       collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
-      loss: amt => { if (amt > 0) { this.bank.reserve -= amt; this.bank.losses = (this.bank.losses || 0) + amt; this.bankDirty = true; } }, // Ausfall einer insolventen Holding trägt die Reserve
+      loss: amt => { if (amt > 0) { this.bank.reserve -= amt; this.bank.losses = (this.bank.losses || 0) + amt; this.bankDirty = true; } },
       acct: uid => this.accts.get(uid),
       reserve: () => this.bank.reserve,
-      house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
+      house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; }
     });
-    for (const A of this.accts.values()) if (A.cas && A.cas.es > 0 && E.casRecover(A)) this.dirty.add(A.uid); // Tische leben nur im Speicher: offene Einsätze nach Neustart erstatten
-    for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.venture && E.atkFlush(A)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
+    for (const A of this.accts.values()) if (A.cas && A.cas.es > 0 && E.casRecover(A)) this.dirty.add(A.uid);
+    for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.venture && E.atkFlush(A)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } }
     this.advance();
     this.wasOpen = E.M.isOpen;
     this.flush(true, true);
@@ -155,13 +158,12 @@ export class Exchange extends DurableObject {
   saveHot() {
     const M = E.M, inst = {};
     for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
-    // News und Pulse in eigener Zeile – nur schreiben, wenn sich dort etwas geändert hat
     const sig = M.nseq + ':' + (M.nver || 0) + ':' + (M.pulse && M.pulse.useq || 0);
     if (sig !== this.feedSig) { this.put('feed', JSON.stringify({ news: M.news, nseq: M.nseq, pulse: M.pulse }, round9)); this.feedSig = sig; }
-    this.put('market', JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined, _usage: this.usage }), round9));
+    if (M.cy && (M.cy.seq || 0) !== this.cySeq) { this.put('cyber', JSON.stringify(M.cy, round9)); this.cySeq = M.cy.seq || 0; }
+    this.put('market', JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined, cy: undefined, _usage: this.usage }), round9));
     this.lastHot = Date.now(); this.hotDirty = false; this.touched = false;
   }
-  // Kerzen kompakt (public/pack.js): ~3× kleiner. Zeilen über ROW_MAX werden geteilt, verwaiste Zeilen gelöscht.
   saveCandles() {
     const ids = E.M.ids, keys = new Set(); let n = 0;
     const write = list => {
@@ -182,13 +184,10 @@ export class Exchange extends DurableObject {
   /* ---------- Holdings: eigene Tabelle, Push an alle beteiligten Spieler ---------- */
   allAccts() { const a = this.accts, h = this.holds; return (function* () { yield* a.values(); for (const H of h.values()) if (!H.dead) yield H; })(); }
   mark(A) { if (!A) return; if (A.kind === 'hold') this.hdirty.add(A.hid); else this.dirty.add(A.uid); }
-  // Holdings eines Spielers samt aller Töchter (der Browser bewertet verschachtelte Anteile selbst)
   holdsFor(A) { const out = [], seen = new Set(), go = ids => { for (const id of ids || []) { const H = this.holds.get(id); if (!H || H.dead || seen.has(id)) continue; seen.add(id); out.push(H); go(H.hs); } }; go(A.hs); return out; }
   saveHold(H) { const v = JSON.stringify(H, round9); this.sql.exec('INSERT INTO holdings (id, v) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET v = excluded.v', H.hid, v); this.bump('wr'); this.bump('wb', v.length); this.hlazy.delete(H.hid); }
   pushHold(H, msg) { for (const u of E.holdPeople(H)) this.sendTo(u, msg || { type: 'hold', hold: H }); }
   dropHold(H) { H.dead = true; this.holds.delete(H.hid); this.hdirty.delete(H.hid); this.hlazy.delete(H.hid); this.sql.exec('DELETE FROM holdings WHERE id = ?', H.hid); this.bump('wr'); this.pushHold(H, { type: 'hold', del: H.hid }); }
-  // force: alles Ungespeicherte jetzt schreiben (vor dem Einschlafen).
-  // boot: beim Aufwachen die Kerzen nur schreiben, wenn beim Nachholen ein Börsenschluss lag oder das Format migriert wird – sonst im normalen Rhythmus.
   flush(force, boot) {
     for (const uid of this.dirty) {
       const A = this.accts.get(uid); if (!A) continue;
@@ -214,21 +213,17 @@ export class Exchange extends DurableObject {
   send(ws, s) { try { ws.send(s); } catch { } }
   sendTo(uid, msg) { const l = this.ctx.getWebSockets(tag(uid)); if (!l.length) return; const s = JSON.stringify(msg, round9); for (const ws of l) this.send(ws, s); }
   broadcast(msg) { const l = this.ctx.getWebSockets(); if (!l.length) return; const s = JSON.stringify(msg, msg.type === 'tick' ? round7 : round9); for (const ws of l) this.send(ws, s); }
-  // Live-Takt im Kompaktformat: je Wertpapier nur Kurs, Tagesumsatz und laufende Minutenkerze.
-  // Selten Geändertes (Eröffnung, Hoch/Tief, Begründung, Quartalszahlen, Termine …) nur, wenn es sich geändert hat.
-  // seq: fortlaufende Nummer – verpasst der Browser einen Takt, lädt er den Stand neu.
   tickMsg() {
     const M = E.M, d = {}, xs = {}, c = this.tc || (this.tc = { k: {}, s: {}, ts: {}, comp: {}, g: {} }), seq = (this.seq || 0) + 1, full = seq % 6 === 0;
-    const ix = M.inst.WELTIX, kb = ix && ix.c1.length ? ix.c1[ix.c1.length - 1][0] : 0; // gemeinsame Minute aller Kerzen
+    const ix = M.inst.WELTIX, kb = ix && ix.c1.length ? ix.c1[ix.c1.length - 1][0] : 0;
     for (const id of M.ids) {
       const x = M.inst[id], k = x.c1[x.c1.length - 1], ex = {};
       d[id] = k && k[0] === kb ? [x.price, Math.round(x.dv), Math.round(x.dt), k[1], k[2], k[3], Math.round(k[5])] : [x.price, Math.round(x.dv), Math.round(x.dt)];
       if (k && k[0] !== kb) ex.k = k;
-      if (k && c.k[id] !== undefined && c.k[id] !== k[0] && x.c1.length > 1) ex.k0 = x.c1[x.c1.length - 2]; // gerade abgeschlossene Minute
+      if (k && c.k[id] !== undefined && c.k[id] !== k[0] && x.c1.length > 1) ex.k0 = x.c1[x.c1.length - 2];
       if (k) c.k[id] = k[0];
       const slow = [x.do, x.pc, x.hi, x.lo, Math.round(x.liq * 100), x.why ? x.why.t : 0, x.eps, x.cD.length ? x.cD[x.cD.length - 1][0] : 0, x.halt || 0].join('|');
       if (c.s[id] !== slow) { c.s[id] = slow; Object.assign(ex, { do: x.do, pc: x.pc, hi: x.hi, lo: x.lo, lq: x.liq, why: x.why, eps: x.eps, cd: x.cD[x.cD.length - 1], halt: x.halt || 0 }); }
-      // Umsätze: nur die seit dem letzten Takt neuen (meist einer)
       const lastT = c.ts[id] || 0, nt = []; for (const t of x.ts) { if (t[0] <= lastT || nt.length >= 4) break; nt.push(t); } if (x.ts.length) c.ts[id] = x.ts[0][0];
       if (nt.length) ex.tn = nt;
       if (x.cls === 'bond') { Object.assign(ex, { acc: x.acc, ytm: x.ytm, dirty: x.dirty }); if (full) Object.assign(ex, { mdur: x.mdur, tri: x.tri, spr: x.spr, idio: x.idio, matured: x.matured, ci: x.ci }); }
@@ -239,32 +234,29 @@ export class Exchange extends DurableObject {
       for (const q in ex) { xs[id] = ex; break; }
     }
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
-    const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
+    const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u;
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {} }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {}, cy: M.cy || null };
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
   }
-  // Makrodaten: Verlauf nur einmal je Handelstag mitschicken (spart Datenvolumen)
   macMsg() { const m = E.M.mac; if (!m) return undefined; const { h, ...rest } = m; if (this.sentMacDay !== m.day) { this.sentMacDay = m.day; rest.h = h; } return rest; }
   marketForClient() {
     const M = E.M, inst = {};
-    // lange Verläufe lädt die Detailansicht bei Bedarf (/api/hist); die kurzen Reihen gehen kompakt mit (public/pack.js, der Browser entpackt)
     for (const id in M.inst) { const x = M.inst[id], dec = E.dig(x) + 1; inst[id] = Object.assign({}, x, { c1: packSeries(x.c1.slice(-120), dec), cH: [], cD: packSeries(x.cD.slice(-30), dec), ts: x.ts.slice(0, 8) }); }
-    return Object.assign({}, M, { inst, sec: undefined, vxp: undefined, du: M.du ? { list: M.du.list } : undefined, seq: this.seq || 0 }); // Geheimnisse (Überraschungen, Gerüchte, nächste Phase) bleiben auf dem Server
+    return Object.assign({}, M, { inst, sec: undefined, vxp: undefined, du: M.du ? { list: M.du.list } : undefined, seq: this.seq || 0 });
   }
   broadcastBoard() { this.lastBoard = Date.now(); this.broadcast({ type: 'board', board: this.board(), bank: this.publicBank() }); }
-  // Nächsten Wecker setzen: Live-Takt nur bei offener Börse mit Zuschauern; sonst zur Eröffnung oder gar nicht.
   async schedule() {
     const now = Date.now(), online = this.ctx.getWebSockets().length > 0;
     let at = Infinity;
     if (online) at = E.M.isOpen ? now + this.tickMs() : now + Math.max(60000, E.nextOpenFrom(E.M.t) - berlinNow() + 1000);
     if (this.unsaved()) at = Math.min(at, now + IDLE_SAVE_MS);
-    const cn = E.casNext(); if (isFinite(cn)) at = Math.min(at, Math.max(now + 200, cn + 20)); // Casino: nur solange eine Runde läuft
+    const cn = E.casNext(); if (isFinite(cn)) at = Math.min(at, Math.max(now + 200, cn + 20));
     if (!isFinite(at)) return;
     const cur = await this.ctx.storage.getAlarm();
-    if (cur == null || cur <= now || cur > at + 1000) { await this.ctx.storage.setAlarm(at); this.bump('wr'); } // abgelaufene Wecker gelten als nicht gesetzt
+    if (cur == null || cur <= now || cur > at + 1000) { await this.ctx.storage.setAlarm(at); this.bump('wr'); }
   }
   async alarm() { this.acting = null; this.awake();
     this.bump('req');
@@ -272,7 +264,7 @@ export class Exchange extends DurableObject {
     const online = this.ctx.getWebSockets().length > 0, open = E.M.isOpen;
     if (online && (open || this.wasOpen)) { this.broadcast(this.tickMsg()); if (Date.now() - this.lastBoard > 30000) this.broadcastBoard(); }
     this.wasOpen = open;
-    this.flush(!online || !open); // niemand online oder Börse zu → alles sichern, danach darf das Objekt schlafen
+    this.flush(!online || !open);
     await this.schedule();
   }
   async webSocketMessage(ws, msg) { this.bump('req'); this.awake(); if (msg === 'ping') this.send(ws, 'pong'); }
@@ -287,11 +279,9 @@ export class Exchange extends DurableObject {
     let cash = 0; for (const A of this.accts.values()) cash += A.cash;
     return { reserve: b.reserve, initial: b.initial, escrow: b.escrow, minted: b.minted, paid: b.paid, fees: b.fees, lux: b.lux, league: b.league.slice(0, 6), hof: (b.hof || []).slice(0, 8), rec: b.rec || {}, scarcity: this.scarcity(), bonusBase: this.bonusAmount(1), prizePool: E.r2(b.reserve * cfg.leagueShare), leagueShare: cfg.leagueShare, players: this.accts.size, maxUsers: cfg.maxUsers, start: cfg.start, relief: cfg.relief, cash };
   }
-  // Meldungen: sofort als Toast; was ohne eigenes Zutun passiert (Ticks, Börsenöffnung, Nachholen), zusätzlich dauerhaft in A.nf
   note(A, msg, tone, k) { k = k || E.noteKind(msg, tone);
-    if (A.kind === 'hold') { E.pushNf(A, msg, tone, k); this.hdirty.add(A.hid); const G = this.accts.get(A.gf); if (G) this.note(G, `${A.name}: ${msg}`, tone, k); return; } // Holding: Verlauf in der Holding, Meldung an den Geschäftsführer
+    if (A.kind === 'hold') { E.pushNf(A, msg, tone, k); this.hdirty.add(A.hid); const G = this.accts.get(A.gf); if (G) this.note(G, `${A.name}: ${msg}`, tone, k); return; }
     if (this.acting !== A.uid) E.pushNf(A, msg, tone, k); const l = this.inbox.get(A.uid) || []; l.push({ msg, tone: tone || '', k, nf: this.acting !== A.uid ? 1 : 0 }); if (l.length > 12) l.splice(0, l.length - 12); this.inbox.set(A.uid, l); this.dirty.add(A.uid); }
-  // Auszahlung aus der Reserve. flow = true: Prämie (Einzahlung, zählt nicht als Rendite); false: Zinsen (Rendite)
   credit(A, amt, label, cat = 'prize', flow = true) {
     amt = E.r2(Math.min(amt, this.bank.reserve)); if (!(amt > 0)) return 0;
     this.bank.reserve -= amt; this.bank.paid += amt; this.bankDirty = true;
@@ -309,7 +299,7 @@ export class Exchange extends DurableObject {
     else if (!this.credit(A, def.reward, tag)) this.note(A, `${tag} freigeschaltet – die Zentralbank ist leer, daher ohne Prämie.`, '');
   }
   onEvent(A, type, data) {
-    if (A.kind === 'hold') { // Holdings: keine Erfolge, Stufen oder Statistiken – Übernahme und Börsengang zählen für den Geschäftsführer
+    if (A.kind === 'hold') {
       if (type === 'equity') { this.hlazy.add(A.hid); E.snapExt(A); }
       else if (type === 'takeover' || type === 'ipo') { const G = this.accts.get(A.gf); if (G) this.onEvent(G, type, data); }
       return;
@@ -328,21 +318,18 @@ export class Exchange extends DurableObject {
     if (['crisis', 'tenbagger', 'owner', 'passive100', 'drip', 'takeover', 'ipo', 'founder', 'pmf', 'arr1m', 'unicorn', 'ownipo', 'exit', 'beatmkt'].includes(type)) this.award(A, type);
     if (type === 'plan' && (A.stats.plans || 0) >= 5) this.award(A, 'plan');
     if (type === 'fx') this.award(A, 'fx');
-    if (type === 'equity') { // nur Verlaufspunkt: später gesammelt speichern; Faktor-Zertifikate ändern ihren Wert laufend → Konto mitschicken
+    if (type === 'equity') {
       if (A.derivs.some(p => p.kind === 'fac')) this.dirty.add(A.uid); else this.lazy.add(A.uid);
       if (E.totals(A).total >= 1e6) this.award(A, 'million');
     }
   }
   settleLeague(weekKey) {
-    // Rangfolge nach Liga-Score (Rendite ÷ größter Wochen-Rückgang, mind. 2 %) – belohnt Ertrag pro eingegangenem Risiko statt reinem Zocken
     const rows = [...this.accts.values()].map(A => { const T = E.totals(A).total; return { A, perf: E.weekPerf(A, T), dd: E.weekDD(A, T), s: E.leagueScore(A, T), ok: A.week.trades >= 3 }; });
     const ranked = rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.s - a.s).slice(0, 3);
     const pool = E.r2(this.bank.reserve * this.cfg().leagueShare), share = [0.5, 0.3, 0.2];
     const results = ranked.map((r, i) => { const prize = this.credit(r.A, pool * share[i], `Wochenliga Platz ${i + 1}`); if (i === 0) { r.A.stats.leagueWins = (r.A.stats.leagueWins || (r.A.ach.league ? 1 : 0)) + 1; this.award(r.A, 'league'); } return { name: r.A.name, perf: r.perf, dd: +r.dd.toFixed(4), s: +r.s.toFixed(3), prize }; });
-    // Prognose-Liga: bester Pulse-Analyst der Woche (mind. 3 gewertete Calls, positive Summe) – 20 % des Ligatopfs extra aus der Reserve
     let an = null; for (const A of this.accts.values()) { const a = E.analystOf(A, weekKey); if (a && a.s > 0 && (!an || a.s > an.a.s || (a.s === an.a.s && a.h > an.a.h))) an = { A, a }; }
     if (an) { const prize = this.credit(an.A, pool * E.ANALYST.share, 'Analyst der Woche'); E.analystWin(an.A); an = { name: an.A.name, n: an.a.n, h: an.a.h, s: an.a.s, prize }; }
-    // Saison: Punkte nach Platz im Liga-Score (alle gewerteten Spieler), Analyst +3; Rekorde; nach 8 Wochen Ruhmeshalle
     rows.filter(r => r.ok && r.perf > 0).sort((a, b) => b.s - a.s).forEach((r, i) => { if (E.SEASON.league[i]) E.addSP(r.A, E.SEASON.league[i], weekKey); });
     if (an) { const W = [...this.accts.values()].find(A => A.name === an.name); if (W) E.addSP(W, E.SEASON.analyst, weekKey); }
     const rec = this.bank.rec || (this.bank.rec = {}), top = ranked[0];
@@ -363,7 +350,6 @@ export class Exchange extends DurableObject {
   board() {
     return [...this.accts.values()].map(A => {
       const T = E.totals(A).total;
-      // Öffentliche Kennzahlen für den Tab „Spieler“ (kompakt, kommt mit der Rangliste – keine zusätzliche Anfrage)
       const v = A.venture, P = A.pu, live = v && (v.status === 'private_startup' || v.status === 'public_listed');
       return { name: A.name, total: T, perf: E.weekPerf(A, T), dd: +E.weekDD(A, T).toFixed(4), ls: +E.leagueScore(A, T).toFixed(3), trades: A.week.trades, lic: A.lic, lux: A.lux, ach: Object.keys(A.ach).length, pp: E.prestige(A),
         tr: E.unitNav(A, T) / 100 - 1, sp: E.spOf(A).p, sw: E.spOf(A).w, tm: A.tierMax || 0, nt: A.stats.trades || 0, ho: this.holdsFor(A).length, lw: A.stats.leagueWins || 0, cr: A.created || 0,
@@ -455,8 +441,6 @@ export class Exchange extends DurableObject {
     const bad = (e, code = 400) => json({ error: e }, code);
     const touchMarket = () => { this.hotDirty = true; this.candlesDirty = true; this.touched = true; if (this.ctx.getWebSockets().length) this.broadcast(this.tickMsg()); };
     const touchAcct = V => { E.normalizeAccount(V); this.saveAcct(V); this.dirty.delete(V.uid); const notes = this.inbox.get(V.uid) || []; this.inbox.delete(V.uid); this.sendTo(V.uid, { type: 'acct', acct: V, notes, ins: E.insightsFor(V) }); };
-    // Übersicht
-    // Holdings (Phase 3): Übersicht, Felder setzen, Positionen, Insolvenz, Zwangsauflösung
     if (t === 'holds') return new Response(JSON.stringify({ holds: [...this.holds.values()].filter(H => !H.dead).map(H => { const T = E.totals(H), F = this.accts.get(H.fd), G = this.accts.get(H.gf); return { hid: H.hid, name: H.name, fd: F ? F.name : '#' + H.fd, gf: G ? G.name : '#' + H.gf, cr: H.cr, nav: T.total, gross: T.gross, cash: H.cash, loans: T.loans, lomb: T.lomb, ekq: E.ekQuote(H, T), ekS: H.ekq ? H.ekq.q : 1, mc: !!H.mc, credit: !!H.credit, pos: Object.keys(H.pos).length, pe: (H.pe || []).length, lnk: H.lnk || null }; }) }, round9), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
     if (['hold', 'hset', 'hpos', 'hins', 'hdrop'].includes(t)) {
       const H = this.holds.get(n(b.hid)); if (!H || H.dead) return bad('Holding nicht gefunden.', 404);
@@ -468,7 +452,7 @@ export class Exchange extends DurableObject {
     }
     if (t === 'users') return json({ users: this.sql.exec('SELECT id, name, created FROM users ORDER BY id').toArray().map(r => this.playerInfo(r)), usage: this.usageInfo() });
     if (t === 'meta') return json({ cfg: this.cfg(), env: { start: num(this.env.START_CAPITAL, 10000), bonus: num(this.env.DAILY_BONUS, 250), relief: num(this.env.RELIEF_AMOUNT, 2000), maxUsers: num(this.env.MAX_USERS, 30) }, ann: this.adm.ann || null, regimes: E.REGIME_LIST(), crises: E.CRISIS_LIST(), vfields: E.VFIELDS, sliders: E.SLIDERS, halt: !!M.halt, lz: M.lz, reg: M.reg });
-    if (t === 'ventures') { // Startup-Monitor: alle Spieler-Startups mit Verlauf (nur lesen)
+    if (t === 'ventures') {
       const list = [];
       for (const V of this.accts.values()) {
         const v = V.venture; if (!v) continue; const x = v.listedId ? M.inst[v.listedId] : null, listed = v.status === 'public_listed';
@@ -484,7 +468,6 @@ export class Exchange extends DurableObject {
       const inst = {}; for (const id in M.inst) { const { c1, cH, cD, ts, ...rest } = M.inst[id]; inst[id] = rest; }
       return json({ usage: this.usageInfo(), cas: this.bank.cas || null, sockets: socks.length, online: [...on].map(u => names[u] || ('#' + u)), market: JSON.stringify(Object.assign({}, M, { inst, news: [], pulse: undefined }), round9).length, feed: JSON.stringify({ news: M.news, pulse: M.pulse }).length, accts: sizes.reduce((s, x) => s + x.b, 0), top: sizes.slice(0, 5), inst: M.ids.length, players: this.accts.size, bank: this.publicBank(), vxfl: (M.vxp && M.vxp.fl) || [], lastHot: this.lastHot, lastCandles: this.lastCandles, log: this.admlog });
     }
-    // Einstellungen & Ankündigung
     if (t === 'cfg') {
       const ch = [];
       for (const k of ['start', 'bonus', 'relief', 'maxUsers']) if (b[k] !== undefined) { if (b[k] === null || b[k] === '') { delete this.adm[k]; ch.push(k + '=Standard'); continue; } const v = n(b[k]); if (!(v >= 0 && v <= (k === 'maxUsers' ? 10000 : 1e9))) return bad(`Ungültiger Wert für ${k}.`); this.adm[k] = k === 'maxUsers' ? Math.round(v) : v; ch.push(`${k}=${v}`); }
@@ -497,7 +480,6 @@ export class Exchange extends DurableObject {
       this.adm.ann = txt ? { txt, until: Date.now() + h * 3600000, t: Date.now() } : null; this.admDirty = true;
       this.broadcast({ type: 'ann', ann: this.adm.ann }); return ok(txt ? `Ankündigung (${h} h): ${txt}` : 'Ankündigung entfernt');
     }
-    // Markt
     if (t === 'market') {
       const op = String(b.op || '');
       if (op === 'vcatch') { const r = E.ventCatchUp(); touchMarket(); const msg = r.s ? `Startups: ${r.s} Teilschritt${r.s === 1 ? '' : 'e'} bei ${r.n} Startup${r.n === 1 ? '' : 's'} nachgeholt` : 'Startups: nichts ausstehend'; return ok(msg, { msg, ...r }); }
@@ -506,7 +488,6 @@ export class Exchange extends DurableObject {
       if (op === 'pedit' || op === 'pdel') { touchMarket(); return ok(`Pulse ${op === 'pdel' ? 'entfernt' : 'bearbeitet'} #${b.n}`); }
       touchMarket(); return ok(`Markt: ${op} ${JSON.stringify({ id: b.id, pct: b.pct, lz: b.lz, k: b.k, on: b.on, txt: b.txt }).slice(0, 200)}`, { halt: !!M.halt, lz: M.lz });
     }
-    // Spieler
     const P = find(); if (!P) return bad('Spieler nicht gefunden.', 404); const { row, V } = P;
     if (t === 'player') return json({ info: this.playerInfo(row) });
     if (t === 'acct') return new Response(JSON.stringify({ acct: V || null, info: this.playerInfo(row) }, round9), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
@@ -532,7 +513,7 @@ export class Exchange extends DurableObject {
       if (row.id !== A.uid) this.kick(row.id, 'Passwort geändert'); return ok(`Passwort von ${row.name} zurückgesetzt`);
     }
     if (!V) return bad('Zu diesem Spieler gibt es kein Konto.');
-    const moneyBook = (V, amt, why) => { // saubere Admin-Buchung: Rendite, Wochenfluss und Geldschöpfung bleiben konsistent
+    const moneyBook = (V, amt, why) => {
       V.cash = E.r2(V.cash + amt); E.book(V, 'adm', amt, String(why || 'Korrektur durch den Betreiber').slice(0, 80)); this.bank.minted += amt; this.bankDirty = true; V.week.flow += amt; E.extFlow(V, amt);
       V.hist.unshift({ t: M.t, id: '', nm: 'Betreiber', side: amt > 0 ? 'Gutschrift' : 'Belastung', q: 1, px: Math.abs(amt), amt: Math.abs(amt), fee: 0, pnl: null }); if (V.hist.length > 300) V.hist.length = 300;
       this.note(V, `${amt > 0 ? 'Gutschrift' : 'Belastung'} durch den Betreiber: ${amt > 0 ? '+' : ''}${E.fmtBig(amt)} €`, amt > 0 ? 'up' : 'dn');
@@ -550,7 +531,7 @@ export class Exchange extends DurableObject {
       touchAcct(N); return ok(`${row.name} zurückgesetzt`);
     }
     if (t === 'set') {
-      if (String(b.path) === 'cash') { // Bargeld nie roh überschreiben, sondern als Buchung (sonst verzerrt es Rendite und Liga)
+      if (String(b.path) === 'cash') {
         const to = E.r2(n(b.value)); if (!isFinite(to) || to < 0 || to > ADM_CASH_MAX) return bad(`Bargeld: 0 bis ${E.fmtBig(ADM_CASH_MAX)} €.`);
         const d = E.r2(to - V.cash); if (d) moneyBook(V, d, 'Bargeld gesetzt durch den Betreiber');
         touchAcct(V); return ok(`${row.name}.cash: → ${to}`, { v: V.cash });
@@ -578,18 +559,15 @@ export class Exchange extends DurableObject {
     return bad('Unbekannte Admin-Aktion.');
   }
 
-  /* ---------- Deep Work (Minigame): Runde nur im Speicher, Gutschrift nur nach Nachspielen auf dem Server ----------
-     start: Seed und Runden-ID, keine Schreiboperation. end: Zeitprüfung, Nachspielen, Telemetrie, Gutschrift (ein Konto-Schreiben).
-     Geht das Objekt zwischendurch schlafen, verfällt die Runde – gewollt. Höchstens alle 20 s ein Start, 30 Starts je Stunde. */
   /* ---------- Casino (Tische nur im Speicher, Push an Sitzende und Zuschauer) ---------- */
-  casWatch() { return this.casW || (this.casW = new Map()); } // uid → { id, t }
+  casWatch() { return this.casW || (this.casW = new Map()); }
   casPush(id) {
     const v = E.casView(id), now = Date.now(), to = new Set(E.casMembers(id));
     for (const [uid, w] of this.casWatch()) { if (now - w.t > 30 * 60000) this.casWatch().delete(uid); else if (w.id === id) to.add(uid); }
     for (const uid of to) { const A = this.accts.get(uid); if (A) this.sendTo(uid, { type: 'cas', t: v, now, cash: A.cash, cas: A.cas }); }
   }
   casTick(now) { for (const id of E.casStep(now)) this.casPush(id); }
-  casGone(ws) { // letzte Verbindung eines Spielers zu: Zuschauer abmelden, Platz räumen (laufende Hand: automatisch Stand)
+  casGone(ws) {
     let uid = 0; for (const g of this.ctx.getTags(ws)) uid = +g.slice(1); if (!uid) return;
     if (this.ctx.getWebSockets(tag(uid)).some(w => w !== ws)) return;
     this.casWatch().delete(uid); const A = this.accts.get(uid); if (!A) return; const now = Date.now();
@@ -598,7 +576,7 @@ export class Exchange extends DurableObject {
   async casino(A, b) {
     const now = Date.now(), rl = this.casRl || (this.casRl = new Map()), r = rl.get(A.uid) || { t: 0, h: now, n: 0 };
     if (now - r.h > 3600000) { r.h = now; r.n = 0; }
-    const nav = b.op === 'lobby' || b.op === 'watch' || b.op === 'leave'; // Navigation zählt nur zum Stundenlimit
+    const nav = b.op === 'lobby' || b.op === 'watch' || b.op === 'leave';
     if ((!nav && now - r.t < 150) || r.n >= 900) return json({ error: 'Langsamer bitte.' }, 429); if (!nav) r.t = now; r.n++; rl.set(A.uid, r);
     E.CAS.paused = this.pressure() >= 0.7; this.casTick(now);
     const op = String(b.op || ''), id = String(b.id || ''), T = E.TABLES.find(t => t.id === id); let err = null;
@@ -614,7 +592,7 @@ export class Exchange extends DurableObject {
     else if (['hit', 'stand', 'double', 'split'].includes(op)) err = E.casPlay(A, id, op, now);
     else err = 'Unbekannte Aktion.';
     this.acting = null;
-    if (!err && op !== 'watch') { if (!this.dirty.has(A.uid)) this.lazy.add(A.uid); this.casPush(id); } // Einsätze: mit dem nächsten Sammel-Speichern; Abrechnung: dirty (einmal je Runde)
+    if (!err && op !== 'watch') { if (!this.dirty.has(A.uid)) this.lazy.add(A.uid); this.casPush(id); }
     await this.schedule();
     return json({ ok: !err, error: err || undefined, t: T ? E.casView(id) : null, now, paused: E.CAS.paused, cash: A.cash, cas: A.cas || null, lim: T ? E.casLimit(A, E.casTable(id)) : null }, err ? 400 : 200);
   }
@@ -632,11 +610,11 @@ export class Exchange extends DurableObject {
     }
     if (b.op === 'end') {
       const run = mg.get(A.uid); if (!run || run.sid !== String(b.sid || '')) return json({ error: 'Diese Schicht ist abgelaufen. Starte eine neue.' }, 400);
-      mg.delete(A.uid); // jede Runde nur einmal einlösbar
+      mg.delete(A.uid);
       const r = mgVerify(run, b, now);
       if (r.err) {
         console.log('deepwork', A.name, r.flag || '', r.err);
-        if (r.flag && A.venture) { const m = A.venture.mg || (A.venture.mg = {}); m.fl = (m.fl || []).concat({ t: now, s: 0, tr: 0, why: [r.err] }).slice(-10); m.flags = (m.flags || 0) + 1; this.saveAcct(A); } // nur bei Manipulationsverdacht wird geschrieben
+        if (r.flag && A.venture) { const m = A.venture.mg || (A.venture.mg = {}); m.fl = (m.fl || []).concat({ t: now, s: 0, tr: 0, why: [r.err] }).slice(-10); m.flags = (m.flags || 0) + 1; this.saveAcct(A); }
         return json({ error: r.err }, 400);
       }
       if (Number.isFinite(+b.sc) && +b.sc !== r.score) console.log('deepwork Abweichung', A.name, +b.sc, r.score);
@@ -644,6 +622,46 @@ export class Exchange extends DurableObject {
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       this.saveAcct(A); this.dirty.delete(A.uid);
       return json({ ok: true, res, rt: r.rt, acct: A, notes, ins: E.insightsFor(A), bank: this.publicBank() });
+    }
+    return json({ error: 'Unbekannte Aktion.' }, 400);
+  }
+  async cyberMg(A, b) {
+    const now = Date.now(), runs = this.cyRun || (this.cyRun = new Map()), st = this.cyStarts || (this.cyStarts = new Map());
+    if (b.op === 'start') {
+      const q = E.cyQuoteOp(A, b); if (q.error) return json({ error: q.error }, 400);
+      const list = (st.get(A.uid) || []).filter(t => now - t < 3600000), last = list[list.length - 1] || 0;
+      if (now - last < E.CY_LIMITS.mgCooldownMs) return json({ error: `Kurz durchatmen (${Math.ceil((E.CY_LIMITS.mgCooldownMs - (now - last)) / 1000)} s).` }, 429);
+      if (list.length >= E.CY_LIMITS.mgPerHour) return json({ error: 'Stundenlimit für Breach Overrides erreicht.' }, 429);
+      list.push(now); st.set(A.uid, list);
+      const seed = hex(crypto.getRandomValues(new Uint8Array(16))), sid = hex(crypto.getRandomValues(new Uint8Array(12)));
+      const diff = q.target.rawDef >= 75 ? 2 : q.target.rawDef >= 40 ? 1 : 0;
+      const ch = cyGenChallenge(seed, diff);
+      runs.set(A.uid, { sid, seed, diff, timeSec: ch.timeSec, t0: now, op: { tgt: String(b.tgt || ''), kind: String(b.kind || ''), zd: b.zd, frameUid: b.frameUid, idem: b.idem || sid } });
+      return json({ ok: true, sid, seed, diff, ch });
+    }
+    if (b.op === 'end') {
+      const run = runs.get(A.uid); if (!run || run.sid !== String(b.sid || '')) return json({ error: 'Breach-Sitzung abgelaufen.' }, 400);
+      runs.delete(A.uid);
+      const v = cyberVerify(run, b, now);
+      if (v.err) return json({ error: v.err }, 400);
+      this.acting = A.uid;
+      const res = E.cyExecuteOp(A, run.op, v.bonus);
+      this.acting = null;
+      if (res.err) return json({ error: res.err }, 400);
+      if (res.inc) {
+        try {
+          this.sql.exec('INSERT OR IGNORE INTO cyber_ops (id, idem, atk_uid, tgt_key, kind, status, res, t0) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            res.inc.id, String(run.op.idem || res.inc.id), A.uid, String(run.op.tgt), String(run.op.kind), 'resolved', JSON.stringify(res.inc), now);
+          this.sql.exec('DELETE FROM cyber_ops WHERE t0 < ?', now - 30 * DAY);
+          this.bump('wr');
+        } catch { }
+      }
+      this.hotDirty = true; this.touched = true;
+      for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); }
+      const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
+      this.saveAcct(A); this.dirty.delete(A.uid);
+      if (this.ctx.getWebSockets().length) this.broadcast(this.tickMsg());
+      return json({ ok: true, res, mg: v, acct: A, notes, ins: E.insightsFor(A), bank: this.publicBank() });
     }
     return json({ error: 'Unbekannte Aktion.' }, 400);
   }
@@ -672,13 +690,13 @@ export class Exchange extends DurableObject {
     if (req.method === 'GET') {
       if (path === '/api/session') { const A = await this.auth(req); return json({ user: A ? { name: A.name, admin: this.isAdmin(A) } : null, registration: !!this.cfg().invite && this.cfg().reg }); }
       const A = await this.auth(req); if (!A) return json({ error: 'Bitte anmelden.' }, 401);
-      if (path === '/api/state') { // Markt mit 7 gültigen Stellen (wie der Live-Takt), Konto mit 9 (Geldbeträge bleiben centgenau)
-        if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); // fertige Features ohne Backlog-Eintrag nachtragen (Fehlerkorrektur)
+      if (path === '/api/state') {
+        if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid);
         const head = JSON.stringify({ b: BUILD, ann: this.annNow(), me: { name: A.name, uid: A.uid, admin: this.isAdmin(A) }, ins: E.insightsFor(A), bank: this.publicBank(), board: this.board(), tickMs: this.tickMs() }, round8);
         return new Response(head.slice(0, -1) + ',"M":' + JSON.stringify(this.marketForClient(), round7) + ',"acct":' + JSON.stringify(A, round9) + ',"holds":' + JSON.stringify(this.holdsFor(A), round9) + '}', { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
       }
       if (path === '/api/board') return json({ board: this.board(), bank: this.publicBank() });
-      if (path === '/api/hist') { const x = E.M.inst[String(url.searchParams.get('id') || '')]; if (!x) return json({ error: 'Nicht gefunden.' }, 404); return new Response(JSON.stringify({ id: x.id, c1: x.c1, cH: x.cH || [], cD: x.cD.slice(-260) }, round8), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }); } // lange Kursverläufe nur bei Bedarf
+      if (path === '/api/hist') { const x = E.M.inst[String(url.searchParams.get('id') || '')]; if (!x) return json({ error: 'Nicht gefunden.' }, 404); return new Response(JSON.stringify({ id: x.id, c1: x.c1, cH: x.cH || [], cD: x.cD.slice(-260) }, round8), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }); }
       return json({ error: 'Nicht gefunden.' }, 404);
     }
     if (req.method !== 'POST') return json({ error: 'Methode nicht erlaubt.' }, 405);
@@ -689,7 +707,7 @@ export class Exchange extends DurableObject {
     if (!b || typeof b !== 'object') return json({ error: 'Ungültige Anfrage.' }, 400);
 
     if (path === '/api/register') {
-      const norm = v => String(v || '').trim().toLowerCase(); // Leerzeichen und Groß-/Kleinschreibung egal
+      const norm = v => String(v || '').trim().toLowerCase();
       const code = norm(this.cfg().invite);
       if (!code) return json({ error: 'Registrierung gesperrt: Der Betreiber hat keinen Einladungscode (INVITE_CODE) gesetzt.' }, 403);
       if (!this.cfg().reg) return json({ error: 'Die Registrierung ist derzeit geschlossen.' }, 403);
@@ -707,7 +725,7 @@ export class Exchange extends DurableObject {
       const A = E.newAccount(uid, name, cfg.start); A.week.k = E.M.week; E.book(A, 'start', cfg.start, 'Startkapital');
       this.accts.set(uid, A); this.bank.minted += cfg.start; this.bankDirty = true; this.dirty.add(uid);
       this.note(A, `Willkommen bei NOVEX! Dein Startkapital: ${E.fmtE(cfg.start)}`, 'up');
-      E.syncTier(A); // Startkapital kann schon über der ersten Stufe liegen
+      E.syncTier(A);
       return json({ ok: true }, 200, { 'Set-Cookie': await this.newSession(uid) });
     }
     if (path === '/api/login') {
@@ -733,7 +751,7 @@ export class Exchange extends DurableObject {
     if (path === '/api/action') {
       const t = b.type, n = v => (v === null || v === undefined || v === '') ? NaN : Number(v); let err;
       this.acting = A.uid;
-      let X = A; // handelnde Einheit: der Spieler selbst oder – mit „as“ – eine Holding, deren Geschäftsführer er ist
+      let X = A;
       if (b.as !== undefined && b.as !== null && b.as !== '') { const H = this.holds.get(n(b.as)); err = E.canAct(A, H) || (E.HOLD_ACTS.includes(t) ? null : 'Diese Aktion ist für Holdings nicht möglich.') || E.holdOrderCheck(H, t, b.side, b.iid !== undefined ? b.iid : b.id); if (!err) X = H; }
       if (err) { }
       else if (t === 'nfread') { A.nfr = Math.max(A.nfr || 0, E.M.t); this.dirty.add(A.uid); }
@@ -857,15 +875,29 @@ export class Exchange extends DurableObject {
       else if (t === 'htakepe') err = E.holdTakePe(A, this.holds.get(n(b.hid)), String(b.co || ''));
       else if (t === 'hputl') err = E.holdPutLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
       else if (t === 'htakel') err = E.holdTakeLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
+      else if (t === 'cybuy') err = E.cyBuyOperative(A, b);
+      else if (t === 'cyfire') err = E.cyFireOperative(A, b);
+      else if (t === 'cysq') err = E.cySetSquad(A, b);
+      else if (t === 'cylist') err = E.cyListOperative(A, b);
+      else if (t === 'cybuyl') err = E.cyBuyPlayerListing(A, b);
+      else if (t === 'cypoach') err = E.cyPoach(A, b);
+      else if (t === 'cycounter') err = E.cyCounterPoach(A, b);
+      else if (t === 'cyup') err = E.cyUpgrade(A, b);
+      else if (t === 'cybounty') err = E.cySetBounty(A, b);
+      else if (t === 'cyins') err = E.cySetInsurance(A, b);
+      else if (t === 'cybp') err = E.cyUseBlueprint(A, b);
+      else if (t === 'cylaunch') { const r = E.cyExecuteOp(A, b, 0); if (r.err) err = r.err; else if (r.inc) { try { this.sql.exec('INSERT OR IGNORE INTO cyber_ops (id, idem, atk_uid, tgt_key, kind, status, res, t0) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', r.inc.id, String(b.idem || r.inc.id), A.uid, String(b.tgt || ''), String(b.kind || ''), 'resolved', JSON.stringify(r.inc), Date.now()); this.bump('wr'); } catch { } } }
+      else if (t === 'cyransom') err = E.cyRansom(A, b);
+      else if (t === 'cyforensic') err = E.cyForensic(A, b);
       else err = this.economy(A, b);
       if (X !== A) E.cleanAuto(X);
-      if (!err) E.syncTier(A); // Stufe sofort nachziehen (z. B. nach Tagesbonus oder Verkauf am Abend)
+      if (!err) E.syncTier(A);
       this.acting = null;
-      E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
-      E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'mtake', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'plsell', 'pltake', 'plown', 'corp', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact'].includes(t), online = this.ctx.getWebSockets().length > 0;
-      if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
-      if ((t === 'vxbuy' || ['vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'pltake', 'pkoffer', 'pkacc', 'pkdec', 'pkctr'].includes(t) || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
+      E.cleanAuto(A);
+      E.checkAch(A, E.totals(A).total);
+      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'mtake', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'plsell', 'pltake', 'plown', 'corp', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact', 'cybuy', 'cyfire', 'cylist', 'cybuyl', 'cypoach', 'cycounter', 'cylaunch', 'cyransom', 'cyforensic'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; }
+      if ((t === 'vxbuy' || ['vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'pltake', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'cybuyl', 'cypoach', 'cycounter', 'cylaunch', 'cyransom', 'cyforensic'].includes(t) || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); }
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);
       if (this.dirty.has(A.uid) || !err) { this.saveAcct(A); this.dirty.delete(A.uid); }
       if (online && trade && !err) this.broadcast(this.tickMsg());
@@ -873,6 +905,7 @@ export class Exchange extends DurableObject {
       return json({ ok: !err, error: err || undefined, acct: A, holds: this.holdsFor(A), notes, ins: E.insightsFor(A), bank: this.publicBank() }, err ? 400 : 200);
     }
     if (path === '/api/mg') return this.deepWork(A, b);
+    if (path === '/api/cy') return this.cyberMg(A, b);
     if (path === '/api/cas') return this.casino(A, b);
     if (path === '/api/admin') {
       if (!this.isAdmin(A)) return json({ error: 'Nur für den Administrator.' }, 403);
