@@ -132,6 +132,13 @@ ENV.vxExit = (F, v, price) => {
     H.vh = (H.vh || []).filter(x => x.o !== F.uid); ENV.note(H, `Exit bei ${v.name}: Du erhältst ${fmtE(amt, 0)} für deine ${fmt(h.pct * 100, 2)} %.`, 'tier', 'venture'); ENV.dirty(H); }
   v.capt.pl = []; clearOffers(F.uid);
 };
+// Ausschüttung aus der Firmenkasse (venture.js vDraw): jede Mitspieler-Beteiligung erhält ihren Anteil an out bar, der Einstand sinkt entsprechend
+ENV.vxDist = (F, v, out) => {
+  for (const h of plOf(v)) { const amt = r2(out * h.pct); if (!(amt > 0)) continue; if (bkH(h)) { ENV.plVx(h, F, v, 'dist', { amt }); continue; } const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid);
+    H.cash += amt; if (e) { const c = e.cost || 0; if (amt > c) H.realized += r2(amt - c); e.cost = r2(Math.max(0, c - amt)); }
+    book(H, 'venture', amt, `Ausschüttung ${v.name}: Anteil deiner ${fmt(h.pct * 100, 2)} %`); ENV.note(H, `${v.name} schüttet aus: Du erhältst ${fmtE(amt, 0)} für deine ${fmt(h.pct * 100, 2)} %.`, 'up', 'venture'); ENV.dirty(H); }
+  syncH(F, v);
+};
 // Insolvenz: Beteiligungen sind wertlos
 ENV.vxFail = (F, v) => {
   for (const h of v && v.capt ? plOf(v) : []) { if (bkH(h)) { ENV.plVx(h, F, v, 'fail', {}); continue; } const H = acct(h.uid); if (!H) continue; const e = (H.vh || []).find(x => x.o === F.uid);

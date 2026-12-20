@@ -178,7 +178,7 @@ export const crisisCandidates = v => Object.keys(CRISES).filter(k => CRISES[k].o
 
 /* ---------- C1: Board-Abstimmungen ---------- */
 // Investoren stimmen nach Präferenz: „growth“ (Shark) mag Tempo, „eff“ (Smart Money) mag Disziplin
-export const MOVES = { hyper: { name: 'Hyperscaling zünden', growth: 0.85, eff: 0.25 }, campus: { name: 'Umzug auf den Campus', growth: 0.6, eff: 0.2 }, ipoAggr: { name: 'Aggressiver Börsengang', growth: 0.8, eff: 0.3 }, salary: { name: 'Gründergehalt über Marktniveau', growth: 0.2, eff: 0.1 }, secondary: { name: 'Gründer verkauft Anteile', growth: 0.3, eff: 0.4 } };
+export const MOVES = { hyper: { name: 'Hyperscaling zünden', growth: 0.85, eff: 0.25 }, campus: { name: 'Umzug auf den Campus', growth: 0.6, eff: 0.2 }, ipoAggr: { name: 'Aggressiver Börsengang', growth: 0.8, eff: 0.3 }, salary: { name: 'Gründergehalt über Marktniveau', growth: 0.2, eff: 0.1 }, secondary: { name: 'Gründer verkauft Anteile', growth: 0.3, eff: 0.4 }, payout: { name: 'Ausschüttung aus der Firmenkasse', growth: 0.25, eff: 0.55 } };
 export function boardVote(v, move, age) {
   const M0 = MOVES[move], capt = v.capt || { founder: 1, inv: [] }, memo = v.memo && v.memo[move] && v.memo[move] >= age ? 0.15 : 0;
   let yes = capt.founder * (0.6 + clamp((v.auth ?? 50) / 200, 0, 0.5)), no = 0; // Gründerstimmen zählen mit Autorität

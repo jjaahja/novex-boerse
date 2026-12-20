@@ -226,6 +226,7 @@ export function plOwnTake(A, b) {
 /* ---------- Startup-Lebenszyklus für Bank-Beteiligungen (aus vx.js) ---------- */
 ENV.plVx = (h, F, v, kind, x) => {
   const B = bkOwner(h.uid); if (!B) return; const k = B.bk, o = own(k), e = o.vh.find(y => String(y.o) === String(F.uid));
+  if (kind === 'dist') { k.cet1 += x.amt; rebal(k); ENV.note(B, `${v.name} schüttet aus: ${k.nm} erhält ${fmtE(x.amt, 0)} für die gepfändeten ${fmt(h.pct * 100, 2)} %.`, 'up', 'info'); reval(k); ENV.dirty(B); return; }
   if (kind === 'sync') { if (!e) o.vh.push({ o: F.uid, co: x.co, pct: x.pct, val: x.val, liq: x.liq }); else Object.assign(e, { co: x.co, pct: x.pct, val: x.val, liq: x.liq }); return; }
   o.vh = o.vh.filter(y => y !== e);
   if (kind === 'ipo') { const p = o.pos[x.id] || (o.pos[x.id] = { qty: 0, cost: 0 }); p.qty += h.pct * x.N; ENV.note(B, `${v.name} geht an die Börse: die gepfändeten ${fmt(h.pct * 100, 2)} % von ${k.nm} werden zu Aktien ${x.id}.`, 'tier', 'info'); }
