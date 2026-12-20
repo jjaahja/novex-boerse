@@ -246,7 +246,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {} }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, ds: M.ds || null, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {} }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -583,10 +583,19 @@ export class Exchange extends DurableObject {
       const e = E.adminVenture(V, op, b); if (e) return bad(e); if (op === 'kill') touchMarket();
       touchAcct(V); return ok(`${row.name}: Startup ${op} ${b.f || b.k || b.stage || ''} ${b.val ?? ''}`);
     }
+    if (t === 'dep') { // Hausbank & Einlagensicherung: Tagesabrechnung auslösen, NPC-Bank fallen lassen, Fonds setzen
+      const op = String(b.op || ''), D = E.ds();
+      if (op === 'sweep') E.sweep(Math.max(0.1, Math.min(30, n(b.days) || 1)));
+      else if (op === 'npcfail') { const i = E.issuer(String(b.id || '')); if (!i || !E.DEP.npc[i.id]) return bad('Unbekannte KI-Bank.'); E.M.dx.iss[i.id].cet1 = 0.05; E.ENV.npcBankFail(i); }
+      else if (op === 'fund') { if (!isFinite(n(b.val))) return bad('Ungültiger Wert.'); D.fund = n(b.val); }
+      else if (op === 'info') return json({ ds: D });
+      else return bad('Unbekannte Aktion.');
+      this.hotDirty = true; this.touched = true; for (const A of this.accts.values()) this.dirty.add(A.uid); return ok(`Einlagensicherung: ${op} ${b.id || b.val || ''}`);
+    }
     if (t === 'bank') {
       const op = String(b.op || ''), r = E.adminBank(V, op, b); if (typeof r === 'string') return bad(r);
       if (op === 'stress') return json({ ok: true, res: r.res });
-      if (op === 'close') this.hotDirty = true; if (op === 'run') this.hotDirty = true;
+      if (op === 'close' || op === 'run' || op === 'fail') this.hotDirty = true;
       touchAcct(V); return ok(`${row.name}: Bank ${op} ${b.f || ''} ${b.val ?? ''}`);
     }
     return bad('Unbekannte Admin-Aktion.');
@@ -837,6 +846,11 @@ export class Exchange extends DurableObject {
       else if (t === 'betf') err = E.createEtf(A, { tk: String(b.tk || ''), nm: String(b.nm || ''), ter: n(b.ter), comp: Array.isArray(b.comp) ? b.comp.slice(0, 8).map(c => ({ id: String(c && c.id || ''), w: n(c && c.w) })) : [] });
       else if (t === 'bbond') err = E.issueBond(A, { yrs: n(b.yrs), amt: n(b.amt), cpn: n(b.cpn) });
       else if (t === 'bbid') err = E.bidMandate(A, { id: String(b.id || ''), fee: n(b.fee), band: String(b.band || '') });
+      else if (t === 'hbset') err = E.hbSet(A, { id: String(b.id || ''), who: b.who === 'v' ? 'v' : 'a' });
+      else if (t === 'blic') err = E.licBuy(A, { k: String(b.k || ''), drop: !!b.drop });
+      else if (t === 'blease') err = E.leaseSet(A, { x: n(b.x) });
+      else if (t === 'bsup') err = E.supTest(A);
+      else if (t === 'bpbid') err = E.bondBid(A, { id: String(b.id || ''), fee: n(b.fee) });
       else if (t === 'bwm') err = E.setWealth(A, { k: String(b.k || ''), on: !!b.on });
       else if (t === 'bdx') err = E.issueDerivative(A, { und: String(b.und || ''), kind: String(b.kind || ''), dir: n(b.dir), lev: n(b.lev), mny: n(b.mny), h: n(b.h), spr: n(b.spr), fin: n(b.fin) });
       else if (t === 'bev') err = E.bankDecide(A, { i: n(b.i), o: n(b.o) });
@@ -877,7 +891,7 @@ export class Exchange extends DurableObject {
       this.acting = null;
       E.cleanAuto(A); // Auto-Orders verkaufter Positionen sofort entfernen
       E.checkAch(A, E.totals(A).total); // neue Erfolgsstufen sofort statt erst beim nächsten Takt
-      const trade = ['order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'mtake', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'plsell', 'pltake', 'plown', 'corp', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact'].includes(t), online = this.ctx.getWebSockets().length > 0;
+      const trade = ['hbset', 'blic', 'bpbid', 'order', 'cancel', 'deriv', 'close', 'exchange', 'bid', 'mtake', 'ipo', 'vote', 'vipo', 'hipo', 'vbuyback', 'vdiv', 'vfound', 'vcamp', 'ppost', 'brate', 'betf', 'bdx', 'pvote', 'preply', 'pedit', 'pdel', 'pfollow', 'vxoffer', 'vxcancel', 'vxbuy', 'vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'plsell', 'pltake', 'plown', 'corp', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact'].includes(t), online = this.ctx.getWebSockets().length > 0;
       if (trade && !err) { this.hotDirty = true; this.candlesDirty = true; this.touched = true; } // Kursimpakt sofort sichern
       if ((t === 'vxbuy' || ['vlreq', 'vlcancel', 'vlacc', 'vldec', 'vlrepay', 'plreq', 'plcancel', 'placc', 'pldec', 'plrepay', 'pltake', 'pkoffer', 'pkacc', 'pkdec', 'pkctr'].includes(t) || t === 'duel' || t === 'duelans' || t === 'xfer') && !err) for (const uid of [...this.dirty]) { const B = uid !== A.uid && this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); } // Gegenseite sofort buchen und benachrichtigen
       const notes = this.inbox.get(A.uid) || []; this.inbox.delete(A.uid);

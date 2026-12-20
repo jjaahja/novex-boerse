@@ -15,7 +15,7 @@ import { bankPost, fameTier, pu } from './pulse.js';
  */
 export const BANK = {
   licNW: 5e8, licFol: 1e4, minCap: 2e8, minCET1: 0.085, minRes: 0.02,
-  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5, pl: 1.0 },            // Risikogewichte
+  rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5, pl: 1.0, lease: 0.75 },            // Risikogewichte
   dur: 4,                                               // Duration der Staatsanleihen (Jahre)
   pdIG: 0.004, pdHY: 0.035,                             // Ausfallraten p. a. im Normalfall
   lgd: 0.55,                                            // Verlust bei Ausfall
@@ -42,11 +42,11 @@ export const rankOf = b => RANKS[rankIdx(b)];
 /* ---------- Kennzahlen (rein) ---------- */
 export const lzNow = () => M.lz === undefined ? M.r : M.lz;
 export const dfrNow = () => Math.max(-0.005, lzNow() - 0.005);       // Einlagenfazilität
-export const rwa = b => b.ig * BANK.rw.ig + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0) + (b.vl || 0) * BANK.rw.vl + ((b.pl || 0) + (b.ownV || 0)) * BANK.rw.pl;
+export const rwa = b => b.ig * BANK.rw.ig * (b.lic && b.lic.sec ? 0.7 : 1) + b.hy * BANK.rw.hy + b.gov * BANK.rw.gov + b.mrg * BANK.rw.mrg + (b.sec || 0) + (b.vl || 0) * BANK.rw.vl + ((b.pl || 0) + (b.ownV || 0)) * BANK.rw.pl + (b.lease || 0) * BANK.rw.lease + (b.lrw || 0); // Leasing, Lizenz-Kapitalbindung (bank-lic.js); Verbriefungslizenz entlastet Kredite
 export const cet1Ratio = b => { const r = rwa(b); return r > 0 ? b.cet1 / r : b.cet1 > 0 ? 9.99 : 0; };
-const xtra = b => b.mrg + (b.sec || 0) + (b.vl || 0) + (b.pl || 0) + (b.ownV || 0); // Margin-Kredite, Desk-Bestand, Startup-Kredite, Privatkredite, gepfändetes Bankeigentum
+const xtra = b => b.mrg + (b.sec || 0) + (b.vl || 0) + (b.pl || 0) + (b.ownV || 0) + (b.lease || 0); // Margin-Kredite, Desk-Bestand, Startup-Kredite, Privatkredite, gepfändetes Bankeigentum
 export const assets = b => b.cbRes + b.gov + b.ig + b.hy + xtra(b);
-export const liabs = b => b.dep + b.repo + b.bnd + b.cet1;
+export const liabs = b => b.dep + b.repo + b.bnd + b.cet1 + (b.cust || 0); // cust: Kundeneinlagen der Hausbank-Kunden (deposit.js, Spiegel der Spielerkonten)
 // Zentralbankgeld als Ausgleichsposition neu setzen; fehlende Mindestreserve über Repo (nach Einzelbuchungen, z. B. Startup-Krediten)
 export function rebal(k) { k.cbRes = liabs(k) - (k.gov + k.ig + k.hy + xtra(k)); const need = BANK.minRes * k.dep - k.cbRes; if (need > 0) { k.repo += need; k.cbRes += need; } }
 export const rates = b => { const lz = lzNow(), dfr = dfrNow(); return { lz, dfr, dep: Math.max(0, dfr + b.set.dr), ig: lz + b.set.ls, hy: lz + b.set.ls + 0.035, gov: lz + 0.004 + Math.max(0, (M.slope || 0.008)) * 0.5, repo: lz }; };
@@ -88,7 +88,7 @@ export function bankCapital(A, b) {
   const P = ENV.payee ? ENV.payee(A, 'b') : A; // gehört die Bank einer Holding, zahlt bzw. empfängt die Holding
   if (b.dir === 'in') { if (amt > (P === A ? A.cash : Math.max(0, availCash(P, null, true))) + 1e-6) return P !== A ? `${P.name} hat nicht genug freies Guthaben.` : 'Nicht genug Guthaben.'; P.cash -= amt; k.cet1 += amt; k.cbRes += amt; book(P, 'venture', -amt, `Kapitalerhöhung ${k.nm}`); if (k.run) { k.run = Math.max(0, k.run - 1); } }
   else { const after = Object.assign({}, k, { cet1: k.cet1 - amt }); if (cet1Ratio(after) < BANK.minCET1 + 0.02) return `Die CET1-Quote muss danach über ${fmt((BANK.minCET1 + 0.02) * 100, 1)} % bleiben.`; if (amt > k.cbRes - BANK.minRes * k.dep) return 'Dafür fehlt Zentralbankgeld (Liquidität).';
-    k.cet1 -= amt; k.cbRes -= amt; P.cash += amt; book(P, 'venture', amt, `Dividende ${k.nm}`); }
+    if (ENV.supBlock) { const e = ENV.supBlock(k); if (e) return e; } k.cet1 -= amt; k.cbRes -= amt; P.cash += amt; book(P, 'venture', amt, `Dividende ${k.nm}`); }
   if (P !== A) ENV.dirty(P); ENV.dirty(A); return null;
 }
 
@@ -97,7 +97,7 @@ export function stress(b, o = {}) {
   const dz = o.dz ?? 0.02, rec = o.rec ?? true, run = o.run ?? 0.2, x = Object.assign({}, b);
   const bondLoss = x.gov * x.dur * dz, vlL = rec ? (x.vl || 0) * 0.15 : 0, plL = rec ? (x.pl || 0) * 0.1 : 0, credLoss = rec ? (x.ig * 0.015 + x.hy * 0.09) * BANK.lgd / 0.55 + vlL * 0.75 + plL * 0.5 : 0;
   x.cet1 -= bondLoss + credLoss; x.gov -= bondLoss; x.ig -= rec ? x.ig * 0.015 : 0; x.hy -= rec ? x.hy * 0.09 : 0; x.vl = (x.vl || 0) - vlL; x.pl = (x.pl || 0) - plL;
-  const out = x.dep * run, liq = x.cbRes - BANK.minRes * x.dep * (1 - run) + x.gov * 0.97 - out; // Notverkauf der Anleihen mit 3 % Abschlag
+  const out = (x.dep + (x.cust || 0)) * run, liq = x.cbRes - BANK.minRes * x.dep * (1 - run) + x.gov * 0.97 - out; // Notverkauf der Anleihen mit 3 % Abschlag
   return { bondLoss, credLoss, cet1: x.cet1, ratio: cet1Ratio(x), pass: cet1Ratio(x) >= BANK.minCET1 && liq >= 0, liq };
 }
 
@@ -110,7 +110,7 @@ export function bankDay(A, days) {
   const dem = k.cet1 * 9 * clamp(1.5 - 20 * (k.set.ls - 0.02), 0.15, 2) * clamp(1 + 0.12 * (m.gdp - 1.5), 0.5, 1.5) * (0.6 + k.rep / 125);
   const loans = k.ig + k.hy, room = Math.max(0, k.cet1 / (BANK.minCET1 + 0.01) - rwa(k)), w = BANK.rw.ig * (1 - k.set.risk) + BANK.rw.hy * k.set.risk;
   let dL = clamp((dem - loans) * 0.04 * days, -loans * 0.05 * days, room / w);
-  if (k.run) dL = Math.min(dL, 0); // im Bank Run keine neuen Kredite
+  if (k.run || k.nogrow) dL = Math.min(dL, 0); // im Bank Run oder unter Aufsichtsauflage (bank-lic.js) keine neuen Kredite
   if (dL > 0) { k.ig += dL * (1 - k.set.risk); k.hy += dL * k.set.risk; k.dep += dL * 0.85; } // Geldschöpfung: neuer Kredit = neue Sichteinlage (15 % fließen zu anderen Banken)
   else if (dL < 0) { const s = loans > 0 ? -dL / loans : 0; k.ig -= k.ig * s; k.hy -= k.hy * s; k.dep -= -dL * 0.6; }
   // Einlagenflüsse (Zinsdifferenz, Ruf)
@@ -139,14 +139,14 @@ function bankRun(A, k, ratio) {
   const trigger = ratio < BANK.minCET1 || (k.rumor && k.rumor > M.t);
   if (!k.run && trigger && Math.random() < (ratio < BANK.minCET1 ? 0.35 : 0.12)) {
     k.run = 3; const out = k.dep * (0.1 + Math.random() * 0.3); k.dep -= out; k.cbRes -= out;
-    ENV.note(A, `Bank Run bei ${k.nm}! Kunden ziehen ${fmtE(out, 0)} Einlagen ab. Kapitalquote stärken (Kapital zuführen) oder Anleihen werden notverkauft.`, 'dn', 'risk');
+    ENV.note(A, `Bank Run bei ${k.nm}! Kunden ziehen ${fmtE(out, 0)} Einlagen ab. Kapitalquote stärken (Kapital zuführen) oder Anleihen werden notverkauft.`, 'dn', 'risk'); if (ENV.bankRunHit) ENV.bankRunHit(A, k, out);
     addNews(`Bank Run: Kunden stürmen ${k.nm}`, -1, [], { cat: 'macro', sub: `CET1-Quote ${fmt(ratio * 100, 1)} %. Die Bank muss Anleihen verkaufen und sich bei der Zentralbank refinanzieren.` });
   } else if (k.run && ratio >= BANK.minCET1 + 0.01) k.run--;
   if (k.cbRes < 0) { // Liquiditätslücke: Notverkauf von Anleihen (3 % Abschlag), dann Notfall-Repo
     const sell = Math.min(k.gov, -k.cbRes / 0.97); k.gov -= sell; k.cet1 -= sell * 0.03; k.cbRes += sell * 0.97;
     if (k.cbRes < 0) { k.repo += -k.cbRes; k.cbRes = 0; }
   }
-  if (k.cet1 <= 0) { k.dead = M.t; if (M.dx && M.dx.iss['b' + A.uid]) M.dx.iss['b' + A.uid].off = 1; ENV.note(A, `${k.nm} ist insolvent – die Bankenaufsicht wickelt die Bank ab. Dein Kernkapital ist verloren.`, 'dn', 'risk'); addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro', sub: 'Die Bankenaufsicht übernimmt.' }); }
+  if (k.cet1 <= 0) { k.dead = M.t; if (ENV.bankFail) ENV.bankFail(A, k); if (M.dx && M.dx.iss['b' + A.uid]) M.dx.iss['b' + A.uid].off = 1; ENV.note(A, `${k.nm} ist insolvent – die Bankenaufsicht wickelt die Bank ab. Dein Kernkapital ist verloren.`, 'dn', 'risk'); addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro', sub: 'Die Bankenaufsicht übernimmt.' }); }
 }
 function syncIssuer(A) { const i = issuer('b' + A.uid); if (i) i.cet1 = cet1Ratio(A.bk) * 0.9; }
 
@@ -286,6 +286,7 @@ function announce() {
 }
 export function bidMandate(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const d = deals().list.find(q => q.id === String(b.id)); if (!d) return 'Dieses Mandat ist nicht mehr offen.';
+  if (ENV.licCheck) { const le = ENV.licCheck(k, 'ib'); if (le) return le; } // Konsortialführung braucht eine Lizenz (bank-lic.js)
   const fee = Number(b.fee), band = ['cons', 'fair', 'aggr'].includes(b.band) ? b.band : 'fair'; if (!(fee >= IB.fee[0] - 1e-9 && fee <= IB.fee[1] + 1e-9)) return 'Gebühr zwischen 2 % und 5 %.';
   if (cet1Ratio(k) < BANK.minCET1 + 0.01) return 'Für eine Übernahmegarantie ist die Kapitalquote zu niedrig.';
   d.bids = d.bids.filter(q => q.b !== 'u' + A.uid); d.bids.push({ b: 'u' + A.uid, nm: k.nm, fee, band, rep: k.rep }); ENV.dirty(A); return null;

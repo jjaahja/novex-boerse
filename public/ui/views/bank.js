@@ -4,7 +4,7 @@ import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $ } from 
 import { info } from '../glossary.js';
 import { openReview, refreshReview } from './order.js';
 const { fmt, fmtE, fmtBig } = E;
-const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking'], ['vl', 'Startup-Kredite'], ['pl', 'Privatkredite']];
+export const TABS = [['bil', 'Bilanz & Zinsen'], ['liga', 'Ziele & Liga'], ['res', 'Research Desk'], ['fab', 'Produkt-Fabrik'], ['ib', 'Investment Banking'], ['vl', 'Startup-Kredite'], ['pl', 'Privatkredite']];
 const U = () => S.UI.bk || (S.UI.bk = { tab: 'bil', set: null, st: null });
 const pct = (v, d = 1) => fmt(v * 100, d) + ' %';
 const big = v => Math.abs(v) >= 1e6 ? fmtBig(v) + ' €' : fmtE(v, 0);

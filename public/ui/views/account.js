@@ -2,6 +2,7 @@
 import { S, E, esc, sc, pctS, signE, parseNum, act, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { openReview } from './order.js';
+import { hbHTML, hbUpdate, hbName } from './hausbank.js';
 const { fmt, fmtE, fmtQty, fmtPx, dig, fDate, fTime, totals, availCash, creditLimit, lombardValue, CCYS, ccyEur, TIERS, DEPOSIT_PREMIUM, CASH_RATE_CAP, depositRate, quoteExchange, nextPlanDate, isOpen, dayStart, DAY } = E;
 const TABS = [['cash', 'Geld & Zinsen'], ['credit', 'Kredit'], ['fx', 'Währungen'], ['plans', 'Sparpläne'], ['flow', 'Geldfluss'], ['risk', 'Stresstest'], ['orders', 'Orders']];
 // Vermögenssteuer (wtax.js): trifft nur das freie Guthaben oberhalb des Freibetrags (Vielfaches des Medianvermögens)
@@ -22,7 +23,7 @@ function body(t) {
     <section class="sec"><h2>Festgeld ${info('festgeld')}</h2><div class="rows" id="a-deps"></div>
       <div class="stack" style="margin-top:14px"><div class="seg" role="group">${[3, 6, 12].map(m => `<button data-a="dterm" data-v="${m}" class="${(S.dterm || 3) === m ? 'on' : ''}" ${tier.terms.includes(m) ? '' : 'disabled title="Ab Stufe Aktiver Trader"'}>${m} Monate</button>`).join('')}</div>
       <label class="field"><span>Betrag (ab 100.000 €)</span><input class="inp" id="d-amt" inputmode="decimal" autocomplete="off" placeholder="z. B. 500.000"></label><div class="lines" id="d-prev"></div><button class="btn" data-a="dreview">Festgeld prüfen</button></div></section>
-  </div><aside class="stack" style="gap:0"><section class="sec" style="border-top:0;padding-top:0"><h2>Einstellungen</h2><div id="a-set"></div></section></aside></div>`;
+  </div><aside class="stack" style="gap:0"><section class="sec" style="border-top:0;padding-top:0"><h2>Einstellungen</h2><div id="a-set"></div></section><section class="sec"><h2>Hausbank & Einlagensicherung</h2><div id="a-hb"></div></section></aside></div>`;
   if (t === 'credit') return `<div class="grid2"><div class="stack" style="gap:0">
     <div id="cr-alert"></div>
     <section class="sec" style="border-top:0;padding-top:0"><h2>Wertpapierkredit ${info('credit')} <span class="sp"></span><span id="cr-tog"></span></h2><div id="cr-mon"></div></section>
@@ -59,9 +60,10 @@ export function update() {
     <div><span class="label">Fremdwährung</span><b>${fmtE(T.fxv)}</b><span class="small fg2">in Euro bewertet</span></div>`;
   const t = S.UI.acct;
   if (t === 'cash') {
-    $('#a-int').innerHTML = `<div><span>Guthabenzins (= Leitzins)</span><b>${fmt(lz * 100, 2)} % p. a.</b></div><div><span>Diesen Monat aufgelaufen</span><b>${fmtE(A.intAcc + CCYS.reduce((s, c) => s + A.fxAcc[c], 0))}</b></div><div><span>Gutschrift</span><b>am ersten Handelstag des Monats</b></div><div><span>Bisher erhalten</span><b>${fmtE(A.agg.int || 0)}</b></div>${wtaxRows(A)}`;
+    $('#a-int').innerHTML = `<div><span>Guthabenzins (${esc(hbName(A.hb))})</span><b>${fmt(E.cashRateOf(A, lz) * 100, 2)} % p. a.</b></div><div><span>Diesen Monat aufgelaufen</span><b>${fmtE(A.intAcc + CCYS.reduce((s, c) => s + A.fxAcc[c], 0))}</b></div><div><span>Gutschrift</span><b>am ersten Handelstag des Monats</b></div><div><span>Bisher erhalten</span><b>${fmtE(A.agg.int || 0)}</b></div>${wtaxRows(A)}`;
     $('#a-deps').innerHTML = A.deps.length ? A.deps.map(d => `<div class="r noav" style="cursor:default"><span><span class="nm" style="display:block">${fmtE(d.amt)} · ${d.months} Monate</span><span class="sub" style="display:block">${fmt(d.rate * 100, 2)} % p. a. · fällig ${fDate(d.end)}</span></span><span></span><span class="val"><b>+${fmtE(d.amt * d.rate * (d.end - d.start) / E.YR)}</b><small class="fg2">Zinsen bei Fälligkeit</small></span></div>`).join('') : '<p class="empty">Noch kein Festgeld. Sicherer Hafen, wenn die Märkte wackeln.</p>';
     depPrev();
+    hbUpdate();
     const used = Math.max(0, -A.cash), lv = lombardValue(A);
     $('#a-set').innerHTML = `<div class="setting"><div class="t"><b>Dividenden wieder anlegen ${info('drip')}</b><small>Dividenden kaufen automatisch neue Anteile derselben Aktie.</small></div><button class="toggle ${A.drip ? 'on' : ''}" data-a="drip" aria-pressed="${A.drip}" aria-label="Dividenden wieder anlegen"></button></div>
       <div class="setting"><div class="t"><b>Wertpapierkredit ${info('credit')}</b><small>${A.credit ? `Aktiv · genutzt ${fmtE(Math.max(0, -A.cash))} von ${fmtE(lombardValue(A))}` : 'Depot beleihen, ohne zu verkaufen.'}</small></div><button class="btn sm ghost" data-a="atab" data-v="credit">Kredit-Monitor</button></div>`;

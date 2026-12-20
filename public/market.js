@@ -17,6 +17,8 @@ export * from './pulse.js';
 export * from './issuers.js';
 export * from './bank.js';
 export * from './bank-play.js';
+export * from './deposit.js';
+export * from './bank-lic.js';
 export * from './admin.js';
 export * from './vforecast.js';
 export * from './vadvisor.js';

@@ -122,7 +122,7 @@ export function xferSend(A, b) {
   neutral(B, amt, 'xfer', `Überweisung von ${A.name}${why}`);
   const h = (X, nm, a) => { X.hist.unshift({ t: M.t, id: '', nm, side: 'Überweisung', q: 1, px: Math.abs(a), amt: a, fee: X === A ? fee : 0, pnl: null }); if (X.hist.length > 300) X.hist.length = 300; };
   h(A, `an ${B.name}`, -amt); h(B, `von ${A.name}`, amt);
-  if (ENV.collect) ENV.collect(fee);
+  if (ENV.collect) ENV.collect(ENV.payFee ? ENV.payFee(A, fee, 'xfer') : fee); // Hausbank mit Zahlungsverkehrslizenz bekommt ihren Anteil (deposit.js)
   ENV.note(A, `${fmtE(amt)} an ${B.name} überwiesen (Gebühr ${fmtE(fee)}).`, '', 'info');
   ENV.note(B, `${A.name} hat dir ${fmtE(amt)} überwiesen${why}.`, 'up', 'info');
   ENV.dirty(A); ENV.dirty(B); return null;
