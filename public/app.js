@@ -17,6 +17,7 @@ import * as News from './ui/views/news.js';
 import * as Account from './ui/views/account.js';
 import * as Progress from './ui/views/progress.js';
 import * as Order from './ui/views/order.js';
+import './ui/numinput.js'; // Zahlenfelder: Eingaben behalten, „1 Bio.“, einmal bestätigen
 import * as Macro from './ui/views/macro.js';
 import * as Companies from './ui/views/companies.js';
 import * as DerivPos from './ui/views/derivpos.js';

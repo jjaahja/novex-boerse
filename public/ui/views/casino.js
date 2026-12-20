@@ -1,6 +1,6 @@
 // Casino: Roulette und Blackjack an gemeinsamen Tischen. Kein Polling – der Server schickt Tisch-Änderungen per WebSocket ('cas'),
 // Countdown und Balken laufen lokal ab der Deadline des Servers. Einsätze und Gewinne sind neutral (zählen nicht als Rendite).
-import { S, E, esc, sc, signE, actions, inputs, $, toast, post, refresh } from '../store.js';
+import { S, E, esc, sc, signE, actions, inputs, $, toast, post, refresh, parseNum } from '../store.js';
 import { info } from '../glossary.js';
 const { fmt, fmtE, hVal, cRank, rNums, rColor, RED } = E;
 
@@ -51,7 +51,7 @@ const clampAmt = () => { const L = C.lim; if (!L) return; const hi = Math.max(L.
 function stakeHTML() {
   const L = C.lim; clampAmt(); const hi = L ? Math.max(L.min, L.max) : '';
   return `<div class="cs-stake"><div class="seg sm" role="group" aria-label="Chip">${chipVals(L).map(v => `<button data-a="cschip" data-v="${v}" class="${C.chip === v ? 'on' : ''}" aria-pressed="${C.chip === v}">${fmtK(v)}</button>`).join('')}</div>
-    <label class="cs-amt"><span class="small fg2">Einsatz</span><input id="cs-amt" type="number" inputmode="numeric" min="${L ? L.min : 1}" ${hi ? `max="${hi}"` : ''} step="1" value="${C.chip}" aria-label="Einsatz in Euro"><span class="small fg2">€</span></label>
+    <label class="cs-amt"><span class="small fg2">Einsatz</span><input id="cs-amt" inputmode="decimal" autocomplete="off" value="${C.chip}" aria-label="Einsatz in Euro"><span class="small fg2">€</span></label>
     <div class="seg sm" role="group" aria-label="Einsatz anpassen"><button data-a="csamt" data-v="h">½</button><button data-a="csamt" data-v="d">2×</button><button data-a="csamt" data-v="m">Max</button></div></div>`;
 }
 // Einsatzleiste nicht neu zeichnen, während jemand tippt (sonst springt der Cursor)
@@ -155,7 +155,7 @@ actions.csopen = async el => { C.id = el.dataset.v; C.t = null; C.sel = null; up
 actions.csback = async () => { const id = C.id; C.id = null; C.t = null; C.lobby = undefined; update(); if (id) await cas({ op: 'leave', id }); C.lobby = null; update(); }; // erst verlassen, dann Lobby laden
 actions.cschip = el => { C.chip = +el.dataset.v; update(); };
 actions.csamt = el => { const L = C.lim, hi = L ? Math.max(L.min, L.max) : C.chip * 2, v = el.dataset.v; C.chip = v === 'h' ? Math.floor(C.chip / 2) : v === 'd' ? C.chip * 2 : hi; clampAmt(); const f = $('#cs-amt'); if (f) { f.blur(); f.value = C.chip; } update(); };
-inputs['cs-amt'] = el => { const v = Math.floor(Number(el.value)); if (v > 0) { C.chip = v; syncAmt(); } }; // Grenzen erst beim Verlassen des Feldes anwenden
+inputs['cs-amt'] = el => { const v = Math.floor(parseNum(el.value)); if (v > 0) { C.chip = v; syncAmt(); } }; // Grenzen erst beim Verlassen des Feldes anwenden
 actions.csagain = () => { const l = C.last[C.id]; if (l) busy({ op: 'multi', list: l }); };
 actions.csdbl = () => { const t = C.t; if (!t) return; const l = t.b.filter(b => b[0] === S.A.name).map(b => ({ key: b[1], a: b[2] })); if (l.length) busy({ op: 'multi', list: l }); };
 actions.csbjlast = () => { const a = C.last[C.id]; if (a) busy({ op: 'bet', a }); };

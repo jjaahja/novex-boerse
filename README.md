@@ -18,6 +18,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Gestaltung „Broker 2.0“: warmes Grau, Zahlen in Geist Mono, eine Kennfarbe je Spielsystem (Markt, Ventures, Makro, Pulse, Bank).
   - Bewegte Zahlen: Kurse blinken bei Änderungen kurz grün oder rot, Depot-Zeilen sind nach Tagesperformance getönt, der Gesamtwert zählt bei größeren Sprüngen hoch, ein Live-Punkt zeigt die offene Börse.
   - Marktstimmung: Fläche, Kopflinie und Gesamtwert färben sich nach deinem Börsentag (ab ±0,3 %). Ventures zeigt Fortschritt-Chips.
+  - Zahlenfelder: Eingaben bleiben beim Kurstakt samt Fokus und Cursor stehen. Große Beträge gehen auch in Kurzform („250k“, „2,5 Mio.“, „3 Mrd.“, „1 Bio.“, „1.000“ = tausend); unter dem Feld steht, wie die Zahl gelesen wird. Jede Aktion mit eingegebener Zahl zeigt vorher einmal einen Prüfschritt mit allen Werten.
   - Befehlspalette (Strg/⌘ + K oder „/“, auf dem Handy die Lupe): springt zu Ansichten und Wertpapieren und versteht „kaufe 10 mvda“ (öffnet das Order-Sheet mit der Menge).
   - Wischen zum Kaufen/Verkaufen: Im Prüfschritt bestätigt ein Wisch nach rechts die Order (Tastatur: Pfeil rechts oder Enter).
   - Chart-Zeitreise: Beim Überfahren zeigt der Kurschart, was 1.000 € zu diesem Zeitpunkt heute wert wären; gedrückt halten und ziehen misst die Veränderung zwischen zwei Zeitpunkten.

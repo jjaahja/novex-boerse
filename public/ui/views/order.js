@@ -1,5 +1,5 @@
 // Order-Sheet: Eingabe → Prüfen → Bestätigung. Für Wertpapiere, Fonds und als Prüfschritt für Hebelprodukte und Kontoaktionen.
-import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $, myHolds } from '../store.js';
+import { S, E, esc, sc, pctS, parseNum, act, actions, inputs, changes, $, myHolds, confirmed } from '../store.js';
 import { info } from '../glossary.js';
 import { swipeHTML, bindSwipe, buzz } from '../fx.js';
 const { fmt, fmtE, fmtPx, fmtQty, dig, availCash, estimateExchange, maxBuyQty, roundQty, settleVal, reservedUnits, avgRatio, fDate } = E;
@@ -15,7 +15,7 @@ const shortQ = (A, id) => A.shorts && A.shorts[id] ? A.shorts[id].q - E.reserved
 const maxShortQ = (A, x) => roundQty(x, Math.min(E.lendLeft(x), Math.max(0, availCash(A)) / E.shortNeed(x, settleVal(x, x.price) * 1.003)));
 const host = () => $('#sheet');
 export const isOpenSheet = () => !!cur;
-export function close() { cur = null; host().innerHTML = ''; document.body.style.overflow = ''; if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus(); }
+export function close() { const o = cur; cur = null; host().innerHTML = ''; if (o && o.onClose) o.onClose(); document.body.style.overflow = ''; if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus(); }
 function frame(inner) { host().innerHTML = `<div class="scrim" data-a="sheetbg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">${inner}</div></div>`; document.body.style.overflow = 'hidden'; const sw = host().querySelector('.swipe'); if (sw) bindSwipe(sw, () => actions[sw.dataset.sw]()); }
 const top = (title, sub) => `<div class="top"><div><h3 id="sh-t">${esc(title)}</h3>${sub ? `<span class="small fg2">${sub}</span>` : ''}</div><button class="x" data-a="sheetx" aria-label="Schließen">×</button></div>`;
 const doneHTML = (ok, title, text) => `<div class="done ${ok ? '' : 'fail'}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/>${ok ? '<path d="M20 33l8 8 16-17"/>' : '<path d="M23 23l18 18M41 23L23 41"/>'}</svg><h3>${esc(title)}</h3><p class="fg2" style="margin:0">${text}</p></div><button class="btn full" data-a="${ok ? 'sheetx' : 'sheetback'}">${ok ? 'Fertig' : 'Zurück'}</button>`;
@@ -161,7 +161,7 @@ function bookHTML(x, buy, lim, qty) {
 actions.bookt = (el, ev) => { if (ev.target.closest('summary')) setTimeout(() => { S.UI.book = el.open; }, 0); };
 async function confirmOrder() {
   const s = orderSpec(), o = cur, btn = document.querySelector('[data-a="oconfirm"]'); if (btn) btn.disabled = true;
-  const r = await act({ type: 'order', iid: o.id, side: o.side, otype: o.type, qty: s.qty, limit: s.lim, stop: s.stop, val: o.gtc ? 'gtc' : 'day', as: o.h || undefined }, true);
+  const r = await confirmed(() => act({ type: 'order', iid: o.id, side: o.side, otype: o.type, qty: s.qty, limit: s.lim, stop: s.stop, val: o.gtc ? 'gtc' : 'day', as: o.h || undefined }, true));
   if (!cur) return;
   cur.step = 'done'; cur.ok = r.ok; cur.msg = r.ok ? esc((r.notes.find(n => /ausgeführt|liegt|angelegt|Stop/.test(n.msg)) || r.notes[0] || { msg: 'Order übermittelt.' }).msg) : esc(r.error || 'Fehler.');
   if (r.ok) buzz([12, 40, 18]);
@@ -197,12 +197,13 @@ function updateFund() {
 }
 async function confirmFund() {
   const btn = document.querySelector('[data-a="oconfirm"]'); if (btn) btn.disabled = true;
-  const r = await act({ type: 'fund', iid: cur.id, side: cur.side, val: parseNum(cur.val), as: cur.h || undefined }, true); if (!cur) return;
+  const r = await confirmed(() => act({ type: 'fund', iid: cur.id, side: cur.side, val: parseNum(cur.val), as: cur.h || undefined }, true)); if (!cur) return;
   cur.step = 'done'; cur.ok = r.ok; cur.msg = r.ok ? 'Abrechnung heute um 17:30 Uhr zum Inventarwert. Du findest die Order unter Konto → Orders.' : esc(r.error || 'Fehler.'); renderFund();
 }
 
 /* ---------- Allgemeiner Prüfschritt ---------- */
 export function openReview(o) {
+  if (cur && cur !== o && cur.onClose) { const c = cur.onClose; cur.onClose = null; c(); } // ersetztes Sheet gilt als abgebrochen
   S.lastFocus = document.activeElement; cur = Object.assign({ kind: 'review', step: 'review' }, o); renderReview();
 }
 // Zeilen dürfen eine Funktion sein: Verhandlungs-Sheets (Regler im body) rechnen die Vorschau live im Browser neu
@@ -236,7 +237,8 @@ actions.oreview = () => { if (!cur) return; cur.step = 'review'; cur.kind === 'f
 actions.oconfirm = () => cur && (cur.kind === 'fund' ? confirmFund() : confirmOrder());
 actions.rconfirm = async () => {
   const btn = document.querySelector('[data-a="rconfirm"]'); if (btn) btn.disabled = true;
-  const o = cur, r = await o.run(); if (cur !== o) return;
+  const o = cur; if (o.direct) { o.onClose = null; close(); o.run(); return; } // generische Bestätigung: Sheet schließen, Aktion läuft wie gewohnt weiter
+  const r = await confirmed(() => o.run()); if (cur !== o) return;
   o.step = 'done'; o.ok = r.ok; o.msg = r.ok ? esc((r.notes && r.notes[0] && r.notes[0].msg) || 'Erledigt.') : esc(r.error || 'Fehler.'); renderReview();
   for (const n of (r.notes || []).slice(1)) S.toast(n.msg, n.tone);
 };
