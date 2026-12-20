@@ -138,11 +138,11 @@ export class Exchange extends DurableObject {
       pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false, true), // Zinsen und Creator-Einkommen: Geldschöpfung (bank.minted), NICHT aus der Reserve – sonst leert ein reicher Spieler sie mit einem Zinslauf
       reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true), // Prämie aus der Reserve (z. B. Wochen-Challenge) – zählt nicht als Rendite
       collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
-      loss: amt => { if (amt > 0) { this.bank.reserve -= amt; this.bank.losses = (this.bank.losses || 0) + amt; this.bankDirty = true; } }, // Ausfall einer insolventen Holding trägt die Reserve
+      loss: amt => { if (amt > 0) { this.bank.reserve = Math.max(0, this.bank.reserve - amt); this.bank.losses = (this.bank.losses || 0) + amt; this.bankDirty = true; } }, // Ausfall einer insolventen Holding trägt die Reserve
       acct: uid => this.accts.get(uid),
       reserve: () => this.bank.reserve,
       bankroll: () => this.bankroll(), // Casino: Bankroll des Hauses folgt dem Gesamtvermögen der Spieler
-      house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
+      house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve = Math.max(0, this.bank.reserve + d); c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
     });
     // Einmalige Geld-Migration ×100 (public/scale.js, versioniert): Zentralbank, Markt (Duell-Treuhand), Konten und Holdings
     if (E.migrateBank(this.bank)) this.bankDirty = true; if (E.migrateMarket()) this.hotDirty = true;
