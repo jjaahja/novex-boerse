@@ -202,6 +202,7 @@ function refill() {
 function defaultIssuer(i) {
   const hc = 0.6; let n = 0;
   for (const A of ENV.accounts()) for (const p of A.derivs) if (p.iss === i.id) { p.hc = clamp((p.hc || 0) + hc * (1 - (p.hc || 0)), 0, 0.95); n++; ENV.note(A, `Emittent ${i.nm} ist ausgefallen: ${productName(p)} verliert ${Math.round(hc * 100)} % seines Werts (Emittentenrisiko).`, 'dn', 'risk'); ENV.dirty(A); }
+  if (ENV.npcBankFail) ENV.npcBankFail(i); // Kundeneinlagen und Einlagensicherung (deposit.js)
   dx().prod = dx().prod.filter(p => p.iss !== i.id); i.cet1 = i.base * 0.8; dx().def.unshift({ t: M.t, id: i.id }); if (dx().def.length > 5) dx().def.length = 5;
   addNews(`${i.nm} zahlungsunfähig – Zertifikate-Anleger verlieren ${Math.round(hc * 100)} %`, -1, [], { cat: 'macro', sub: `${n} Kundenpositionen betroffen. Die Bank wird mit frischem Kapital gerettet und emittiert wieder.` });
 }

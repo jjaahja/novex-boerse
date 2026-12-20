@@ -1,5 +1,5 @@
 // NOVEX – Admin-Konsole: reine Eingriffsfunktionen (Konten, Startups, Banken, Markt). Aufgerufen nur vom Worker nach Admin-Prüfung.
-import { M, I, clamp, fmt, fmtE, addNews, setWhy, recomputeDerived, normalizeAccount, book, pct, byCls } from './engine.js';
+import { M, ENV, I, clamp, fmt, fmtE, addNews, setWhy, recomputeDerived, normalizeAccount, book, pct, byCls } from './engine.js';
 import { shockStocks, startRegime, cbSet } from './events.js';
 import { REGIMES, VENTURE_STAGES } from './data.js';
 import { CRISES } from './venture-ops.js';
@@ -91,10 +91,14 @@ export function adminBank(A, op, b = {}) {
   if (op === 'run') {
     const out = k.dep * 0.25; k.dep -= out; k.cbRes -= out; k.run = 3;
     if (k.cbRes < 0) { const sell = Math.min(k.gov, -k.cbRes / 0.97); k.gov -= sell; k.cet1 -= sell * 0.03; k.cbRes += sell * 0.97; if (k.cbRes < 0) { k.repo += -k.cbRes; k.cbRes = 0; } }
-    addNews(`Bank Run: Kunden stürmen ${k.nm}`, -1, [], { cat: 'macro', sub: `${fmtE(out, 0)} Einlagen abgezogen.` }); return null;
+    addNews(`Bank Run: Kunden stürmen ${k.nm}`, -1, [], { cat: 'macro', sub: `${fmtE(out, 0)} Einlagen abgezogen.` }); if (ENV.bankRunHit) ENV.bankRunHit(A, k, out); return null;
+  }
+  if (op === 'fail') { // Bankpleite sofort auslösen (Test der Einlagensicherung): Kernkapital weg, Abwicklung mit Kundenentschädigung
+    k.cet1 = Math.min(k.cet1, 0) - 1; k.dead = M.t; if (M.dx && M.dx.iss['b' + A.uid]) M.dx.iss['b' + A.uid].off = 1; if (ENV.bankFail) ENV.bankFail(A, k);
+    addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro', sub: 'Die Bankenaufsicht übernimmt (Betreiber-Eingriff).' }); return null;
   }
   if (op === 'close') {
-    const rest = Math.max(0, k.cet1); A.cash += rest; book(A, 'bank', rest, `${k.nm} abgewickelt – Restkapital`);
+    if (ENV.bankFail) ENV.bankFail(A, k, true); const rest = Math.max(0, k.cet1); A.cash += rest; book(A, 'bank', rest, `${k.nm} abgewickelt – Restkapital`);
     k.dead = M.t; dropPlayer(A.uid); addNews(`${k.nm} wird abgewickelt`, -1, [], { cat: 'macro' }); return { rest };
   }
   return 'Unbekannte Bank-Aktion.';

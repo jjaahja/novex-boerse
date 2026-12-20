@@ -534,6 +534,7 @@ export function normalizeAccount(A) {
   d('tier', 0); d('tierMax', 0); d('stats', { trades: 0, limitFills: 0 }); if (A.stats.plans === undefined) A.stats.plans = 0;
   d('ath', 0); d('pe', []); d('loans', []); d('mc', null); d('votes', {}); d('auto', []); d('feed', []); d('venture', null); d('nf', []); d('nfr', 0); d('watch', []); d('vh', []);
   if (!A.tw || !(A.tw.u > 0)) { let T = A.cash; for (const id in A.pos) if (M && M.inst[id]) T += posValue(id, A.pos[id]); A.tw = { u: Math.max(T, 1) / 100 }; }
+  if (ENV.normAcct) ENV.normAcct(A); // Hausbank-Felder (deposit.js)
   return A;
 }
 /* ---------- Benachrichtigungen: dauerhafter Verlauf (max. 30) für alles, was ohne eigenes Zutun passiert ---------- */
@@ -660,7 +661,7 @@ export const coValue = co => Math.max(0, coEbit(co) * co.mult - co.debt + (co.ca
 export const peValue = A => (A.pe || []).reduce((s, co) => s + coValue(co), 0);
 export const loanTotal = A => (A.loans || []).reduce((s, l) => s + l.amt, 0);
 // Verfügbar = Cash (+ Kreditrahmen) − für offene Kauforders reserviert. noCredit: nur eigenes Geld (z. B. für Hebelprodukte)
-export const availCash = (A, exceptId, noCredit) => A.cash - (A.shorts ? shortLock(A) : 0) + (noCredit ? 0 : creditLimit(A)) - reservedCash(A, exceptId); // Erlöse aus Leerverkäufen + Sicherheitsmarge sind gesperrt
+export const availCash = (A, exceptId, noCredit) => A.cash - (A.shorts ? shortLock(A) : 0) + (noCredit ? 0 : creditLimit(A)) - reservedCash(A, exceptId) - (ENV.hbLock ? ENV.hbLock(A) : 0); // Erlöse aus Leerverkäufen + Sicherheitsmarge sind gesperrt
 
 /* ---------- Leerverkäufe mit Wertpapierleihe (G1) ----------
    A.shorts = { id: { q, c (erhaltener Nettoerlös), t0, fee (gezahlte Leihgebühr), rz } }. Der Erlös bleibt als Sicherheit gesperrt,

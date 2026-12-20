@@ -25,7 +25,7 @@ hook('open', days => {
   for (const A of ENV.accounts()) {
     if (!A.agg) continue;
     // Guthabenzinsen (täglich berechnet, monatlich gutgeschrieben) und Kreditzinsen
-    if (A.cash > 0) A.intAcc += Math.min(A.cash, CASH_RATE_CAP) * Math.max(0, lz) * days / 365;
+    if (A.cash > 0) A.intAcc += Math.min(A.cash, CASH_RATE_CAP) * Math.max(0, ENV.cashRate ? ENV.cashRate(A, lz) : lz) * days / 365; // Guthabenzins der Hausbank (deposit.js)
     for (const c of CCYS) if (A.fxc[c] > 0) A.fxAcc[c] += A.fxc[c] * ccyEur(c) * Math.max(0, rateOf(c)) * days / 365;
     if (A.cash < 0) { const k = r2(-A.cash * creditRate(A) * days / 365); if (k > 0) { A.cash -= k; const pb = ENV.prime ? ENV.prime(k, -A.cash) : 0; ENV.collect(k - pb); book(A, 'debt', -k, 'Zinsen Wertpapierkredit'); ENV.dirty(A); } }
     for (const l of A.loans || []) { const k = r2(l.amt * (lz + l.spread) * days / 365); if (k > 0) { A.cash -= k; const pb = ENV.prime ? ENV.prime(k, l.amt) : 0; ENV.collect(k - pb); book(A, 'debt', -k, 'Zinsen Unternehmenskredit'); ENV.dirty(A); } }
@@ -128,6 +128,7 @@ export function exchange(A, from, to, amt) {
     A.cash += q.got; book(A, 'fx', pnl, `${from} in EUR getauscht`);
   }
   applyTrade(q.pair, q.dir, q.Q, true);
+  if (ENV.fxFee) ENV.fxFee(A, from === 'EUR' ? amt : q.got); // Wechselgebühr an die Hausbank (deposit.js)
   A.hist.unshift({ t: M.t, id: q.pair.id, nm: `${from} → ${to}`, side: 'Tausch', q: amt, px: q.rate, amt: from === 'EUR' ? amt : q.got, fee: 0, pnl: null });
   ENV.note(A, `Getauscht: ${fmt(amt, 2)} ${from} → ${fmt(q.got, 2)} ${to}`, 'up'); ENV.event(A, 'fx'); ENV.dirty(A); return null;
 }
