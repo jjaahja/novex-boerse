@@ -93,7 +93,7 @@ export const q2e = u => u.cls === 'fx' ? M.U[u.quote] / M.U.EUR : u.cls === 'cmd
 export const rateOf = c => c === 'EUR' ? M.r : (M.fr && M.fr[c] !== undefined ? M.fr[c] : RATES[c]);
 const bpx = m => m.cls === 'bond' ? m.tri : m.cls === 'cmd' ? m.price * q2e(m) : m.price;
 export const chg = x => x.pc ? x.price / x.pc - 1 : 0;
-export const isTradable = x => (x.cls === 'stock' || x.cls === 'etf' || x.cls === 'bond') && !x.matured;
+export const isTradable = x => (x.cls === 'stock' || x.cls === 'etf' || x.cls === 'bond' || x.cls === 'cmd') && !x.matured; // cmd: Rohstoffe und Krypto direkt handelbar (cmdx.js, crypto.js); Notierung in USD, Abrechnung in EUR über q2e
 
 /* ---------- Anleihen ---------- */
 function curve(T) { return M.r + M.slope * (1 - Math.exp(-T / 4)) + 0.0035 * (1 - Math.exp(-T / 20)); }
@@ -155,8 +155,8 @@ export function qAtLimit(x, dir, L) {
   let lo = 0, hi = hq; for (let k = 0; k < 70; k++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return lo;
 }
 export function bidAsk(x) { return [x.price * marginal(x, -1, 0), x.price * marginal(x, 1, 0)]; }
-export function unitVal(x) { return x.cls === 'bond' ? x.price / 100 : x.price; }
-export function settleVal(x, px) { return x.cls === 'bond' ? (px + x.acc) / 100 : px; }
+export function unitVal(x) { return x.cls === 'bond' ? x.price / 100 : x.cls === 'cmd' ? x.price * q2e(x) : x.price; }
+export function settleVal(x, px) { return x.cls === 'bond' ? (px + x.acc) / 100 : x.cls === 'cmd' ? px * q2e(x) : px; }
 function pushTS(x, px, q, dir, me) { x.ts.unshift([M.t, px, q, dir, me ? 1 : 0]); if (x.ts.length > 28) x.ts.length = 28; }
 
 export function applyTrade(x, dir, Q, user) {
@@ -641,6 +641,7 @@ function ltvBase(x) {
     if (!x.linked) return r === 'AAA' ? 0.85 : ig ? 0.8 : bbb ? 0.65 : 0.4; // Staatsanleihen
     return ig ? 0.7 : bbb ? 0.6 : 0.35;                                  // Unternehmensanleihen
   }
+  if (x.cls === 'cmd') return x.cy ? 0 : x.sector === 'prec' ? 0.6 : 0.4; // physische Rohstoffe beleihbar, Krypto nicht
   if (x.cls === 'etf') { const c = x.comp.map(k => M.inst[k.id]).filter(Boolean); if (c.length && c.every(k => k.cls === 'bond')) return 0.8; if (c.length && c.every(k => k.cls === 'cmd')) return 0.5; return c.length >= 8 ? 0.7 : 0.6; }
   if (x.cls === 'fund') return x.type === 'Rentenfonds' ? 0.75 : x.type === 'Mischfonds' ? 0.65 : x.type === 'Rohstofffonds' ? 0.45 : 0.6;
   if (x.cls === 'stock') { const mcap = x.shares * x.price; if (x.vol >= 0.9) return 0; if (x.vol >= 0.6 || mcap < 1e9) return mcap < 5e8 ? 0.15 : 0.25; if (x.core && mcap >= 5e10 && x.vol <= 0.4) return 0.55; return 0.45; }
@@ -703,7 +704,7 @@ export function settleShort(A, id, px, label) {
   if (M.sl) { M.sl[id] = Math.max(0, (M.sl[id] || 0) - s.q); if (!(M.sl[id] > 1e-9)) delete M.sl[id]; }
   delete A.shorts[id]; ENV.dirty(A); return pnl;
 }
-export function posValue(id, p) { const x = I(id); return x.cls === 'bond' ? p.qty * (x.price + x.acc) / 100 : p.qty * x.price; }
+export function posValue(id, p) { const x = I(id); return x.cls === 'bond' ? p.qty * (x.price + x.acc) / 100 : x.cls === 'cmd' ? p.qty * x.price * q2e(x) : p.qty * x.price; }
 export function luxValue(A) { let v = 0; for (const it of LUX) v += (A.lux[it.id] || 0) * it.price * LUX_BUYBACK; return v; }
 export function fxValue(A) { let v = 0; if (A.fxc) for (const c of CCYS) v += (A.fxc[c] || 0) * ccyEur(c); return v; }
 export function depValue(A) { let v = 0; if (A.deps) for (const d of A.deps) v += d.amt + d.amt * d.rate * Math.max(0, Math.min(M.t, d.end) - d.start) / YR; return v; }
@@ -713,10 +714,10 @@ export function totals(A) {
   if (A.co) for (const c of A.co) if (c.k === 'r') { const x = M.inst[c.x]; if (x) sec += Math.max(0, x.price - c.S) * c.q; } // Bezugsrechte (corp.js)
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0; // hold: Anteile an Holdings (holding.js)
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0, ext = ENV.extVal ? ENV.extVal(A) : 0; // hold: Anteile an Holdings (holding.js)
   const shv = A.shorts ? shortValue(A) : 0; // Leerverkäufe: Rückgabepflicht zum aktuellen Kurs (Verbindlichkeit)
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold, vent, bank, hold, liquid: A.cash + sec + der + pend + fxv + dep - shv, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold - loans - pl - shv };
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext, vent, bank, hold, ext, liquid: A.cash + sec + der + pend + fxv + dep - shv + ext, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext - loans - pl - shv }; // ext: Zusatzwerte aus ENV.extVal (strat.js: Optionsstrategien, cmdx.js: Futures)
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }
