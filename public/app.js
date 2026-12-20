@@ -23,6 +23,8 @@ import * as Admin from './ui/views/admin.js';
 import * as Players from './ui/views/players.js';
 import * as Casino from './ui/views/casino.js';
 import * as Holdings from './ui/views/holding.js';
+import * as Guild from './ui/views/guild.js';
+import * as Power from './ui/views/power.js';
 import './ui/minigame.js'; // Deep Work: registriert actions.mgopen
 const { fDate, fTime, dayStart, nextOpenFrom, MIN } = E;
 
@@ -41,6 +43,9 @@ const ICON = {
   mehr: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>'
 };
 const NAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['ventures', 'Ventures'], ['makro', 'Makro'], ['news', 'News'], ['pulse', 'Pulse'], ['konto', 'Konto'], ['firmen', 'Unternehmen'], ['holding', 'Holdings'], ['bank', 'Bank'], ['spieler', 'Spieler'], ['fortschritt', 'Fortschritt'], ['casino', 'Casino'], ['admin', 'Admin']];
+// Phase 5 (Mehrspieler-Tiefe): Gilden und Machtspiele – eigene Zeilen, unabhängig von der Navigationsgruppierung
+NAV.push(['gilde', 'Gilden'], ['macht', 'Machtspiele']); Object.assign(VIEWS, { gilde: Guild, macht: Power });
+{ const r = More.render, rows = [['gilde', 'Gilden', 'Gemeinsame Kasse, Wochenziele und Gilden-Punkte'], ['macht', 'Machtspiele', 'Übernahme-Abwehr, Aufsicht, Aktivisten, Spionage, Zentralbank']].map(([k, l, d]) => `<button class="r noav" data-go="${k}"><span><span class="nm" style="display:block">${l}</span><span class="sub" style="display:block">${d}</span></span><span></span><span class="val">›</span></button>`).join(''); More.render = () => r().replace(/<\/div><\/div>\s*$/, () => rows + '</div></div>'); }
 const SYS = { markt: 'mkt', ventures: 'ven', bank: 'bank', makro: 'mac', pulse: 'pulse' }; // Kennfarbe je Spielsystem (Punkt in der Navigation)
 const BNAV = [['home', 'Übersicht'], ['markt', 'Markt'], ['news', 'News'], ['konto', 'Konto'], ['mehr', 'Mehr']];
 let WS = null, wsRetry = 1000, hideTimer = null, loading = false;
@@ -129,6 +134,7 @@ function connectWS() {
     else if (m.type === 'ann') { S.ann = m.ann; update(); }
     else if (m.type === 'news' && E.M) { const i = E.M.news.findIndex(x => x.n === m.n); if (i >= 0) { if (m.item) E.M.news[i] = m.item; else E.M.news.splice(i, 1); } update(); } // Admin hat eine Meldung bearbeitet oder gelöscht
     else if (m.type === 'acct') { if (S.spy) { S.ownA = E.normalizeAccount(m.acct); return; } S.A = E.normalizeAccount(m.acct); if (m.ins) S.ins = m.ins; for (const n of m.notes || []) toast(n.msg, n.tone); update(); Notify.onNotes(m.notes); }
+    else if (m.type === 'mp' && E.M) { E.M.mp = m.mp; update(); } // Phase 5: Gilden, Abwehr usw.
     else if (m.type === 'hold') { if (S.spy) return; putHold(m); update(); }
     else if (m.type === 'cas') Casino.onMsg(m);
     else if (m.type === 'board') { S.BOARD = m.board; S.BANK = m.bank; if (S.UI.route === 'fortschritt' || S.UI.route === 'spieler' || S.UI.route === 'pulse') updateView(); }
@@ -168,7 +174,7 @@ async function applyTickInner(m) {
   S.seq = m.seq;
   Object.assign(M, { t: m.t, isOpen: m.isOpen, lv: m.lv, r: m.r, slope: m.slope, U: m.U, week: m.week, lastClose: m.lastClose, eqMark: m.eqMark });
   if (m.idsV !== undefined && M.idsV !== undefined && m.idsV !== M.idsV) { await loadState(); update(); return; } // Börsengang oder Delisting
-  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'vl', 'pl', 'sh', 'bkLg', 'halt', 'ch', 'sl']) if (m[k] !== undefined) M[k] = m[k];
+  for (const k of ['lz', 'infl', 'reg', 'rp', 'cb', 'cpi', 'events', 'fr', 'pol', 'ma', 'dx', 'ipo', 'vx', 'vl', 'pl', 'sh', 'bkLg', 'halt', 'ch', 'sl', 'mp']) if (m[k] !== undefined) M[k] = m[k];
   if (m.du !== undefined) M.du = Object.assign(M.du || { seq: 0, log: [] }, { list: m.du }); if (m.co !== undefined) M.co = Object.assign(M.co || { seq: 0 }, { list: m.co });
   if (m.mac) M.mac = m.mac.h ? m.mac : Object.assign({}, m.mac, { h: (M.mac && M.mac.h) || [] });
   if (m.bank) S.BANK = m.bank;

@@ -79,6 +79,7 @@ export function placeBid(A, b) {
   if (!q.ok) return `Finanzierung reicht nicht: Du brauchst ${fmtE(q.need, 0)}, verfügbar sind ${fmtE(Math.max(0, q.avail), 0)} (inkl. Wertpapierkredit).`;
   if (q.P < q.minP - 0.005) return `Mindestpreis nicht erreicht: Das Angebot muss mindestens ${fmt(q.minP, 2)} € je Aktie bieten – ${q.minWhy}. Erhöhe die Prämie.`;
   const pre = x.price;
+  if (ENV.defense) ENV.defense.onBid(A, x, q.P, prem); // Phase 5: Übernahme-Abwehr (defense.js)
   const req = bidReq(x); delete M.sec.req[x.id];
   M.sec.bid[x.id] = { req };
   const until = dayStart(addTradingDays(M.t, 1)) + 8 * 60 * 60000;
@@ -100,7 +101,9 @@ hook('open', () => {
     const x = I(b.id), A = accts.find(a => a.uid === b.uid), sec = M.sec.bid[b.id] || { req: 0.25 }; delete M.sec.bid[b.id];
     if (!listed(x)) continue;
     if (!A) { revert(x, b); continue; }
-    const accept = clamp(1 / (1 + Math.exp(-(b.prem - sec.req) / 0.035)) + 0.05 * gauss(), 0, 1);
+    const dg = ENV.defense ? ENV.defense.settle(b, x) : null; // Phase 5: Giftpille, Weißer Ritter, Gegenbieter (defense.js)
+    if (dg && dg.block) { fail(A, x, b, dg.block); continue; }
+    const accept = clamp(1 / (1 + Math.exp(-(b.prem - sec.req - (dg ? dg.add : 0)) / 0.035)) + 0.05 * gauss(), 0, 1);
     // Mitspieler dienen nur an, was sie ausdrücklich angedient haben (höchstens ihr Bestand ohne Sperrfrist); Spielerbanken verwerten Pfandaktien zum Angebotspreis
     const own = A.pos[x.id] ? A.pos[x.id].qty : 0, hs = holdersOf(x, A), tend = [];
     for (const h of hs) {
@@ -301,6 +304,7 @@ export function tender(A, b) {
   const x = I(String(b.id)), bid = (M.ma.bids || []).find(k => k.id === String(b.id));
   if (!x || !bid) return 'Für dieses Unternehmen läuft kein Übernahmeangebot.';
   if (String(bid.uid) === String(A.uid)) return 'Der Bieter dient nicht bei sich selbst an.';
+  const dn = ENV.defense && ENV.defense.noTender(A, x); if (dn) return dn; // Phase 5: Weißer Ritter hält still
   const p = A.pos[x.id]; if (!p || !(p.qty > 0)) return `Du hältst keine Aktien von ${x.name}.`;
   if (p.lock > M.t) return 'Deine Aktien unterliegen noch einer Sperrfrist (Lock-up) und können nicht angedient werden.';
   let q = Number(b.qty); if (!(q >= 0) || !isFinite(q)) return 'Ungültige Stückzahl.'; q = Math.min(q, p.qty);

@@ -29,3 +29,9 @@ export * from './corp.js';
 export * from './casino.js';
 export * from './short.js';
 export * from './holding.js';
+export * from './mp.js'; // Phase 5: Mehrspieler-Tiefe
+export * from './guild.js';
+export * from './defense.js';
+export * from './watch.js';
+export * from './activism.js';
+export * from './cb-play.js';

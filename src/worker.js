@@ -239,7 +239,7 @@ export class Exchange extends DurableObject {
     const news = M.news.filter(n => n.n > (this.newsN || 0)); if (M.news.length) this.newsN = Math.max(this.newsN || 0, M.news[0].n);
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
-    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {} }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {}, mp: M.mp || null }; // Emittenten-Katalog und Emissionen: nur bei Änderung
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -418,6 +418,13 @@ export class Exchange extends DurableObject {
       this.bankDirty = true; this.dirty.add(A.uid); return null;
     }
     return 'Unbekannte Aktion.';
+  }
+
+  // Phase 5 (public/mp.js): geänderten gemeinsamen Zustand sichern, Mitspieler mit geänderten Konten sofort versorgen, M.mp an alle senden
+  mpAfter() {
+    this.hotDirty = true; this.touched = true; this.saveHot(); // seltene Aktionen: gemeinsamen Zustand (M.mp) sofort sichern, falls das Objekt danach schläft
+    for (const uid of [...this.dirty]) { if (uid === this.acting) continue; const B = this.accts.get(uid); if (!B) continue; this.saveAcct(B); this.dirty.delete(uid); const nb = this.inbox.get(uid) || []; this.inbox.delete(uid); this.sendTo(uid, { type: 'acct', acct: B, notes: nb, ins: E.insightsFor(B) }); }
+    if (this.ctx.getWebSockets().length) this.broadcast({ type: 'mp', mp: E.M.mp });
   }
 
   /* ---------- Sitzungen ---------- */
@@ -846,6 +853,7 @@ export class Exchange extends DurableObject {
       else if (t === 'htakepe') err = E.holdTakePe(A, this.holds.get(n(b.hid)), String(b.co || ''));
       else if (t === 'hputl') err = E.holdPutLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
       else if (t === 'htakel') err = E.holdTakeLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
+      else if (E.MP_ACTS[t]) { err = E.MP_ACTS[t](A, b, X); if (!err) this.mpAfter(); } // Phase 5: Gilden, Abwehr, Aufsicht, Aktivisten, Zentralbank (public/mp.js)
       else err = this.economy(A, b);
       if (X !== A) E.cleanAuto(X);
       if (!err) E.syncTier(A); // Stufe sofort nachziehen (z. B. nach Tagesbonus oder Verkauf am Abend)
