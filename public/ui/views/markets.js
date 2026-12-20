@@ -7,8 +7,9 @@ import * as Derivs from './derivs.js';
 import * as Scr from '../screener.js';
 const { fmt, fmtBig, fmtPx, chg, REGIMES, SECTORS, rateOf, bidAsk } = E;
 
-export const SEGS = [['watch', '☆ Merkliste'], ['stock', 'Aktien'], ['etf', 'ETFs & ETCs'], ['fund', 'Fonds'], ['bond', 'Anleihen'], ['cmd', 'Rohstoffe'], ['fx', 'Devisen'], ['lever', 'Hebel']];
+export const SEGS = [['watch', '☆ Merkliste'], ['stock', 'Aktien'], ['etf', 'ETFs & ETCs'], ['fund', 'Fonds'], ['bond', 'Anleihen'], ['cmd', 'Rohstoffe'], ['crypto', 'Krypto'], ['fx', 'Devisen'], ['lever', 'Hebel']];
 const INTRO = {
+  crypto: 'Digitale Coins: hohe Schwankungen, kaum Gleichlauf mit Aktien. Regulierung und Hacks bewegen den Kurs; Verwahrkosten fallen wöchentlich an. Beleihung nicht möglich.',
   stock: 'Unternehmen aus allen Branchen, 24 davon im Leitindex WELTIX. Kaufen kannst du auch Bruchstücke – schon ab wenigen Euro.',
   etf: 'Ein ETF kauft für dich einen ganzen Korb an Wertpapieren. ETCs bilden einen Rohstoff wie Gold ab. Günstig, breit gestreut, jederzeit handelbar.',
   fund: 'Aktiv gemanagte Fonds mit Ausgabeaufschlag. Abgerechnet wird einmal täglich um 17:30 Uhr zum Inventarwert.',
@@ -40,7 +41,7 @@ export function update() {
     <div><span class="label">Inflation ${info('inflation')}</span><b>${fmt(M.infl, 1)} %</b><span class="small fg2">erwartet ${fmt(M.cpi.exp, 1)} %</span></div>`;
   if (U.mkt === 'lever') { Derivs.update(); return; }
   const q = U.q.trim().toLowerCase();
-  const all = U.mkt === 'watch' ? (S.A.watch || []).map(id => E.I(id)).filter(Boolean) : E.byCls(U.mkt); let list = (U.mkt === 'watch' ? x => x : Scr.apply)(all.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)));
+  const all = U.mkt === 'watch' ? (S.A.watch || []).map(id => E.I(id)).filter(Boolean) : (U.mkt === 'cmd' ? E.byCls('cmd').filter(x => !x.cy) : U.mkt === 'crypto' ? E.byCls('cmd').filter(x => x.cy) : E.byCls(U.mkt)); let list = (U.mkt === 'watch' ? x => x : Scr.apply)(all.filter(x => !q || x.name.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)));
   const cnt = $('#m-cnt'), ct = list.length < all.length ? `${list.length} von ${all.length} Werten` : `${all.length} Werte`; if (cnt && cnt.textContent !== ct) cnt.textContent = ct;
   const fb = $('[data-a="scrtog"]'), ft = 'Filter' + (Scr.activeCount() ? ` · ${Scr.activeCount()}` : ''); if (fb && fb.textContent !== ft) fb.textContent = ft;
   if (U.mkt === 'stock' && U.mview === 'map' && $('#m-hm')) { heat(list); return; }

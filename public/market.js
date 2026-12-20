@@ -34,3 +34,4 @@ export * from './rating.js';
 export * from './crisis.js';
 export * from './crypto.js';
 export * from './cmdx.js';
+export * from './strat.js';

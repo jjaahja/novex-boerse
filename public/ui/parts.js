@@ -64,6 +64,7 @@ export function upcoming(days = 21, onlyMine = false) {
   if (M.cpi && M.cpi.next <= until) out.push({ t: M.cpi.next, kind: 'Inflation', txt: 'Inflationsdaten', sub: `Erwartet: ${fmt(M.cpi.exp, 1)} % (zuletzt ${fmt(M.infl, 1)} %)`, mine: true });
   for (const ev of M.events || []) if (!ev.done && ev.t <= until) {
     if (ev.kind === 'policy') out.push({ t: ev.t, kind: 'Politik', txt: ev.title, sub: `Markt-Einschätzung: ${Math.round((ev.p || 0) * 100)} % · ${ev.stage ? 'Gesetzentwurf liegt vor' : 'bisher nur Gerüchte'}`, mine: (ev.ids || []).some(id => mine.has(id)), pol: true });
+    else if (ev.kind === 'x2') out.push({ t: ev.t, kind: ev.lab || 'Ereignis', txt: ev.title, sub: ev.el ? 'Wahltermin – das Ergebnis verschiebt die Politik-Wahrscheinlichkeiten' : `Markt-Einschätzung: ${Math.round((ev.p || 0) * 100)} %`, mine: (ev.ids || []).some(id => mine.has(id)), pol: true });
     else out.push({ t: ev.t, kind: 'Sektor', txt: ev.title, sub: `Betrifft ${SECTORS[ev.sector]}`, mine: E.byCls('stock').some(x => x.sector === ev.sector && mine.has(x.id)) });
   }
   for (const b of (M.ma && M.ma.bids) || []) { const x = M.inst[b.id]; if (x) out.push({ t: b.until, kind: 'Übernahme', id: b.id, txt: `Annahmefrist: Angebot für ${x.name}`, sub: `${E.fmt(b.P, 2)} € je Aktie von ${b.name}`, mine: mine.has(b.id) || b.uid === S.ME.uid }); }
