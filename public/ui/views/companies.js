@@ -3,6 +3,7 @@ import { S, E, esc, sc, pctS, signE, act, actions, inputs, changes, $, myHolds, 
 import { info } from '../glossary.js';
 import { openReview, refreshReview } from './order.js';
 import { av } from '../parts.js';
+import { tableHTML } from '../table.js';
 const { fmt, fmtE, fmtBig, fmtQty, fDate, coEbit, coValue, PE_STRATS, PE_DIRS, PE_PROJ, PE_CEOS, PE_OPS, SECTORS, ipoQuote, shareOf, BID_MIN_SHARE, PK, SECTOR_PERKS, PE_DEPTH, CO_DECK, SYN_TIERS } = E;
 
 export function render() {
@@ -31,7 +32,11 @@ export function update() {
   $('#co-list').innerHTML = own.length ? own.join('') : `<section class="sec" style="border-top:0;padding-top:0"><p class="empty">Du besitzt noch kein eigenes Unternehmen. Der Weg dahin: Beteiligung aufbauen, Übernahmeangebot abgeben, Mehrheit gewinnen.</p></section>`;
   acqHTML();
   const t = E.byCls('stock').map(x => ({ x, mcap: x.shares * x.price, sh: shareOf(A, x) })).filter(r => r.mcap < 1.5e9 || r.sh >= 0.01).sort((a, b) => a.mcap - b.mcap).slice(0, 12);
-  $('#co-targets').innerHTML = `<table><thead><tr><th>Unternehmen</th><th>Börsenwert</th><th>5 % kosten etwa</th><th>Dein Anteil</th></tr></thead><tbody>${t.map(r => `<tr><td style="text-align:left"><button class="link" data-go="i-${r.x.id}">${esc(r.x.name)}</button><br><span class="small fg2">${SECTORS[r.x.sector]}</span></td><td>${fmtBig(r.mcap)} €</td><td>${fmtBig(r.mcap * 0.05)} €</td><td>${r.sh >= 0.0001 ? fmt(r.sh * 100, 2) + ' %' : '–'}</td></tr>`).join('')}</tbody></table>`;
+  $('#co-targets').innerHTML = tableHTML({ id: 'co-t', def: { k: 'mcap', dir: 1 }, rows: t, cols: [
+    { k: 'name', label: 'Unternehmen', sort: r => r.x.name, html: r => `<button class="link" data-go="i-${r.x.id}">${esc(r.x.name)}</button><br><span class="small fg2">${SECTORS[r.x.sector]}</span>` },
+    { k: 'mcap', label: 'Börsenwert', num: true, sort: r => r.mcap, html: r => `${fmtBig(r.mcap)} €` },
+    { k: 'cost', label: '5 % kosten etwa', num: true, sort: r => r.mcap, html: r => `${fmtBig(r.mcap * 0.05)} €` },
+    { k: 'sh', label: 'Dein Anteil', num: true, sort: r => r.sh, html: r => r.sh >= 0.0001 ? fmt(r.sh * 100, 2) + ' %' : '–' }] });
 }
 function coHTML(co, H) {
   const hd = H ? ` data-h="${H.hid}"` : '';
