@@ -519,7 +519,7 @@ function openDay() {
 }
 
 /* ---------- Konto ---------- */
-export const feeRateOf = A => (A && TIERS[A.tier || 0] ? TIERS[A.tier || 0].feeRate : FEE_RATE);
+export const feeRateOf = A => (A && TIERS[A.tier || 0] ? TIERS[A.tier || 0].feeRate : FEE_RATE) * (ENV.brokerMul && A ? ENV.brokerMul(A) : 1); // Broker-Stufen senken die Gebühr (broker.js)
 export const fee = (amt, A) => Math.max(FEE_MIN, amt * feeRateOf(A));
 export const isOpen = o => o.status === 'offen' || o.status === 'teilausgeführt';
 export const CCYS = ['USD', 'CHF', 'GBP']; // Fremdwährungskonten
@@ -656,7 +656,7 @@ export const LTV_FX = 0.9, LTV_DEP = 0.95;
 // Beleihungswert: Summe aus Wert × Beleihungsquote (Wertpapiere, Fremdwährung, Festgeld)
 export function lombardValue(A) {
   let v = 0; for (const id in A.pos) { const x = M.inst[id]; if (x) v += posValue(id, A.pos[id]) * ltvOf(x); }
-  return v + fxValue(A) * LTV_FX + depValue(A) * LTV_DEP + (ENV.ventLV ? ENV.ventLV(A) : 0); // Startup: 0–20 % je Phase
+  return v + fxValue(A) * LTV_FX + depValue(A) * LTV_DEP + (ENV.ventLV ? ENV.ventLV(A) : 0) + (ENV.propLV ? ENV.propLV(A) : 0); // Startup: 0–20 % je Phase; Immobilien: 50 % (prop.js)
 }
 export const creditLimit = A => (A.credit ? lombardValue(A) : 0);
 export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03) + (A.kind === 'hold' ? HOLD_CREDIT_ADD : 0); // Holdings: Aufschlag
@@ -719,10 +719,10 @@ export function totals(A) {
   if (A.co) for (const c of A.co) if (c.k === 'r') { const x = M.inst[c.x]; if (x) sec += Math.max(0, x.price - c.S) * c.q; } // Bezugsrechte (corp.js)
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0, ext = ENV.extVal ? ENV.extVal(A) : 0; // hold: Anteile an Holdings (holding.js)
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0, ext = ENV.extVal ? ENV.extVal(A) : 0, prop = ENV.propVal ? ENV.propVal(A) : 0; // hold: Anteile an Holdings (holding.js)
   const shv = A.shorts ? shortValue(A) : 0; // Leerverkäufe: Rückgabepflicht zum aktuellen Kurs (Verbindlichkeit)
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext, vent, bank, hold, ext, liquid: A.cash + sec + der + pend + fxv + dep - shv + ext, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext - loans - pl - shv }; // ext: Zusatzwerte aus ENV.extVal (strat.js: Optionsstrategien, cmdx.js: Futures)
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop, vent, bank, hold, ext, prop, liquid: A.cash + sec + der + pend + fxv + dep - shv + ext, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop - loans - pl - shv }; // ext: Zusatzwerte aus ENV.extVal (strat.js: Optionsstrategien, cmdx.js: Futures)
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }

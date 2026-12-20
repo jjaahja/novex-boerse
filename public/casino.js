@@ -32,15 +32,15 @@ function day(A) {
   if (c.day !== d) { c.day = d; c.net = 0; c.r = 0; c.top = 0; c.lim = r2(Math.max(10000, totals(A).total * CASINO.loss)); } return c;
 }
 const flow = (A, X, txt) => { A.cash += X; book(A, 'casino', X, txt); if (A.week) A.week.flow += X; extFlow(A, X); };
-function stake(A, a, txt) { const c = day(A); flow(A, -a, txt); c.es = r2(c.es + a); c.net = r2(c.net - a); if (ENV.house) ENV.house(a); }
+export function stake(A, a, txt) { const c = day(A); flow(A, -a, txt); c.es = r2(c.es + a); c.net = r2(c.net - a); if (ENV.house) ENV.house(a); }
 // Bilanz je gespielter Runde: Anzahl und größter Netto-Gewinn des Tages
 function tally(A, net) { const c = day(A); c.r = (c.r || 0) + 1; if (net > (c.top || 0)) c.top = r2(net); }
-function payout(A, p, rel, txt) { const c = day(A); c.es = r2(Math.max(0, c.es - rel)); if (p > 0) { flow(A, p, txt); c.net = r2(c.net + p); if (ENV.house) ENV.house(-p); } if (ENV.dirty) ENV.dirty(A); }
+export function payout(A, p, rel, txt) { const c = day(A); c.es = r2(Math.max(0, c.es - rel)); if (p > 0) { flow(A, p, txt); c.net = r2(c.net + p); if (ENV.house) ENV.house(-p); } if (ENV.dirty) ENV.dirty(A); }
 // Spielraum je Runde: Stufe, Vermögen, Reserve des Hauses, freies Guthaben (kein Kredit) und Tages-Verlustlimit
 export function casLimit(A, T) {
   const c = day(A), tot = totals(A).total, tier = A.tier || 0, odds = T && T.k === 'R' ? 36 : 4;
-  const res = ENV.bankroll ? ENV.bankroll() / odds : ENV.reserve ? ENV.reserve() * CASINO.resv / odds : Infinity, left = Math.max(0, c.lim + c.net);
-  const max = Math.floor(Math.max(0, Math.min(tot * CASINO.share, CASINO.cap[Math.min(tier, CASINO.cap.length - 1)], res, availCash(A, null, true), left)));
+  const res = ENV.bankroll ? ENV.bankroll() / odds : ENV.houseRoll ? ENV.houseRoll() * CASINO.resv / odds : ENV.reserve ? ENV.reserve() * CASINO.resv / odds : Infinity, left = Math.max(0, c.lim + c.net);
+  const max = Math.floor(Math.max(0, Math.min(tot * CASINO.share, Math.max(CASINO.cap[Math.min(tier, CASINO.cap.length - 1)], T && T.cap || 0), res, availCash(A, null, true), left)));
   return { min: T ? T.min : CASINO.min, max, left, net: c.net, lim: c.lim };
 }
 function canStake(A, T, a, sofar) {

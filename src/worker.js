@@ -247,6 +247,7 @@ export class Exchange extends DurableObject {
     const pp = E.pulseDelta(this.pulseU || 0); if (pp) this.pulseU = pp.u; // nur wenn sich im Feed etwas geändert hat
     const msg = { type: 'tick', pulse: pp || undefined, b: BUILD, seq: this.seq = seq, kb, t: M.t, isOpen: M.isOpen, lv: M.lv, r: M.r, slope: M.slope, U: M.U, week: M.week, lastClose: M.lastClose, eqMark: M.eqMark, d, x: xs, news, resync: this.resync, tickMs: this.tickMs() };
     const g = { bank: this.publicBank(), lz: M.lz, infl: M.infl, reg: M.reg, rp: M.rp, cb: M.cb, cpi: M.cpi, events: M.events, mac: this.macMsg(), fr: M.fr, pol: M.pol, ma: M.ma, idsV: M.idsV, dx: M.dx, ipo: M.ipo, vx: M.vx, vl: M.vl || null, pl: M.pl || null, sh: M.sh || {}, ds: M.ds || null, bkLg: M.bkLg || null, halt: !!M.halt, ch: E.challenges(), du: M.du ? M.du.list : [], co: M.co ? M.co.list : [], sl: M.sl || {}, x2: M.x2 || null }; // Emittenten-Katalog und Emissionen: nur bei Änderung
+    Object.assign(g, E.p3Pub()); // Phase 3: Immobilien, Auktionshaus, Teams, Casino-Pools
     for (const key in g) { const j = JSON.stringify(g[key]); if (c.g[key] !== j || key === 'mac' && g.mac && g.mac.h) { c.g[key] = j; msg[key] = g[key]; } }
     this.resync = false;
     return msg;
@@ -539,6 +540,7 @@ export class Exchange extends DurableObject {
     if (t === 'delete') {
       if (row.id === A.uid) return bad('Du kannst dich nicht selbst löschen.');
       if (V) for (const [id, c] of Object.entries(V.lux || {})) { const it = E.LUX.find(i => i.id === id); if (it) { this.bank.lux[id] += c; this.bank.escrow -= c * it.price * E.LUX_BUYBACK; this.bank.reserve += c * it.price * E.LUX_BUYBACK; } }
+      if (E.ENV.aucPurge) E.ENV.aucPurge(row.id);
       E.holdLeave(row.id);
       E.dropPlayer(row.id); this.hotDirty = true;
       this.accts.delete(row.id); this.dirty.delete(row.id); this.lazy.delete(row.id); this.bankDirty = true;
@@ -899,6 +901,7 @@ export class Exchange extends DurableObject {
       else if (t === 'hputl') err = E.holdPutLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
       else if (t === 'htakel') err = E.holdTakeLink(A, this.holds.get(n(b.hid)), String(b.k || ''));
       else if (t === 'ostrat') err = E.osOpen(A, { kind: String(b.kind || ''), und: String(b.und || ''), exp: n(b.exp), budget: n(b.budget) });
+      else if (E.P3_ACTS.includes(t)) { err = E.p3Act(A, b); if (!err) { this.hotDirty = true; this.touched = true; this.candlesDirty = this.candlesDirty || t === 'blk'; } } // Phase 3: Immobilien, Auktionen, Teams, Broker, Lotterie (public/p3.js)
       else err = this.economy(A, b);
       if (X !== A) E.cleanAuto(X);
       if (!err) E.syncTier(A); // Stufe sofort nachziehen (z. B. nach Tagesbonus oder Verkauf am Abend)

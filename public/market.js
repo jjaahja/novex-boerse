@@ -41,3 +41,4 @@ export * from './crisis.js';
 export * from './crypto.js';
 export * from './cmdx.js';
 export * from './strat.js';
+export * from './p3.js';

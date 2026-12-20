@@ -8,6 +8,7 @@ const TABS = [['cash', 'Geld & Zinsen'], ['credit', 'Kredit'], ['fx', 'Währunge
 // Vermögenssteuer (wtax.js): trifft nur das freie Guthaben oberhalb des Freibetrags (Vielfaches des Medianvermögens)
 const wtaxRows = A => { const w = E.wtaxInfo(A); return `<div><span>Vermögenssteuer-Freibetrag ${info('wtax')}</span><b>${fmtE(w.free, 0)}</b></div>` + (w.over > 0 ? `<div><span>Vermögenssteuer auf dein Guthaben</span><b class="dn">−${fmtE(w.year, 0)} p. a. (${fmt(w.rate * 100, 0)} %-Stufe)</b></div>` : '<div><span>Vermögenssteuer</span><b>Guthaben unter dem Freibetrag</b></div>') + (w.acc > 0 ? `<div><span>Aufgelaufen, wird zum Wochenwechsel abgebucht</span><b>${fmtE(w.acc, 0)}</b></div>` : ''); };
 const CATN = { start: 'Startkapital', div: 'Dividenden', int: 'Zinsen', cpn: 'Kupons', pe: 'Ausschüttungen eigener Firmen', prize: 'Prämien & Boni', pnl: 'Realisierte Gewinne', fee: 'Gebühren', debt: 'Kreditzinsen', fx: 'Währungsgewinne', loan: 'Unternehmenskredit', ma: 'Übernahmen (Eigenanteil)', spend: 'Lizenzen & Luxus', corp: 'Kapitalmaßnahmen', duel: 'Duelle (Treuhand)', tax: 'Vermögenssteuer', casino: 'Casino', lend: 'Leihgebühren', xfer: 'Überweisungen', hold: 'Holdings (Einlagen / Entnahmen)', cap: 'Kapital der Gesellschafter' };
+Object.assign(CATN, { rent: 'Mieten (Immobilien)', prop: 'Immobilien, Teams & Unterhalt', auc: 'Auktionshaus', lot: 'Lotterie & Würfel', brk: 'Broker-Gebühren', reg: 'Bußgelder (Kartellamt)' }); // Phase 3
 
 export function render() {
   const t = S.UI.acct;
