@@ -1,9 +1,9 @@
 // Meine Unternehmen: übernommene Firmen führen (Strategien, Quartale, Sonderdividende, Börsengang) und Übernahmeziele finden
-import { S, E, esc, sc, pctS, signE, act, actions, inputs, $, myHolds, parseNum } from '../store.js';
+import { S, E, esc, sc, pctS, signE, act, actions, inputs, changes, $, myHolds, parseNum } from '../store.js';
 import { info } from '../glossary.js';
 import { openReview, refreshReview } from './order.js';
 import { av } from '../parts.js';
-const { fmt, fmtE, fmtBig, fmtQty, fDate, coEbit, coValue, PE_STRATS, PE_DIRS, PE_PROJ, PE_CEOS, PE_OPS, SECTORS, ipoQuote, shareOf, BID_MIN_SHARE, PK } = E;
+const { fmt, fmtE, fmtBig, fmtQty, fDate, coEbit, coValue, PE_STRATS, PE_DIRS, PE_PROJ, PE_CEOS, PE_OPS, SECTORS, ipoQuote, shareOf, BID_MIN_SHARE, PK, SECTOR_PERKS, PE_DEPTH, CO_DECK, SYN_TIERS } = E;
 
 export function render() {
   return `<div class="grid2"><div class="stack" style="gap:20px">
@@ -17,6 +17,7 @@ export function render() {
       <div><span>25 % · Sperrminorität ${info('sperrmin')}</span><b>Abstimmung über Dividende</b></div>
       <div><span>50,1 % · Kontrolle</span><b>Übernahme, Mehrheit</b></div>
       <div><span>100 % · Alleineigentum</span><b>Delisting</b></div></div></section>
+    <section class="sec" id="co-acq"></section>
     <section class="sec"><h2>So läuft eine Übernahme</h2><p class="note">1. Baue über die Börse eine Beteiligung auf – große Käufe treiben den Kurs.<br>2. Gib ein Angebot mit Prämie ab ${info('premium')}. Finanzierung: Guthaben, Wertpapierkredit und LBO-Kredit ${info('lbo')}.<br>3. Zur nächsten Börseneröffnung entscheiden die Aktionäre. Der Streubesitz nimmt je nach Prämie an; Mitspieler entscheiden selbst, ob sie andienen. Aktien bei Mitspielern bekommst du nicht über die Börse – nur per Paketkauf oder wenn sie andienen.<br>4. Über 50 %: Der Streubesitz wird abgefunden. Halten Mitspieler danach keine Aktien mehr, geht das Unternehmen von der Börse; sonst bist du Mehrheitsaktionär und die Aktie bleibt notiert.<br>5. Führe es über Quartale und bring es per Börsengang zurück ${info('ipo')} – oder behalte es als Cash-Cow.</p></section>
   </aside></div>`;
 }
@@ -28,6 +29,7 @@ export function update() {
   $('#co-deals').innerHTML = dealsHTML(who);
   const own = A.pe.map(co => coHTML(co, null)).concat(...hs.map(H => (H.pe || []).map(co => coHTML(co, H))));
   $('#co-list').innerHTML = own.length ? own.join('') : `<section class="sec" style="border-top:0;padding-top:0"><p class="empty">Du besitzt noch kein eigenes Unternehmen. Der Weg dahin: Beteiligung aufbauen, Übernahmeangebot abgeben, Mehrheit gewinnen.</p></section>`;
+  acqHTML();
   const t = E.byCls('stock').map(x => ({ x, mcap: x.shares * x.price, sh: shareOf(A, x) })).filter(r => r.mcap < 1.5e9 || r.sh >= 0.01).sort((a, b) => a.mcap - b.mcap).slice(0, 12);
   $('#co-targets').innerHTML = `<table><thead><tr><th>Unternehmen</th><th>Börsenwert</th><th>5 % kosten etwa</th><th>Dein Anteil</th></tr></thead><tbody>${t.map(r => `<tr><td style="text-align:left"><button class="link" data-go="i-${r.x.id}">${esc(r.x.name)}</button><br><span class="small fg2">${SECTORS[r.x.sector]}</span></td><td>${fmtBig(r.mcap)} €</td><td>${fmtBig(r.mcap * 0.05)} €</td><td>${r.sh >= 0.0001 ? fmt(r.sh * 100, 2) + ' %' : '–'}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -45,6 +47,7 @@ function coHTML(co, H) {
     <div class="lines" style="margin-top:10px"><div><span>Nächster Quartalsabschluss</span><b>${fDate(co.next, true)}</b></div><div><span>Laufende Strategie</span><b>${st ? esc(st.name) + ` (Quartal ${co.st.q + 1})` : 'keine'}</b></div><div><span>Zins auf die Schulden</span><b>${fmt(co.rate * 100, 2)} %</b></div><div><span>Firmenkasse</span><b>${fmtE(co.cash || 0, 0)}</b></div></div>
     ${q.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Quartal</th><th>Umsatz</th><th>EBIT</th><th>Ausschüttung</th><th>Schulden</th><th>Wert</th></tr></thead><tbody>${q.slice().reverse().map(r => `<tr><td>${esc(r.q)}</td><td>${fmtBig(r.rev)} €</td><td class="${sc(r.ebit)}">${fmtBig(r.ebit)} €</td><td>${fmtBig(r.div)} €</td><td>${fmtBig(r.debt)} €</td><td>${fmtBig(r.val)} €</td></tr>`).join('')}</tbody></table></div>` : '<p class="note" style="margin-top:10px">Das erste Quartal unter deiner Führung läuft noch.</p>'}
     ${steerHTML(co, hd)}
+    ${perkHTML(co, hd, H)}
     <h3 class="sh" style="margin-top:16px">Strategie festlegen</h3>
     <div class="btns">${Object.entries(PE_STRATS).map(([k, s]) => `<button class="btn sm ghost" data-a="costrat" data-co="${co.id}"${hd} data-v="${k}" ${co.st && k !== 'special' ? 'disabled' : ''}>${esc(s.name)}</button>`).join('')}</div>
     <h3 class="sh" style="margin-top:16px">Börsengang ${info('ipo')}</h3>
@@ -133,3 +136,39 @@ actions.pemoney = el => {
     warn: k === 'draw' ? 'Die Entnahme ist eine Ausschüttung aus einbehaltenen Gewinnen oder eingelegtem Kapital.' : 'Vermögensneutral: Dein Guthaben sinkt, der Eigenkapitalwert des Unternehmens steigt um denselben Betrag.', confirm: 'Bestätigen', run: () => act(Object.assign({ type: 'peact', co: co.id, k, v: D.v }, as), true) });
 };
 inputs['pem-v'] = el => { const D = S.UI.pem; if (!D) return; D.v = Math.max(0, parseNum(el.value) || 0); refreshReview(); };
+
+/* ---------- Branchen-Perk, Standorte, Marke, Personal, Ereignisse (public/perks.js) ---------- */
+function perkHTML(co, hd, H) {
+  const P = SECTOR_PERKS[co.perk || co.sector]; if (!P) return '';
+  const O = H || S.A, ctl = E.sectorControl(O, co.sector), tier = ctl >= SYN_TIERS[1] ? 2 : ctl >= SYN_TIERS[0] ? 1 : 0, cool = E.perkCool(co, 'perk', P.act.cool);
+  const sites = co.sites || 1, brand = co.brand ?? 50, staff = co.staff ?? 60, ev = co.ev && CO_DECK[co.ev.k], mods = (co.pkt || []).filter(m => m.q > 0);
+  const lock = (k, n) => E.perkCool(co, k, n), btn = (k, label, dis, tip) => `<button class="btn sm ghost" data-a="peperk" data-k="${k}" data-co="${co.id}"${hd} ${dis ? 'disabled' : ''} title="${esc(tip)}">${esc(label)}</button>`;
+  return `<h3 class="sh" style="margin-top:16px">Branche: ${esc(P.nm)}</h3>
+    <p class="small fg2" style="margin:0 0 6px">${esc(P.pd)}</p>
+    <div class="lines"><div><span>Synergie im Konzern ${tier ? '' : '(noch keine)'}</span><b>${fmt(ctl * 100, 1)} % des Sektorumsatzes · Stufe ${tier} von 2${tier < 2 ? ` <small class="fg2">(Stufe ${tier + 1} ab ${fmt(SYN_TIERS[tier] * 100, 0)} %)</small>` : ''}</b></div>
+      ${mods.length ? `<div><span>Laufende Effekte</span><b>${mods.map(m => `${(m.g ? (m.g > 0 ? '+' : '') + fmt(m.g * 100, 1) + ' Pkt. Wachstum ' : '') + (m.m ? (m.m > 0 ? '+' : '') + fmt(m.m * 100, 1) + ' Pkt. Marge ' : '') + (m.floor !== undefined ? 'Hedge ' : '')}(${m.q} Q.)`).join(' · ')}</b></div>` : ''}
+      ${co.pipe ? `<div><span>Pipeline-Projekt</span><b>Quartal ${co.pipe.q + 1} von 3 bis zur Zulassung</b></div>` : ''}
+      ${co.lend ? `<div><span>Finanziert von (Spielerbank)</span><b>${esc(co.lend.nm)} · ${fmtE(co.lend.amt, 0)}</b></div>` : ''}</div>
+    <div class="btns" style="margin-top:6px">${btn('perk', P.act.nm, cool, P.act.d)}</div>
+    <p class="small fg2" style="margin:4px 0 0">${esc(P.act.d)} Kosten ${fmtE(E.perkCost(co, 'perk'), 0)}${cool ? ` · wieder möglich in ${P.act.cool - (co.qs - co.pcd.perk)} Quartalen` : ''}.</p>
+    <h3 class="sh" style="margin-top:16px">Standorte, Marke & Personal</h3>
+    <div class="lines"><div><span>Standorte</span><b>${sites} von ${PE_DEPTH.sites.max}</b></div><div><span>Marke</span><b>${brand} / 100</b></div><div><span>Personal-Stimmung</span><b class="${staff < 30 ? 'dn' : ''}">${staff} / 100${staff < 30 ? ' – Streikgefahr' : ''}</b></div></div>
+    <div class="btns" style="margin-top:6px">${btn('site', PE_DEPTH.sites.nm, sites >= PE_DEPTH.sites.max, PE_DEPTH.sites.d)}${btn('brand', PE_DEPTH.brand.nm, lock('brand', PE_DEPTH.brand.cool), PE_DEPTH.brand.d)}${btn('staff', PE_DEPTH.staff.nm, lock('staff', PE_DEPTH.staff.cool), PE_DEPTH.staff.d)}</div>
+    ${ev ? `<div class="alert amb" style="margin-top:10px"><div class="t"><b>${esc(ev.t)}</b>${esc(ev.tx)}<div class="btns" style="margin-top:8px">${ev.opts.map((o, i) => `<button class="btn sm ${i === ev.def ? 'ghost' : ''}" data-a="peevt" data-co="${co.id}"${hd} data-v="${i}">${esc(o.l)}</button>`).join('')}</div><span class="small fg2">Ohne Antwort gilt: ${esc(ev.opts[ev.def].l)}.</span></div></div>` : ''}
+    ${(co.evh || []).length ? `<p class="small fg2" style="margin:8px 0 0">Zuletzt: ${(co.evh || []).slice(0, 3).map(e => esc(e.tx)).join(' · ')}</p>` : ''}`;
+}
+actions.peperk = el => {
+  const { co, as } = coOf(el), k = el.dataset.k; if (!co) return; const P = SECTOR_PERKS[co.perk || co.sector], D = k === 'perk' ? P.act : k === 'site' ? PE_DEPTH.sites : PE_DEPTH[k], c = E.perkCost(co, k);
+  openReview({ title: D.nm, lines: [['Unternehmen', esc(co.name)], ['Kosten', fmtE(c, 0)], ['Aus der Firmenkasse', fmtE(Math.min(co.cash || 0, c), 0)], ['Neue Schulden', fmtE(Math.max(0, c - (co.cash || 0)), 0)]], totalLast: false, warn: D.d, confirm: 'Beschließen', run: () => act(Object.assign({ type: 'peact', co: co.id, k }, as), true) });
+};
+actions.peevt = el => { const { co } = coOf(el); if (co) pe(el, 'evt', +el.dataset.v); };
+
+/* ---------- Übernahmefinanzierung durch eine Spielerbank (public/acqfin.js) ---------- */
+function acqHTML() {
+  const el = $('#co-acq'); if (!el) return; const A = S.A, B = ((E.M.vl && E.M.vl.banks) || []).filter(k => String(k.uid) !== String(A.uid)), cur = A.acqPref ? String(A.acqPref) : '';
+  const h = `<h2>Übernahmefinanzierung</h2><p class="note" style="margin:0 0 8px">Der LBO-Teil eines Angebots kann von einer Spielerbank kommen: Sie bekommt die Zinsen und trägt das Ausfallrisiko. Sie sagt nur zu, wenn ihre Kapitalquote es zulässt.</p>
+    <label class="field"><span>Finanzierer</span><select id="acq-b"><option value=""${cur ? '' : ' selected'}>Anonymer Kreditmarkt (Leitzins + 4,5 %)</option>${B.map(k => `<option value="${k.uid}"${String(k.uid) === cur ? ' selected' : ''}>${esc(k.nm)} · ${esc(k.rt || '')} · CET1 ${fmt((k.cet1 || 0) * 100, 1)} %</option>`).join('')}</select></label>
+    <p class="small fg2" style="margin:4px 0 0">Zins: Leitzins + Kredit-Spread der Bank + 3 %. Die Bankfinanzierung greift, wenn das Unternehmen vollständig von der Börse genommen wird.</p>`;
+  if (el._h !== h && !(document.activeElement && document.activeElement.id === 'acq-b')) { el.innerHTML = h; el._h = h; }
+}
+changes['acq-b'] = el => act({ type: 'acqpref', b: el.value });

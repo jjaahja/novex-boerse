@@ -148,6 +148,7 @@ function bidLines(q, o) {
     <div><span>Aus Guthaben / Wertpapierkredit</span><b>${fmtE(q.fromCash, 0)} / <span class="${q.fromCredit > 0 ? 'amb' : ''}">${fmtE(q.fromCredit, 0)}</span></b></div>
     <div><span>Mindestpreis ${info('premium')}</span><b class="${q.P < q.minP - 0.005 ? 'dn' : ''}">${fmt(q.minP, 2)} €</b></div>
     <div><span>Erfolgschance (Einschätzung)</span><b class="${o.k === 'low' ? 'dn' : o.k === 'mid' ? 'amb' : 'up'}">${o.t}</b></div>
+    ${q.cartel > 0 ? `<p class="warn">Kartellauflage: Nach der Übernahme musst du ${fmt(q.cartel * 100, 0)} % des Geschäfts mit 10 % Abschlag verkaufen, weil du sonst über der Kartellgrenze lägest.</p>` : q.cartel === null ? '<p class="warn">Kartellgrenze: Diese Übernahme würde die Wettbewerbsbehörde auch mit Auflagen untersagen.</p>' : ''}${q.lbo > 0 && S.A.acqPref ? '<p class="note">Den LBO-Teil finanziert deine gewählte Spielerbank (siehe „Unternehmen“), wenn die Firma vollständig übernommen wird.</p>' : ''}
     ${q.P < q.minP - 0.005 ? `<p class="warn">Unter dem Mindestpreis: ${esc(q.minWhy)}.</p>` : ''}${q.ok ? '' : `<p class="warn">Finanzierung reicht nicht: verfügbar ${fmtE(Math.max(0, q.avail), 0)}${asH() ? ' – Holdings haben keinen Wertpapierkredit, lege Kapital ein' : S.A.credit ? '' : ' – schalte den Wertpapierkredit ein'}.</p>`}`;
 }
 function bidRefresh() {

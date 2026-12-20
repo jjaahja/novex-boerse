@@ -61,12 +61,12 @@ export const bankRating = b => ratingOf(cet1Ratio(b) * 0.9);
 
 /* ---------- Lizenz & Gründung ---------- */
 export function licence(A) {
-  const nw = Math.max(0, totals(A).total), ipo = !!(A.ach && A.ach.ownipo) || !!(A.venture && A.venture.status === 'public_listed'), fol = (A.pu && A.pu.fol) || 0;
-  return { nw, ipo, fol, ok: nw >= BANK.licNW && (ipo || fol >= BANK.licFol) };
+  const nw = Math.max(0, totals(A).total), ipo = !!(A.ach && A.ach.ownipo) || !!(A.venture && A.venture.status === 'public_listed'), fol = (A.pu && A.pu.fol) || 0, need = BANK.licNW * (ENV.licF ? ENV.licF(A) : 1); // Beteiligungsbank (perks.js) senkt die Schwelle
+  return { nw, ipo, fol, need, ok: nw >= need && (ipo || fol >= BANK.licFol) };
 }
 export function foundBank(A, b) {
   if (A.bk && !A.bk.dead) return 'Du hast bereits eine Bank.'; const L = licence(A);
-  if (!L.ok) return `Banklizenz: mindestens ${fmtE(BANK.licNW, 0)} Vermögen und ein eigener Börsengang oder ${fmt(BANK.licFol, 0)} Pulse-Follower.`;
+  if (!L.ok) return `Banklizenz: mindestens ${fmtE(L.need, 0)} Vermögen und ein eigener Börsengang oder ${fmt(BANK.licFol, 0)} Pulse-Follower.`;
   const nm = String(b.nm || '').trim().replace(/\s+/g, ' ').slice(0, 30), amt = Number(b.amt); if (nm.length < 3) return 'Bitte einen Namen (3–30 Zeichen) wählen.';
   if (!(amt >= BANK.minCap)) return `Kernkapital: mindestens ${fmtE(BANK.minCap, 0)}.`; if (amt > A.cash + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(Math.max(0, A.cash), 0)}).`;
   A.cash -= amt; book(A, 'venture', -amt, `Gründung ${nm}`);
