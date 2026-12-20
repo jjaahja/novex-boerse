@@ -785,6 +785,7 @@ export class Exchange extends DurableObject {
       else if (t === 'pkacc') err = E.pkAccept(X, { pid: String(b.pid) });
       else if (t === 'pkdec') err = E.pkDecline(X, { pid: String(b.pid) });
       else if (t === 'pkctr') err = E.pkCounter(X, { pid: String(b.pid), px: n(b.px) });
+      else if (t === 'acqpref') err = E.setAcqPref(A, String(b.b || ''));
       else if (t === 'peact') err = E.peAct(X, { co: String(b.co), k: String(b.k), v: b.v === undefined ? undefined : (['dir', 'proj'].includes(String(b.k)) ? String(b.v) : n(b.v)) });
       else if (t === 'auto') err = E.setAuto(A, { id: n(b.id) || 0, tg: String(b.tg), ref: String(b.ref), k: String(b.k), f: n(b.f), oco: !!b.oco, trig: n(b.trig), tm: String(b.tm), dist: n(b.dist) });
       else if (t === 'autodel') err = E.delAuto(A, n(b.id));
