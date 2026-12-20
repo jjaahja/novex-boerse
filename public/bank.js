@@ -53,9 +53,13 @@ export const rates = b => { const lz = lzNow(), dfr = dfrNow(); return { lz, dfr
 export function nim(b) { const r = rates(b), earn = b.ig + b.hy + b.gov + b.cbRes; if (!(earn > 0)) return 0; const ii = b.ig * r.ig + b.hy * r.hy + b.gov * r.gov + Math.max(0, b.cbRes - BANK.minRes * b.dep) * r.dfr, ie = b.dep * r.dep + b.repo * r.repo + b.bnd * (b.bc || 0.04); return (ii - ie) / earn; }
 export function pdNow() { const m = M.mac || { gdp: 1.5, unemp: 5 }, k = 1 + 0.45 * Math.max(0, m.unemp - 5) + 0.25 * Math.max(0, 1 - m.gdp); return { ig: BANK.pdIG * k, hy: BANK.pdHY * k * 1.3 }; }
 // Bankbewertung: Kurs-Buchwert aus Eigenkapitalrendite und Reputation
-export function roe(b) { const L = b.pnl || []; if (!(b.cet1 > 0)) return 0; if (!L.length) return 0.08; return L.reduce((s, x) => s + x, 0) / L.length * 52 / b.cet1; } // ohne Historie: marktübliche 8 %
+// Organkredite (Kredite der Bank an ihren eigenen Inhaber) und das damit eingezahlte Kapital sind ein Kreislauf ohne echten Wert:
+// Sie zählen 1:1 statt mit dem Kurs-Buchwert, und die Eigenkapitalrendite rechnet nur auf das übrige Kernkapital.
+export const ownPl = b => (b && b.pln || []).reduce((s, e) => s + (e.own ? (e.amt || 0) : 0), 0);
+export const coreCap = b => Math.max(0, b.cet1 - ownPl(b));
+export function roe(b) { const L = b.pnl || [], c = coreCap(b); if (!(c > 0)) return 0; if (!L.length) return 0.08; return L.reduce((s, x) => s + x, 0) / L.length * 52 / c; } // ohne Historie: marktübliche 8 %
 export const pbOf = b => clamp(1 + 6 * (roe(b) - 0.08) + (b.rep - 50) / 120, 0.3, 2.8); // KBV 1 bei 8 % Eigenkapitalrendite
-export const bankValue = b => b && b.cet1 > 0 ? b.cet1 * pbOf(b) : 0;
+export const bankValue = b => { if (!b || !(b.cet1 > 0)) return 0; const c = coreCap(b); return c * pbOf(b) + (b.cet1 - c); };
 ENV.bankVal = A => A && A.bk && !A.bk.dead ? bankValue(A.bk) : 0;
 export const bankRating = b => ratingOf(cet1Ratio(b) * 0.9);
 

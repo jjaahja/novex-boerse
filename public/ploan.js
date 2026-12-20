@@ -247,7 +247,7 @@ hook('open', days => {
     for (const l of [...A.bl]) { const B = bankAcct(l.b), e = mirror(B, l.id);
       if (!B || !e) { A.bl = A.bl.filter(x => x !== l); ENV.note(A, `${l.bn} existiert nicht mehr – dein Privatkredit über ${fmtE(l.amt, 0)} entfällt.`, 'up', 'info'); ENV.dirty(A); continue; }
       const k = B.bk, int = r2(l.amt * l.r * days / 365);
-      if (int > 0) { A.cash -= int; book(A, 'debt', -int, `Zinsen Privatkredit ${l.bn}`); k.cet1 += int; if (k.wk) k.wk.p += int; e.ii = r2((e.ii || 0) + int); k.pii = r2((k.pii || 0) + int); rebal(k); ENV.dirty(B); }
+      if (int > 0) { A.cash -= int; book(A, 'debt', -int, `Zinsen Privatkredit ${l.bn}`); k.cet1 += int; if (k.wk && !l.own) k.wk.p += int; /* Organkredit-Zinsen: Umbuchung vom Inhaber, kein Bankgewinn (Eigenkapitalrendite, Bank-Liga) */ e.ii = r2((e.ii || 0) + int); k.pii = r2((k.pii || 0) + int); rebal(k); ENV.dirty(B); }
       if (M.t >= l.due) dueCheck(A, l); ENV.dirty(A); } }
   // Kreditbücher: Kreditnehmer weg → abschreiben; Bank-Beteiligungen ohne Bank zurück an den Gründer; Bankeigentum neu bewerten
   for (const B of by.values()) { const k = B.bk; if (!k || k.dead) continue;
