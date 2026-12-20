@@ -151,6 +151,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Markt-Duell gegen gelistete Konzerne: Deren Quartalszahlen und Kurse leiden real.
   - Rivalen reagieren (Preiskampf, Kopie, Lobby, Übernahmeangebot), bei Marktdominanz greift die Regierung ein.
   - VC-Runden mit Term Sheets, Cap Table, Führungskräfte gegen Gehalt oder ESOP, Gründerkredit über das Depot.
+  - **Auszahlung aus der Firmenkasse** (Tab „Team, Cap Table & Finanzen“, nur vor dem Börsengang): Geld aus der Kasse aufs Privatkonto (oder an die Holding). In der Kasse bleibt eine Reserve aus offenen Bankkrediten, verplantem Quartalsbudget und zwei Quartalen Fixkosten. Alle Gesellschafter erhalten anteilig: Du bekommst deinen Betrag, Mitspieler-Beteiligungen ihren Anteil bar (gepfändete Anteile gehen an die Bank), VC- und ESOP-Anteile verlassen die Kasse mit. Sitzen Investoren im Board, braucht es eine Mehrheit („Ausschüttung aus der Firmenkasse“). Die Auszahlung mindert den eingelegten Betrag (Einstand beim Exit und Börsengang).
   - Börsengang als echte Aktie im Depot (Lock-up, Beleihung 55 %), danach CEO mit Guidance, Rückkauf und Dividende.
   - Kapazitätsmodelle (DeepTech, CleanTech, Biotech) bauen auch nach dem Börsengang weiter aus: in der CEO-Ansicht oder über den Kurs-Regler, Bauzeit 29 Tage je Stufe (statt 91 Tagen Quartalstakt). Die Prognose rechnet mit derselben Bauzeit.
   - Im Nettovermögen zählt das Startup bis zum Börsengang mit Illiquiditätsabschlag (60 / 75 / 85 %).

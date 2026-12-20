@@ -812,6 +812,7 @@ export class Exchange extends DurableObject {
       else if (t === 'autodel') err = E.delAuto(A, n(b.id));
       else if (t === 'vfound') err = E.found(A, { model: String(b.model), name: String(b.name || ''), amt: n(b.amt) });
       else if (t === 'vfund') err = E.fund(A, n(b.amt));
+      else if (t === 'vdraw') err = E.vDraw(A, n(b.amt));
       else if (t === 'vset') err = E.vSetStrategy(A, { growth: b.growth, price: b.price, rd: b.rd === undefined ? undefined : n(b.rd), salary: b.salary === undefined ? undefined : n(b.salary) });
       else if (t === 'vhyper') err = E.setHyper(A, !!b.on);
       else if (t === 'vcap') err = E.buildCapacity(A);

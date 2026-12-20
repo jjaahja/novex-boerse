@@ -720,7 +720,14 @@ function fundUpdate(v) {
     ${next ? `<div><span>Nächste Runde (${next.name}) ${info('termsheet')}</span><b>${E.vm(v).trial ? 'nach Studienfortschritt' : `ab ${fmtE(next.arr * (E.vm(v).hyper ? 1 : 0.6), 0)} ARR`}</b></div>` : ''}
     <div><span>Board-Autorität ${info('mandate')}</span><b class="num ${(v.auth ?? 50) >= 60 ? 'up' : (v.auth ?? 50) < 40 ? 'dn' : ''}">${fmt(v.auth ?? 50, 0)} / 100</b></div>
     ${v.mand ? `<div><span>Board-Mandat</span><b class="amb">${fmtE(v.mand.arr, 0)} ARR bis Quartal ${v.mand.q + 1} · ${pctx(Math.min(1, v.arr / v.mand.arr))}</b></div>` : '<div><span>Board-Mandat</span><b class="fg2">keins</b></div>'}</div>
-    <div class="row2" style="margin-top:10px"><label class="field"><span>Kapital einlegen ${info('credit')}</span><input class="inp" id="v-amt" inputmode="decimal" placeholder="z. B. 2.000"></label><span style="display:flex;align-items:flex-end"><button class="btn sm" data-a="vfund">Einlegen</button></span></div>`;
+    <div class="row2" style="margin-top:10px"><label class="field"><span>Kapital einlegen ${info('credit')}</span><input class="inp" id="v-amt" inputmode="decimal" placeholder="z. B. 2.000"></label><span style="display:flex;align-items:flex-end"><button class="btn sm" data-a="vfund">Einlegen</button></span></div>${payoutHTML(v)}`;
+}
+// Ausschüttung aus der Firmenkasse (nur privates Startup)
+function payoutHTML(v) {
+  const P = E.payoutInfo(v); if (!P) return '';
+  const others = P.f < 1 ? ` Die übrigen Gesellschafter (${pctx(1 - P.f, 1)}) erhalten im selben Verhältnis, die Kasse sinkt also um mehr als deine Auszahlung.` : '';
+  return `<div class="row2" style="margin-top:10px"><label class="field"><span>Aus der Firmenkasse auszahlen ${tip('Ausschüttung', `Geld aus der Firmenkasse aufs Privatkonto. In der Kasse bleibt eine Reserve: offene Bankkredite, das verplante Quartalsbudget und zwei Quartale Fixkosten.${others}${v.capt.inv.length ? ' Mit Investoren im Board braucht es eine Mehrheit.' : ''}`, 'Mehr Geld für dich, kürzere Runway für die Firma.')}</span><input class="inp" id="v-draw" inputmode="decimal" placeholder="${P.max >= 100 ? 'bis ' + fmtE(Math.floor(P.max), 0) : 'nichts frei'}"></label><span style="display:flex;align-items:flex-end"><button class="btn sm ghost" data-a="vdraw" ${P.max >= 100 ? '' : 'disabled'}>Auszahlen</button></span></div>
+    <p class="small fg2" style="margin:6px 0 0">Frei für dich: <b class="num">${fmtE(Math.floor(P.max), 0)}</b> · Reserve ${fmtE(P.reserve, 0)}${P.drawn > 0 ? ` · bisher ausgezahlt ${fmtE(P.drawn, 0)}` : ''}</p>`;
 }
 function capUpdate(v) {
   const rows = [['Du (Gründer)', v.capt.founder], ['Mitarbeiter (ESOP) ' + info('esop'), v.capt.esop], ...v.capt.inv.map(i => [`${esc(i.name)} · ${esc(i.round)} <small class="fg2">${i.pref === 'eff' ? '· will Effizienz' : '· will Wachstum'}</small>`, i.pct]), ...(v.capt.pl || []).map(h => [`${esc(h.name)} <small class="fg2">· Mitspieler</small>`, h.pct])].filter(r => r[1] > 0);
@@ -816,6 +823,11 @@ actions.vfound = () => {
 };
 
 /* ---------- Aktionen im laufenden Betrieb ---------- */
+actions.vdraw = () => { const v = S.A.venture, P = E.payoutInfo(v); if (!P) return; let amt = parseNum($('#v-draw').value); if (!(amt > 0)) { S.toast('Bitte einen Betrag eingeben.', 'dn'); return; }
+  if (amt > P.max) { S.toast(`Höchstens ${fmtE(Math.floor(P.max), 0)} möglich.`, 'dn'); return; }
+  const out = amt / P.f, w = Object.assign({}, v, { cash: v.cash - out }), rw0 = E.runway(v), rw1 = E.runway(w), H = E.ownerHold && E.ownerHold(S.A, 'v');
+  openReview({ title: 'Aus der Firmenkasse auszahlen', lines: [[H ? `Auszahlung an ${esc(H.name)}` : 'Auszahlung an dich', fmtE(amt, 0)], ...(P.f < 1 ? [['An die übrigen Gesellschafter', fmtE(out - amt, 0)]] : []), ['Firmenkasse', `${fmtE(v.cash, 0)} → ${fmtE(v.cash - out, 0)}`], ['Runway', `${isFinite(rw0) ? fmt(rw0, 1) : '∞'} → ${isFinite(rw1) ? fmt(rw1, 1) : '∞'} Monate`]],
+    warn: 'Weniger Kasse heißt weniger Budget für Vertrieb und F&E ab dem nächsten Board-Meeting.' + (v.capt.inv.length ? ' Die Investoren stimmen darüber ab.' : ''), confirm: 'Auszahlen', run: () => act({ type: 'vdraw', amt }, true) }); };
 actions.vfund = () => { const amt = parseNum($('#v-amt').value); if (!(amt > 0)) { S.toast('Bitte einen Betrag eingeben.', 'dn'); return; } const own = Math.max(0, S.A.cash); openReview({ title: 'Kapital einlegen', lines: [['Betrag', fmtE(amt, 0)], ['Aus Guthaben', fmtE(Math.min(own, amt), 0)], ['Über Wertpapierkredit', fmtE(Math.max(0, amt - own), 0)]], warn: amt > own ? 'Ein Teil wird über deinen Wertpapierkredit finanziert. Fallen deine Aktien, droht ein Margin Call.' : 'Keine Verwässerung – du behältst alle Anteile.', confirm: 'Einlegen', run: () => act({ type: 'vfund', amt }, true) }); };
 actions.vlock = el => { S.UI.vLock = +el.dataset.v; el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); };
 actions.vipo = () => { const v = S.A.venture, U = S.UI, band = U.vBand || 'fair', B = E.BANDS[band], float = U.vFloat ?? 0.25, lock = U.vLock ?? 60, q = E.vIpoQuote(v, B.disc, float);

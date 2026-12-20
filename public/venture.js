@@ -141,6 +141,29 @@ export function fund(A, amt) {
   if (v.status === 'private_startup') v.plan = planOf(v); // mehr Budget → neuer Prognose-Korridor bis zum Board-Meeting
   note(A, `${fmtE(amt)}${via} in ${v.name} eingelegt – ohne Verwässerung.${A.cash < 0 && P === A ? ' Finanziert über deinen Wertpapierkredit.' : ''}`, 'up'); ENV.dirty(A); return null;
 }
+// Ausschüttung aus der Firmenkasse (nur privates Startup): Alle Gesellschafter erhalten anteilig, du deinen Gründeranteil.
+// Gesperrt bleibt eine Reserve aus offenen Bankkrediten, dem verplanten Quartalsbudget und zwei Quartalen Fixkosten. Mit Investoren braucht es eine Board-Mehrheit.
+export const VPAY = { min: 100, reserveQ: 2 };
+export function payoutInfo(v) {
+  if (!v || v.status !== 'private_startup') return null;
+  const f = founderPct(v), reserve = r2(debtOf(v) + Math.max(0, v.budgetLeft || 0) + VPAY.reserveQ * opexQ(v)), free = Math.max(0, r2(v.cash - reserve));
+  return { f, reserve, free, max: r2(free * f), drawn: v.drawn || 0 };
+}
+export function vDraw(A, amt) {
+  const v = own(A); if (!v) return 'Ausschüttungen gibt es nur für ein privates Startup (als AG: Dividende oder Rückkauf).';
+  const lk = ceoLocked(v); if (lk) return lk;
+  amt = r2(Number(amt)); if (!(amt >= VPAY.min)) return `Mindestens ${fmtE(VPAY.min, 0)}.`;
+  if (v.cash <= 0 || (v.fail || 0) > 0) return 'Die Firmenkasse ist leer oder das Startup in der Insolvenz-Rettungsfrist.';
+  const I0 = payoutInfo(v); if (!(I0.f > 0)) return 'Du hältst keine Anteile mehr.';
+  if (amt > I0.max + 0.5) return I0.max > 0 ? `Höchstens ${fmtE(I0.max, 0)} möglich (Reserve ${fmtE(I0.reserve, 0)} bleibt in der Kasse${I0.f < 1 ? `, der Rest geht anteilig an die übrigen Gesellschafter` : ''}).` : `Nichts frei: Die Kasse (${fmtE(v.cash, 0)}) deckt gerade die Reserve von ${fmtE(I0.reserve, 0)} (Bankkredite, verplantes Quartalsbudget, zwei Quartale Fixkosten).`;
+  if ((v.capt.inv || []).length) { const e = voteErr(v, 'payout'); if (e) return e; }
+  amt = Math.min(amt, I0.max); const out = r2(amt / I0.f), P = payee(A), via = P !== A ? ` an ${P.name}` : '';
+  v.cash = r2(v.cash - out); v.invested = r2(Math.max(0, v.invested - amt)); v.drawn = r2((v.drawn || 0) + amt);
+  P.cash += amt; book(P, 'venture', amt, `Ausschüttung ${v.name}`); if (P !== A) ENV.dirty(P);
+  if (ENV.vxDist && (v.capt.pl || []).length) ENV.vxDist(A, v, out); // Mitspieler-Beteiligungen erhalten ihren Anteil bar
+  v.plan = planOf(v);
+  note(A, `${fmtE(amt, 0)} aus der Firmenkasse von ${v.name}${via} ausgeschüttet${out - amt > 1 ? ` – insgesamt ${fmtE(out, 0)}, der Rest ging anteilig an die übrigen Gesellschafter` : ''}.`, 'up'); ENV.dirty(A); return null;
+}
 export function vSetStrategy(A, b) { // ältere Einzel-Aktionen (Tempo-Stufe, Preisstufe, Aufteilung, Gehalt) – intern auf die Regler abgebildet
   const v = A.venture; if (!v || v.status === 'failed' || v.status === 'exited') return 'Kein aktives Unternehmen.';
   const r = ratesOf(v), tot = b.growth && SPLIT[b.growth] ? SPLIT[b.growth] : r.s + r.r, sh = b.rd !== undefined && Number(b.rd) >= 0 && Number(b.rd) <= 1 ? Number(b.rd) : rdShare(v);
