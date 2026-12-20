@@ -13,7 +13,7 @@ function slice(A, k) {
   (k.hp = k.hp || []).push(r2(p)); if (k.hp.length > BK_SLICES) k.hp.shift();
   const b = k.lb || {}, h = 8 + k.sl; // Stunde (Ende des Teilschritts, 08:00 + sl)
   tick(k, `${h - 1}–${h} Uhr: Ergebnis`, p);
-  if (b.loss > Math.max(1000, 0.3 * Math.abs((b.ii || 0) - (b.ie || 0)))) tick(k, 'Kreditausfälle', -b.loss);
+  if (b.loss > Math.max(100000, 0.3 * Math.abs((b.ii || 0) - (b.ie || 0)))) tick(k, 'Kreditausfälle', -b.loss);
   else if (Math.abs(b.dD || 0) > k.dep * 0.004) tick(k, b.dD > 0 ? 'Neue Einlagen' : 'Einlagen abgezogen', b.dD, 1);
   else if ((b.dL || 0) > k.cet1 * 0.01) tick(k, 'Neue Kredite vergeben', b.dL, 1);
   events(A, k); goals(A, k); rankUp(A, k);
@@ -33,7 +33,7 @@ hook('close', () => {
 });
 
 /* ---------- Bank-Ereignisse: Entscheidungskarten ---------- */
-const pct = (k, f) => Math.max(10000, Math.round(k.cet1 * f / 1000) * 1000);
+const pct = (k, f) => Math.max(1e6, Math.round(k.cet1 * f / 1000) * 1000);
 const cost = (k, x) => { k.cet1 -= x; k.cbRes -= x; k.wk.p -= x; };
 const gain = (k, x) => { k.cet1 += x; k.cbRes += x; k.wk.p += x; };
 const rep = (k, d) => { k.rep = clamp(k.rep + d, 0, 100); };
@@ -84,16 +84,16 @@ export function bankDecide(A, b) {
 }
 
 /* ---------- Wochenziele ---------- */
-const rw = k => Math.max(25000, Math.round(k.cet1 * 0.005 / 1000) * 1000);
+const rw = k => Math.max(2.5e6, Math.round(k.cet1 * 0.005 / 1000) * 1000);
 export const GOALS = {
-  pf: { n: g => `Wochengewinn ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ tgt: Math.max(20000, Math.round(k.cet1 * 0.012 / 1000) * 1000) }), p: (k, g) => (k.wk.p || 0) / g.tgt },
+  pf: { n: g => `Wochengewinn ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ tgt: Math.max(2e6, Math.round(k.cet1 * 0.012 / 1000) * 1000) }), p: (k, g) => (k.wk.p || 0) / g.tgt },
   nim: { n: g => `Zinsmarge mindestens ${fmt(g.tgt * 100, 1)} %`, mk: k => ({ tgt: Math.ceil(Math.max(0.018, nim(k) + 0.002) * 1000) / 1000 }), p: (k, g) => nim(k) / g.tgt },
   dep: { n: () => 'Einlagen um 5 % steigern', mk: k => ({ base: k.dep }), p: (k, g) => (k.dep / Math.max(1, g.base) - 1) / 0.05 },
   res: { n: () => '2 Research-Treffer', mk: k => ({ base: (k.acc && k.acc.hit) || 0 }), p: (k, g) => (((k.acc && k.acc.hit) || 0) - g.base) / 2 },
   rep: { n: () => 'Ruf um 3 Punkte steigern', mk: k => ({ base: k.rep }), p: (k, g) => (k.rep - g.base) / 3 },
   cet: { n: g => `CET1-Quote mindestens ${fmt(g.tgt * 100, 0)} %`, mk: k => ({ tgt: Math.ceil(Math.max(0.14, cet1Ratio(k) + 0.01) * 100) / 100 }), p: (k, g) => cet1Ratio(k) / g.tgt, need: k => cet1Ratio(k) < 0.16 },
   ev: { n: () => '2 Bank-Ereignisse entscheiden', mk: k => ({ base: k.evn || 0 }), p: (k, g) => ((k.evn || 0) - g.base) / 2 },
-  lev: { n: g => `Spread-Ertrag aus Hebelprodukten ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ base: k.dxInc || 0, tgt: 5000 }), p: (k, g) => ((k.dxInc || 0) - g.base) / g.tgt }
+  lev: { n: g => `Spread-Ertrag aus Hebelprodukten ≥ ${fmtE(g.tgt, 0)}`, mk: k => ({ base: k.dxInc || 0, tgt: 500000 }), p: (k, g) => ((k.dxInc || 0) - g.base) / g.tgt }
 };
 function goals(A, k) {
   const wk = weekStart(M.t);
@@ -119,7 +119,7 @@ export function rankNext(k) {
 }
 
 /* ---------- Bank-Liga: Wochen-Eigenkapitalrendite, Prämien zum Wochenwechsel ---------- */
-export const LIGA = { prize: [250000, 100000, 50000], min: 2 };
+export const LIGA = { prize: [25000000, 10000000, 5000000], min: 2 };
 function rowOf(A, p) { const k = A.bk; return { nm: k.nm, pl: A.name, roe: k.cet1 > 0 ? r2(p / k.cet1 * 1e4) / 1e4 : 0, p: r2(p), rk: RANKS[rankIdx(k)].nm }; }
 function ligaLive() { const L = M.bkLg = M.bkLg || { wk: weekStart(M.t) }; const rows = []; for (const A of ENV.accounts()) if (live(A)) rows.push(rowOf(A, A.bk.wk.p || 0)); L.live = rows.sort((a, b) => b.roe - a.roe).slice(0, 8); L.n = rows.length; }
 hook('open', () => {

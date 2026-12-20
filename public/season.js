@@ -48,7 +48,7 @@ function chalMark(A, T) {
   if (!s || s.k !== C.k) { s = A.chs = { k: C.k, u0: +unitNav(A, T).toFixed(4), i0: M.inst.WELTIX ? M.inst.WELTIX.price : 0, d: [] }; ENV.dirty(A); }
   for (const c of C.list) {
     if (s.d.includes(c.id) || chalProgress(A, c, T) < 1) continue;
-    s.d.push(c.id); const amt = r2((A.start || 10000) * c.pz);
+    s.d.push(c.id); const amt = r2((A.start || 1000000) * c.pz);
     ENV.reward ? ENV.reward(A, amt, `Wochen-Challenge: ${c.txt}`) : null; addSP(A, SEASON.chal, M.t, 'c');
     ENV.note(A, `Challenge geschafft: ${c.txt} (+${fmtE(amt, 0)}, +${SEASON.chal} Saisonpunkt)`, 'tier', 'info'); ENV.dirty(A);
   }
@@ -58,7 +58,7 @@ function chalMark(A, T) {
 // Gewertet wird die zeitgewichtete Rendite (unitNav) beider Spieler über die Laufzeit. Einsätze und Gewinne sind neutrale Flüsse:
 // Sie zählen weder in der Wochenliga noch in der Gesamtrendite. Gegen Geldverschiebung: Einsatz höchstens 5 % des kleineren Vermögens,
 // ein Duell je Paar in 14 Tagen, höchstens 2 offene Duelle je Spieler, 2 % Gebühr an die Reserve.
-export const DUEL = { days: 7, wait: 2, min: 100, cap: 0.05, fee: 0.02, open: 2, pair: 14 };
+export const DUEL = { days: 7, wait: 2, min: 10000, cap: 0.05, fee: 0.02, open: 2, pair: 14 };
 const DU = () => M.du || (M.du = { seq: 1, list: [], log: [] });
 const acct = uid => { for (const A of ENV.accounts()) if (A.uid === uid) return A; return null; };
 const byName = nm => { const k = String(nm || '').trim().toLowerCase(); for (const A of ENV.accounts()) if (A.kind !== 'hold' && A.name.toLowerCase() === k) return A; return null; };
@@ -95,12 +95,12 @@ export function duelAnswer(A, b) {
 }
 /* ---------- Überweisungen zwischen Spielern ----------
    Sofort, nicht rückholbar. Neutrale Flüsse (wie Duelle/Casino): Rendite seit Start, Wochenliga und Duelle bleiben unberührt –
-   Vermögen, Stufe und Rangliste zählen das Geld normal. Je Tag höchstens 5 % des eigenen Vermögens (mind. 1.000 €) und 3 Überweisungen,
+   Vermögen, Stufe und Rangliste zählen das Geld normal. Je Tag höchstens 5 % des eigenen Vermögens (mind. 100.000 €, höchstens 1 Mrd. €) und 3 Überweisungen,
    1 % Gebühr an die Zentralbank, nur aus freiem Guthaben (kein Kredit), erst ab 3 Tagen Kontoalter. Tageszähler A.xf setzt sich beim Lesen zurück. */
-export const XFER = { cap: 0.05, min: 1000, n: 3, fee: 0.01, age: 3, minAmt: 10, memo: 60 };
+export const XFER = { cap: 0.05, min: 100000, abs: 1e9, n: 3, fee: 0.01, age: 3, minAmt: 1000, memo: 60 };
 const xfDay = A => { const d = dayStart(M.t); if (!A.xf || A.xf.day !== d) A.xf = { day: d, sum: 0, n: 0 }; return A.xf; };
 export function xferCap(A) {
-  const f = A.xf && A.xf.day === dayStart(M.t) ? A.xf : { sum: 0, n: 0 }, cap = r2(Math.max(XFER.min, totals(A).total * XFER.cap));
+  const f = A.xf && A.xf.day === dayStart(M.t) ? A.xf : { sum: 0, n: 0 }, cap = r2(Math.min(XFER.abs, Math.max(XFER.min, totals(A).total * XFER.cap)));
   const free = Math.max(0, availCash(A, null, true)) / (1 + XFER.fee), ready = M.t - (A.created || 0) >= XFER.age * DAY;
   return { cap, used: f.sum, n: f.n, left: Math.max(0, Math.min(cap - f.sum, free)), free, ready, readyAt: (A.created || 0) + XFER.age * DAY };
 }
@@ -113,7 +113,7 @@ export function xferSend(A, b) {
   if (A.mc) return 'Während eines Margin Calls sind keine Überweisungen möglich.';
   if (!(amt >= XFER.minAmt)) return `Mindestens ${fmtE(XFER.minAmt, 0)}.`;
   if (c.n >= XFER.n) return `Höchstens ${XFER.n} Überweisungen pro Tag.`;
-  if (amt > c.cap - c.used + 1e-6) return `Tageslimit: noch ${fmtE(Math.max(0, c.cap - c.used))} (5 % deines Vermögens, mind. ${fmtE(XFER.min, 0)}).`;
+  if (amt > c.cap - c.used + 1e-6) return `Tageslimit: noch ${fmtE(Math.max(0, c.cap - c.used))} (5 % deines Vermögens, mind. ${fmtE(XFER.min, 0)}, höchstens ${fmtE(XFER.abs, 0)} pro Tag).`;
   const fee = r2(amt * XFER.fee);
   if (amt + fee > availCash(A, null, true) + 1e-6) return 'Nicht genug freies Guthaben (Überweisungen nur ohne Kredit).';
   const f = xfDay(A); f.sum = r2(f.sum + amt); f.n++;

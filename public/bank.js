@@ -14,7 +14,7 @@ import { bankPost, fameTier, pu } from './pulse.js';
  *   set:{ dr:number, ls:number, risk:number, bq:number }, rep:number, lz:number, wk:{ k:number, p:number }, pnl:number[], run:number, cpl:number, days:number, lastP:number }} BankState
  */
 export const BANK = {
-  licNW: 5e6, licFol: 1e4, minCap: 2e6, minCET1: 0.085, minRes: 0.02,
+  licNW: 5e8, licFol: 1e4, minCap: 2e8, minCET1: 0.085, minRes: 0.02,
   rw: { ig: 0.5, hy: 1.0, gov: 0, mrg: 0.2, vl: 1.5, pl: 1.0 },            // Risikogewichte
   dur: 4,                                               // Duration der Staatsanleihen (Jahre)
   pdIG: 0.004, pdHY: 0.035,                             // Ausfallraten p. a. im Normalfall
@@ -31,9 +31,9 @@ export const SLIDERS = {
 /* ---------- Ränge: Bilanzsumme und Ruf; höhere Ränge schalten mehr Desk-Produkte und ETFs frei ---------- */
 export const RANKS = [
   { nm: 'Volksbank', a: 0, rep: 0, desk: 0, etf: 0 },
-  { nm: 'Regionalbank', a: 5e7, rep: 45, desk: 0, etf: 0 },
-  { nm: 'Privatbank', a: 2.5e8, rep: 55, desk: 1, etf: 1 },
-  { nm: 'Großbank', a: 1.5e9, rep: 60, desk: 2, etf: 1 },
+  { nm: 'Regionalbank', a: 5e9, rep: 45, desk: 0, etf: 0 },
+  { nm: 'Privatbank', a: 2.5e10, rep: 55, desk: 1, etf: 1 },
+  { nm: 'Großbank', a: 1.5e11, rep: 60, desk: 2, etf: 1 },
   { nm: 'Systembank', a: 1e10, rep: 70, desk: 4, etf: 2 }
 ];
 export const rankIdx = b => { let i = 0; for (let j = 0; j < RANKS.length; j++) if (assets(b) >= RANKS[j].a && b.rep >= RANKS[j].rep) i = j; return i; };
@@ -119,7 +119,7 @@ export function bankDay(A, days) {
   const govT = k.set.bq * k.dep; k.gov += clamp((govT - k.gov) * 0.2, -k.gov, Math.max(0, k.cbRes - BANK.minRes * k.dep));
   // Zinsen, Ausfälle, Kosten
   const ii = (k.ig * r.ig + k.hy * r.hy + k.gov * r.gov + Math.max(0, k.cbRes - BANK.minRes * k.dep) * r.dfr) * f, ie = (k.dep * r.dep + k.repo * (r.repo + (k.run ? 0.02 : 0)) + k.bnd * k.bc) * f;
-  const dIG = k.ig * pd.ig * f, dHY = k.hy * pd.hy * f * (1 + 0.6 * k.set.risk); k.ig -= dIG; k.hy -= dHY; const loss = (dIG + dHY) * BANK.lgd, opex = (k.dep * BANK.opex + 20000) * f;
+  const dIG = k.ig * pd.ig * f, dHY = k.hy * pd.hy * f * (1 + 0.6 * k.set.risk); k.ig -= dIG; k.hy -= dHY; const loss = (dIG + dHY) * BANK.lgd, opex = (k.dep * BANK.opex + 2e6) * f;
   k.lb = { ii, ie, loss, opex, dD, dL, f: days }; // Einzelposten für Live-Tagesbilanz und Ticker
   p += ii - ie - loss - opex; k.cet1 += ii - ie - loss - opex - (dIG + dHY) * (1 - BANK.lgd) * 0; // Restwert der Ausfälle fließt in die Liquidität
   // Liquidität: Zentralbankgeld ist die Ausgleichsposition; Mindestreserve über Repo, Überschuss tilgt Repo
@@ -203,7 +203,7 @@ function researchDay(A, k) {
     if (reached || over) { const hit = reached || (dir * move >= Math.abs(need) * 0.5 && dir * move > 0.02); k.acc.tot++; if (hit) k.acc.hit++; k.rr = clamp(k.rr + (hit ? 4 : -5) * (r.rt === 2 || r.rt === -2 ? 1.3 : 1), 0, 100);
       ENV.note(A, `Research ${k.nm}: Kursziel ${x.name} ${hit ? 'getroffen' : 'verfehlt'} (${fmt(move * 100, 1)} % seit Rating). Research-Ruf ${fmt(k.rr, 0)}.`, hit ? 'up' : 'dn', 'info'); L.splice(i, 1); }
   }
-  if (k.cpl >= RES.cplFine) { const fine = r2(Math.max(50000, k.cet1 * 0.02)); k.cet1 -= fine; k.rr = clamp(k.rr - 15, 0, 100); k.rep = clamp(k.rep - 10, 0, 100); k.cpl = 30; ENV.fee(fine);
+  if (k.cpl >= RES.cplFine) { const fine = r2(Math.max(5e6, k.cet1 * 0.02)); k.cet1 -= fine; k.rr = clamp(k.rr - 15, 0, 100); k.rep = clamp(k.rep - 10, 0, 100); k.cpl = 30; ENV.fee(fine);
     ENV.note(A, `Aufsicht: Bußgeld ${fmtE(fine, 0)} gegen ${k.nm} wegen Interessenkonflikten im Research. Research-Ruf −15.`, 'dn', 'risk'); addNews(`Aufsicht verhängt Bußgeld gegen ${k.nm}`, -1, [], { cat: 'macro', sub: 'Interessenkonflikte zwischen Research und Eigengeschäft.' }); }
   else if (k.cpl > 0) k.cpl = Math.max(0, k.cpl - 2);
 }
@@ -216,7 +216,7 @@ function npcRatings() {
 }
 
 /* ================= Etappe 3: Produkt-Fabrik (ETFs, Bank-Anleihen) ================= */
-export const FAB = { maxEtf: 3, ter: [0.0015, 0.012], seed: 1e6, bondYrs: [2, 5, 10] };
+export const FAB = { maxEtf: 3, ter: [0.0015, 0.012], seed: 1e8, bondYrs: [2, 5, 10] };
 export function createEtf(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.etf = k.etf || {}; const mxE = FAB.maxEtf + rankOf(k).etf; if (Object.keys(k.etf).length >= mxE) return `Höchstens ${mxE} eigene ETFs (mehr mit dem nächsten Bank-Rang).`;
   const tk = String(b.tk || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), nm = String(b.nm || '').trim().replace(/\s+/g, ' ').slice(0, 40), ter = Number(b.ter), comp = Array.isArray(b.comp) ? b.comp : [];
@@ -239,7 +239,7 @@ function etfDay(A, k) {
   const fame = fameTier((A.pu && A.pu.fol) || 0), ix = I('WELTIX');
   for (const tk in k.etf || {}) {
     const e = k.etf[tk], x = I(tk); if (!x) continue; const perf = x.price / e.nav0 - 1, ixp = ix && e.ix0 ? ix.price / e.ix0 - 1 : 0; if (!e.ix0 && ix) e.ix0 = ix.price;
-    const rate = clamp(0.002 + 0.02 * (perf - ixp) + 0.0008 * fame + 0.00004 * ((k.rr ?? 50) - 50), -0.03, 0.04), flow = e.aum * rate + 2e4 * (1 + fame);
+    const rate = clamp(0.002 + 0.02 * (perf - ixp) + 0.0008 * fame + 0.00004 * ((k.rr ?? 50) - 50), -0.03, 0.04), flow = e.aum * rate + 2e6 * (1 + fame);
     const g = x.price / (e.lp || x.price); if (e.seed === undefined) e.seed = FAB.seed; const dv = e.seed * (g - 1); e.seed += dv; k.sec = (k.sec || 0) + dv; k.cet1 += dv; k.wk.p += dv;
     e.aum = Math.max(0, e.aum * g + flow); e.lp = x.price; e.flow = (e.flow || 0) + flow;
     for (const c of x.comp) { const u = I(c.id); if (u && Math.abs(flow) > 1000) applyTrade(u, Math.sign(flow), Math.min(Math.abs(flow) * (e.w[c.id] || 0), maxQ(u) * 0.01), false); }
@@ -336,13 +336,13 @@ export function setWealth(A, b) { const k = A.bk; if (!k || k.dead) return 'Kein
 function wealthDay(A, k, days) {
   const ix = I('WELTIX'), ret = ix && k.wmIx ? ix.price / k.wmIx - 1 : 0; if (ix) k.wmIx = ix.price; const fame = fameTier((A.pu && A.pu.fol) || 0);
   for (const key in k.wm || {}) { const m = k.wm[key], D = WM[key], r = D.eq * ret + (1 - D.eq) * lzNow() * days / 365; m.aum *= 1 + r; m.hw = Math.max(m.hw, m.aum);
-    const dd = m.hw > 0 ? 1 - m.aum / m.hw : 0; if (m.on) m.aum += 1e5 * days * (k.rep / 50) * (1 + 0.2 * fame) * (dd > D.dd ? -3 : 1); else m.aum *= Math.pow(0.97, days);
+    const dd = m.hw > 0 ? 1 - m.aum / m.hw : 0; if (m.on) m.aum += 1e7 * days * (k.rep / 50) * (1 + 0.2 * fame) * (dd > D.dd ? -3 : 1); else m.aum *= Math.pow(0.97, days);
     if (dd > D.dd) { m.aum *= Math.pow(0.97, days); k.rep = clamp(k.rep - 0.5 * days, 0, 100); } m.aum = Math.max(0, m.aum); if (m.aum < m.hw * 0.5) m.hw = m.aum; }
 }
 function wealthWeek(k) { for (const key in k.wm || {}) { const m = k.wm[key], fee = m.aum * WM[key].fee / 52; m.fees += fee; k.cet1 += fee; k.cbRes += fee; k.wk.p += fee; } }
 
 // Derivate-Desk: eigene Produkte im Emittenten-Katalog, Risiko-Buckets je Basiswert, Voll- oder Teil-Hedge
-export const DESK = { maxOwn: 6, hedge: [0.5, 1], lim: 2e7 };
+export const DESK = { maxOwn: 6, hedge: [0.5, 1], lim: 2e9 };
 function ownIssuer(A) { const k = A.bk, id = 'b' + A.uid; if (!M.dx) return null; const X = M.dx; if (!X.iss[id]) X.iss[id] = { id, nm: k.nm, base: 0.12, cet1: cet1Ratio(k) * 0.9, spr: 0.003, fin: 0.03, levs: [2, 3, 5, 10, 15, 20], kinds: [], own: 'u' + A.uid }; const i = X.iss[id]; i.nm = k.nm; k.iss = id; return i; }
 export function issueDerivative(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const i = ownIssuer(A), u = I(String(b.und || '')); if (!i) return 'Derivate-Markt nicht bereit.';
@@ -361,7 +361,7 @@ export function issueDerivative(A, b) {
 // Hebel auf Anfrage: Jede lebende Spielerbank bietet automatisch Turbos, Faktoren und Optionsscheine auf alle Aktien und den Index an
 export const LEV_KINDS = ['ko', 'fac', 'opt'];
 export function ensureLevIssuer(A) { const k = A.bk; if (!k) return; const i = ownIssuer(A); if (!i) return; i.off = k.dead ? 1 : 0; if (i.lo) delete i.lo; M.dxDirty = 1; }
-export function setDesk(A, b) { const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.desk = k.desk || { hedge: 1, lim: DESK.lim }; if (b.spr > 0 || b.fin > 0) { const i = ownIssuer(A); if (!i) return 'Derivate-Markt nicht bereit.'; if (b.spr > 0) i.spr = clamp(Number(b.spr), 0.001, 0.02); if (b.fin > 0) i.fin = clamp(Number(b.fin), 0.005, 0.08); M.dxDirty = 1; } if (b.hedge !== undefined) k.desk.hedge = Number(b.hedge) >= 0.99 ? 1 : 0.5; if (b.lim !== undefined) k.desk.lim = clamp(Number(b.lim) || DESK.lim, 1e6, 2e8); ENV.dirty(A); return null; }
+export function setDesk(A, b) { const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; k.desk = k.desk || { hedge: 1, lim: DESK.lim }; if (b.spr > 0 || b.fin > 0) { const i = ownIssuer(A); if (!i) return 'Derivate-Markt nicht bereit.'; if (b.spr > 0) i.spr = clamp(Number(b.spr), 0.001, 0.02); if (b.fin > 0) i.fin = clamp(Number(b.fin), 0.005, 0.08); M.dxDirty = 1; } if (b.hedge !== undefined) k.desk.hedge = Number(b.hedge) >= 0.99 ? 1 : 0.5; if (b.lim !== undefined) k.desk.lim = clamp(Number(b.lim) || DESK.lim, 1e8, 2e10); ENV.dirty(A); return null; }
 // Spread-Ertrag beim Kundenhandel mit eigenen Produkten und Exposure-Limit (aus issuers.js über DX.own)
 DX.own = (p, eur, net) => { const A = [...ENV.accounts()].find(q => 'b' + q.uid === p.iss); const k = A && A.bk; if (!k || k.dead) return 'Der Emittent nimmt keine Aufträge mehr an.';
   if (net !== undefined) { const lim = (k.desk || { lim: DESK.lim }).lim; if (Math.abs(((k.net || {})[p.und] || 0) + net) > lim) return `${k.nm} hat das Risikolimit für ${p.und} erreicht.`; return null; }

@@ -133,7 +133,7 @@ export function pu(A) {
 export const netWorth = A => Math.max(0, totals(A).total);
 // Marktmacht = Kapital × Reichweite: ohne Follower wirkt Kapital gedämpft, ohne Kapital trägt allein die Reichweite (bis 0,25)
 export function cloutOf(A, nw) {
-  const w = nw ?? netWorth(A), cap = smooth((Math.log10(Math.max(1, w)) - 5) / 2), reach = clamp(Math.log10(1 + ((A.pu && A.pu.fol) || 0)) / 6, 0, 1);
+  const w = nw ?? netWorth(A), cap = smooth((Math.log10(Math.max(1, w)) - 7) / 2), reach = clamp(Math.log10(1 + ((A.pu && A.pu.fol) || 0)) / 6, 0, 1);
   return clamp(cap * (0.4 + 0.6 * reach) + 0.25 * reach, 0, 1);
 }
 export const cloutTier = c => c >= 0.75 ? 'Star-Investor' : c >= 0.45 ? 'Whale' : c >= 0.12 ? 'Bekannter Trader' : 'Retail';
@@ -386,7 +386,7 @@ function dumped(A, x, c, gain) {
 }
 
 /* ---------- Täglich: Calls, Follower, Viralität, Votes, Sim-Trader, Creator-Einkommen ---------- */
-export const CREATOR = { perFol: 0.005, max: 5000, tier: 2 };
+export const CREATOR = { perFol: 0.5, max: 500000, tier: 2 };
 hook('open', () => {
   const S = state(); for (const k in S.cd) if (S.cd[k] < M.t - DAY) delete S.cd[k];
   for (const n of S.ids) { const p = S.byId[n]; if (p.t > M.t - 7 * DAY) npcVotes(p); }

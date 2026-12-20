@@ -96,8 +96,8 @@ export function bonity(A) {
 }
 export function drawLoan(A, amt) {
   const b = bonity(A);
-  if (!b.unlocked) return 'Unternehmenskredite gibt es ab der Stufe „Fondsmanager“ (250.000 € Vermögen).';
-  if (!(typeof amt === 'number' && isFinite(amt) && amt >= 10000)) return 'Kreditbetrag: mindestens 10.000 €.';
+  if (!b.unlocked) return 'Unternehmenskredite gibt es ab der Stufe „Fondsmanager“ (25 Mio. € Vermögen).';
+  if (!(typeof amt === 'number' && isFinite(amt) && amt >= 1000000)) return 'Kreditbetrag: mindestens 1 Mio. €.';
   if (amt > b.limit + 0.01) return `Dein Kreditrahmen liegt bei ${fmtE(b.limit)} (Bonität ${b.rating}). Er hängt an Vermögen und laufendem Cashflow.`;
   const l = { id: A.seq++, amt: r2(amt), spread: b.spread, rating: b.rating, t0: M.t };
   A.loans.push(l); A.cash += l.amt; book(A, 'loan', l.amt, `Unternehmenskredit (${b.rating})`);

@@ -525,7 +525,8 @@ export const isOpen = o => o.status === 'offen' || o.status === 'teilausgeführt
 export const CCYS = ['USD', 'CHF', 'GBP']; // Fremdwährungskonten
 export const ccyEur = c => c === 'EUR' ? 1 : M.U[c] / M.U.EUR;
 export function newAccount(uid, name, cash) {
-  return normalizeAccount({ uid, name, cash, start: cash, pos: {}, derivs: [], orders: [], hist: [], realized: 0, seq: 1, eq: [], lic: 0, lux: {}, ach: {}, bonus: { day: 0, streak: 0 }, stats: { trades: 0, limitFills: 0 }, week: { k: 0, start: cash, flow: 0, trades: 0 }, reliefT: 0, created: M ? M.t : 0, tw: { u: cash / 100 } });
+  return normalizeAccount({ uid, name, cash, start: cash, mig: 1, // mig: Geld-Migration ×100 (scale.js) – neue Konten starten schon auf dem neuen Niveau
+     pos: {}, derivs: [], orders: [], hist: [], realized: 0, seq: 1, eq: [], lic: 0, lux: {}, ach: {}, bonus: { day: 0, streak: 0 }, stats: { trades: 0, limitFills: 0 }, week: { k: 0, start: cash, flow: 0, trades: 0 }, reliefT: 0, created: M ? M.t : 0, tw: { u: cash / 100 } });
 }
 // Fehlende Felder älterer Konten ergänzen (Migration)
 export function normalizeAccount(A) {
@@ -746,19 +747,34 @@ export function maxBuyQty(x, budget, limitPx, A, noFee) {
 export function buyRoom(A, x, skipId) {
   if (!x || x.cls !== 'stock' || !(x.shares > 0)) return Infinity;
   const own = A.pos[x.id] ? A.pos[x.id].qty : 0, open = A.orders.filter(o => o.id !== skipId && o.iid === x.id && o.side === 'buy' && isOpen(o)).reduce((s, o) => s + (o.qty - o.filled), 0);
-  return Math.max(0, Math.floor(x.shares - own - othersHeld(A, x) - open + 1e-9));
+  return Math.max(0, Math.floor(Math.min(x.shares - own - othersHeld(A, x) - open, posCapQty(x) - own - open) + 1e-9));
 }
+/* ---------- Konzentrationsgrenzen bei viel Geld (Update „Kapital“) ----------
+   Positionsobergrenze: An der Börse darf ein Konto höchstens posCap eines Unternehmens kaufen; darüber geht es nur per Paket oder Übernahmeangebot
+   (Stimmrechtsmitteilungen gibt es schon ab 3 % – holders.js). Spieler-Startups und Holding-Aktien sind ausgenommen.
+   Tageslimit: Je Konto und Aktie höchstens dayMult × Tagesumsatz (mindestens dayMin) an Käufen und Leerverkäufen pro Tag – so lässt sich kein Wert mit Milliarden "in einem Zug" kaufen oder drücken. */
+export const MKT = { posCap: 0.35, dayMult: 3, dayMin: 2e6 };
+const capped = x => !!x && x.cls === 'stock' && x.shares > 0 && !x.player && (x.hold === undefined || x.hold === null);
+export const posCapQty = x => capped(x) ? MKT.posCap * x.shares : Infinity;
+const dayUsed = (A, x) => A.dv && A.dv.d === dayStart(M.t) ? A.dv.m[x.id] || 0 : 0;
+export const dayCapVal = x => capped(x) ? Math.max(MKT.dayMin, MKT.dayMult * bookP(x).D) : Infinity;
+// Noch erlaubte Stückzahl heute (Kauf/Leerverkauf)
+export const dayRoomQty = (A, x) => capped(x) ? Math.max(0, (dayCapVal(x) - dayUsed(A, x)) / x.price) : Infinity;
+function dayAdd(A, x, amt) { if (!capped(x) || !(amt > 0)) return; const d = dayStart(M.t); if (!A.dv || A.dv.d !== d) A.dv = { d, m: {} }; A.dv.m[x.id] = r2((A.dv.m[x.id] || 0) + amt); }
+const dayWhy = (A, x) => `Tageslimit für ${x.name}: Pro Tag höchstens ${fmtBig(dayCapVal(x))} € Kauf-/Leerverkaufsvolumen je Konto (heute schon ${fmtBig(dayUsed(A, x))} €) – ab Mitternacht geht es weiter.`;
 // Aktien bei Mitspielern, Holdings und Spielerbanken sind über die Börse nicht zu haben (holders.js) – nur per Paket oder Übernahmeangebot
 const othersHeld = (A, x) => ENV.othersQty ? ENV.othersQty(A, x) : 0;
-const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(x.shares - (A.pos[x.id] ? A.pos[x.id].qty : 0) - othersHeld(A, x) + 1e-9)) : Infinity;
+const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(Math.min(x.shares - othersHeld(A, x), posCapQty(x)) - (A.pos[x.id] ? A.pos[x.id].qty : 0) + 1e-9)) : Infinity;
 // Erklärung, warum nicht mehr gekauft werden kann
 export function roomWhy(A, x, room) {
   const oth = othersHeld(A, x), own = A.pos[x.id] ? A.pos[x.id].qty : 0;
   if (oth >= 1) return room > 0 ? `Mitspieler halten ${fmt(oth / x.shares * 100, 2)} % – an der Börse bekommst du höchstens noch ${fmtQty(x, room)}. Für den Rest: Paket mit den Mitspielern verhandeln oder ein Übernahmeangebot abgeben.` : `An der Börse sind keine freien Aktien mehr: ${own > 0 ? `Dir gehören ${fmt(own / x.shares * 100, 2)} %, ` : ''}Mitspieler halten ${fmt(oth / x.shares * 100, 2)} %. Mehr gibt es nur per Paketkauf von den Mitspielern oder über ein Übernahmeangebot.`;
+  if (posCapQty(x) < x.shares && own + room >= posCapQty(x) - 1) return room > 0 ? `Positionsobergrenze: An der Börse darfst du höchstens ${fmt(MKT.posCap * 100, 0)} % eines Unternehmens kaufen – noch ${fmtQty(x, room)}. Darüber geht es nur per Paketkauf oder Übernahmeangebot.` : `Positionsobergrenze erreicht: An der Börse darfst du höchstens ${fmt(MKT.posCap * 100, 0)} % eines Unternehmens halten. Mehr geht nur per Paketkauf oder Übernahmeangebot (Detailansicht).`;
   return room > 0 ? `Du kannst höchstens noch ${fmtQty(x, room)} kaufen – dann gehört dir das ganze Unternehmen (100 %).` : 'Dir gehören bereits alle Aktien (100 %). In der Detailansicht kannst du das Unternehmen direkt übernehmen.';
 }
 export function executeMarket(A, x, side, qty, o = {}) {
-  if (side === 'buy') { const r = fillRoom(A, x); if (r <= 0) return null; if (qty > r) qty = r; } // nie mehr als 100 % besitzen
+  if (side === 'buy') { const r = fillRoom(A, x); if (r <= 0) return null; if (qty > r) qty = r; } // nie mehr als 100 % besitzen (und an der Börse höchstens posCap)
+  if (side === 'buy' || side === 'short') { const dr = dayRoomQty(A, x); if (!(dr > 0)) return null; if (qty > dr) qty = roundQty(x, dr); if (!(qty > 0)) return null; } // Tageslimit am Marktvolumen
   if (side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return null; // Lock-up nach dem Börsengang
   if (isHalted(x)) return null; // Volatilitätsunterbrechung: Sparplan, Stop, Zwangsverkauf warten auf die Auktion
   const e = estimateExchange(x, side, qty, 0, A, o.noFee); if (!e.q) return null;
@@ -769,6 +785,7 @@ export function executeMarket(A, x, side, qty, o = {}) {
   if (sh) pnl = shortBook(A, x, side, e);
   else if (dir > 0) { A.cash -= e.total; const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
   else { const p = A.pos[x.id], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[x.id]; }
+  if (side === 'buy' || side === 'short') dayAdd(A, x, e.amount);
   if (e.fee) { ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name); }
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: o.label || SIDE_LBL[side], q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl, spr: e.spr, imp: e.imp });
   run('trade', A, x, side, e.q, e.px, e.amount);
@@ -796,12 +813,14 @@ function fillOrder(A, o) {
     const p = A.pos[o.iid], have = p ? p.qty - reservedUnits(A, o.iid, o.id) : 0;
     if (have < e.q) { if (have <= 0) { o.status = 'gestrichen'; o.note = 'kein Bestand'; ENV.dirty(A); return 0; } e = estimateExchange(x, 'sell', roundQty(x, have), lim, A); if (e.q <= 0) return 0; }
   }
+  if (o.side === 'buy' || o.side === 'short') { const dr = dayRoomQty(A, x); if (!(dr > 0)) { if (o.note !== dayWhy(A, x)) { o.note = dayWhy(A, x); ENV.dirty(A); } return 0; } if (e.q > dr) { const q = roundQty(x, dr); if (!(q > 0)) return 0; e = estimateExchange(x, o.side, q, lim, A); if (e.q <= 0) return 0; } } // Tageslimit: die Order wartet bis zum nächsten Tag
   const dir = o.side === 'buy' || o.side === 'cover' ? 1 : -1, pre = x.price, sh = o.side === 'short' || o.side === 'cover';
   applyTrade(x, dir, e.Q, true);
   let pnl = 0;
   if (sh) pnl = shortBook(A, x, o.side, e) || 0;
   else if (dir > 0) { A.cash -= e.total; const p = A.pos[o.iid] || (A.pos[o.iid] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
   else { const p = A.pos[o.iid], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[o.iid]; }
+  if (o.side === 'buy' || o.side === 'short') dayAdd(A, x, e.amount);
   ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name);
   o.avg = (o.avg * o.filled + e.px * e.q) / (o.filled + e.q); o.filled += e.q; o.status = o.filled >= o.qty ? 'ausgeführt' : 'teilausgeführt';
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: SIDE_LBL[o.side], q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: o.side === 'sell' || o.side === 'cover' ? pnl : null, spr: e.spr, imp: e.imp });
@@ -843,6 +862,7 @@ export function placeOrder(A, s) {
   else {
     if (SHORTED(A, x.id) > 0) return 'Du bist in diesem Wert leerverkauft – decke zuerst ein (Richtung „Eindecken“).';
     const room = buyRoom(A, x); if (qty > room + 1e-9) return roomWhy(A, x, room);
+    if (s.type === 'market' && !(dayRoomQty(A, x) > 0)) return dayWhy(A, x);
     let need;
     if (s.type === 'market') { const e = estimateExchange(x, 'buy', qty, 0, A); need = e.q ? e.total : 0; }
     else { const px = s.type === 'stop' ? s.stop * 1.05 : s.limit, amt = qty * settleVal(x, px); need = amt + fee(amt, A); }

@@ -6,15 +6,16 @@
 import { M, ENV, book, extFlow, totals, availCash, r2, dayStart, fmtE } from './engine.js';
 
 export const CASINO = {
-  min: 10, share: 0.1, loss: 0.25, resv: 0.02, maxBets: 20, hist: 24,
-  cap: [5e3, 2.5e4, 1e5, 5e5, 2.5e6, 1e7, 2.5e7, 5e7, 1e8, 2.5e8], // Höchsteinsatz je Runde nach Stufe
+  min: 1000, share: 0.1, loss: 0.25, resv: 0.02, bankW: 0.002, // bankW: Anteil am Gesamtvermögen aller Spieler, der als Bankroll des Hauses zählt
+  maxBets: 20, hist: 24,
+  cap: [5e5, 2.5e6, 1e7, 5e7, 2.5e8, 1e9, 2.5e9, 5e9, 1e10, 2.5e10, 5e10, 1e11, 2.5e11, 5e11], // Höchsteinsatz je Runde nach Stufe (×100, Stufen 11–14 neu)
   rBet: 15000, rRes: 8000, bBet: 12000, bTurn: 15000, bRes: 8000, decks: 6, idleMax: 3, seats: 5
 };
 export const TABLES = [
-  { id: 'R1', k: 'R', nm: 'Roulette', min: 10, tier: 0 },
-  { id: 'R2', k: 'R', nm: 'Roulette High Roller', min: 1000, tier: 3 },
-  { id: 'B1', k: 'B', nm: 'Blackjack', min: 10, tier: 0 },
-  { id: 'B2', k: 'B', nm: 'Blackjack High Roller', min: 1000, tier: 3 }
+  { id: 'R1', k: 'R', nm: 'Roulette', min: 1000, tier: 0 },
+  { id: 'R2', k: 'R', nm: 'Roulette High Roller', min: 100000, tier: 3 },
+  { id: 'B1', k: 'B', nm: 'Blackjack', min: 1000, tier: 0 },
+  { id: 'B2', k: 'B', nm: 'Blackjack High Roller', min: 100000, tier: 3 }
 ];
 export const CAS = { tb: {}, paused: false };
 let rng = () => { const a = new Uint32Array(1); globalThis.crypto.getRandomValues(a); return a[0] / 4294967296; };
@@ -28,7 +29,7 @@ export function casTable(id) {
 /* ---------- Geld (neutral, gegen das Haus) ---------- */
 function day(A) {
   const d = dayStart(M.t), c = A.cas || (A.cas = { day: 0, net: 0, es: 0, lim: 0 });
-  if (c.day !== d) { c.day = d; c.net = 0; c.r = 0; c.top = 0; c.lim = r2(Math.max(100, totals(A).total * CASINO.loss)); } return c;
+  if (c.day !== d) { c.day = d; c.net = 0; c.r = 0; c.top = 0; c.lim = r2(Math.max(10000, totals(A).total * CASINO.loss)); } return c;
 }
 const flow = (A, X, txt) => { A.cash += X; book(A, 'casino', X, txt); if (A.week) A.week.flow += X; extFlow(A, X); };
 function stake(A, a, txt) { const c = day(A); flow(A, -a, txt); c.es = r2(c.es + a); c.net = r2(c.net - a); if (ENV.house) ENV.house(a); }
@@ -38,7 +39,7 @@ function payout(A, p, rel, txt) { const c = day(A); c.es = r2(Math.max(0, c.es -
 // Spielraum je Runde: Stufe, Vermögen, Reserve des Hauses, freies Guthaben (kein Kredit) und Tages-Verlustlimit
 export function casLimit(A, T) {
   const c = day(A), tot = totals(A).total, tier = A.tier || 0, odds = T && T.k === 'R' ? 36 : 4;
-  const res = ENV.reserve ? ENV.reserve() * CASINO.resv / odds : Infinity, left = Math.max(0, c.lim + c.net);
+  const res = ENV.bankroll ? ENV.bankroll() / odds : ENV.reserve ? ENV.reserve() * CASINO.resv / odds : Infinity, left = Math.max(0, c.lim + c.net);
   const max = Math.floor(Math.max(0, Math.min(tot * CASINO.share, CASINO.cap[Math.min(tier, CASINO.cap.length - 1)], res, availCash(A, null, true), left)));
   return { min: T ? T.min : CASINO.min, max, left, net: c.net, lim: c.lim };
 }

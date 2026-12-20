@@ -9,7 +9,7 @@ import { cet1Ratio, lzNow, rebal } from './bank.js';
 import { bonity } from './credit.js';
 import { vxHoldValue } from './venture.js';
 
-export const PL = { terms: [7, 30, 90, 180], rMax: 0.5, cet1Min: 0.095, minAmt: 1000, days: 7, open: 3, fee: 0.1, grace: 1, cut: { pos: 0.02, lux: 0.02, pe: 0.1, vh: 0.1 } };
+export const PL = { terms: [7, 30, 90, 180], rMax: 0.5, cet1Min: 0.095, minAmt: 100000, days: 7, open: 3, fee: 0.1, grace: 1, cut: { pos: 0.02, lux: 0.02, pe: 0.1, vh: 0.1 } };
 
 const D = () => M.pl || (M.pl = { v: 0, seq: 1, list: [] });
 const bump = () => { D().v++; };

@@ -17,12 +17,12 @@ import './bank.js'; // Bewertungs-Plug-ins der Bank vor dem Umhüllen laden
 export const HOLD = {
   max: 3,              // höchstens gleichzeitig bestehende Holdings je Gründer
   tier: 'Börsenlegende', // nötige Stufe (A.tierMax)
-  minCap: 100e6,       // Mindestkapital bei Gründung – nur liquides Kapital (freies Euro-Guthaben, kein Kredit)
-  fee: 2.5e6,          // Gründungsgebühr an die Zentralbank, verdoppelt sich je bestehender Holding des Gründers
+  minCap: 10e9,       // Mindestkapital bei Gründung – nur liquides Kapital (freies Euro-Guthaben, kein Kredit)
+  fee: 250e6,          // Gründungsgebühr an die Zentralbank, verdoppelt sich je bestehender Holding des Gründers
   cool: 28 * DAY,      // Sperrfrist zwischen zwei Gründungen
-  minRun: 50e6,        // Eigenkapital darunter: keine neuen Käufe
+  minRun: 5e9,        // Eigenkapital darunter: keine neuen Käufe
   mFee: 0.001,         // Verwaltungsgebühr je Monat (Anteil am Eigenkapital)
-  mFeeMin: 500,
+  mFeeMin: 50000,
   outFee: 0.02,        // Ausschüttungsgebühr bei Entnahme und Auflösung
   backFee: 0.02,       // Gebühr beim Zurückholen eingebrachter Werte (auf den aktuellen Wert, zahlt die Holding)
   pierce: 0.2,         // Durchgriffshaftung, wenn die EK-Quote zum letzten Monatsstichtag darunter lag
@@ -30,17 +30,18 @@ export const HOLD = {
   peHaircut: 0.7,      // Verwertung eigener Firmen, Startup und Bank in der Insolvenz
   malus: YR,           // Ratingmalus nach einer Insolvenz
   depth: 3,            // höchstens drei Ebenen (Holding → Tochter → Enkelin)
-  joinMin: 1e6,        // Mindestbetrag für den Beitritt eines Mitgesellschafters
+  joinMin: 100e6,        // Mindestbetrag für den Beitritt eines Mitgesellschafters
   invTtl: 7 * DAY,     // Einladungen verfallen nach einer Woche
   maxOwn: 10,          // höchstens so viele Gesellschafter
   exitDisc: 0.05,      // Austritt: Abfindung zum Eigenkapitalwert abzüglich 5 % (bleiben in der Holding)
-  ipoMin: 250e6,       // Börsengang ab diesem Eigenkapital
+  ipoMin: 25e9,       // Börsengang ab diesem Eigenkapital
   ipoAge: 28 * DAY,    // und frühestens vier Wochen nach der Gründung
   ipoFee: 0.03,        // Emissionsgebühr auf den Erlös
   ipoLock: 60,         // Lock-up der Altgesellschafter in Handelstagen
   ipoPx: 50,           // Ausgabepreis je Aktie vor Abschlag (ungefähr)
   nameMin: 3, nameMax: 40
 };
+const HOLD_TOP = Math.max(0, TIERS.findIndex(t => t.name === 'Weltfinanz-Ikone')); // Holdings rechnen mit der Konditionsstufe der bisherigen Spitze (neue Stufen darüber gelten nur für Spieler)
 export const HOLD_TIER = Math.max(0, TIERS.findIndex(t => t.name === HOLD.tier));
 // Aktionen, die ein Geschäftsführer im Namen einer Holding ausführen darf (Feld „as“ der Anfrage)
 export const HOLD_ACTS = ['order', 'cancel', 'fund', 'corp', 'watch', 'bid', 'mtake', 'vote', 'strat', 'ipo', 'credit', 'loan', 'repay', 'hfound', 'tender', 'pkoffer', 'pkacc', 'pkdec', 'pkctr', 'peact'];
@@ -180,13 +181,13 @@ function nameErr(nm, self) {
 }
 export function newHolding(name, gf, cap) {
   const H = newAccount(0, name, 0);
-  Object.assign(H, { kind: 'hold', own: [{ o: 'u' + gf, s: 1, n: (acctOf(gf) || {}).name }], gf, fd: gf, parent: null, cr: M.t, feeM: monthKey(M.t), hs: [], tier: TIERS.length - 1, tierMax: TIERS.length - 1, start: cap });
+  Object.assign(H, { kind: 'hold', own: [{ o: 'u' + gf, s: 1, n: (acctOf(gf) || {}).name }], gf, fd: gf, parent: null, cr: M.t, feeM: monthKey(M.t), hs: [], tier: HOLD_TOP, tierMax: HOLD_TOP, start: cap });
   return normalizeHolding(H);
 }
 // Migration/Absicherung beim Laden: Holding-Felder ergänzen, Stufe fest auf die höchste (Ordergebühr)
 export function normalizeHolding(H) {
   normalizeAccount(H); H.kind = 'hold'; if (!Array.isArray(H.own)) H.own = []; if (!Array.isArray(H.hs)) H.hs = []; if (!H.lnk) H.lnk = { v: null, b: null };
-  H.tier = H.tierMax = TIERS.length - 1; H.credit = !!H.credit; H.drip = !!H.drip; if (!H.ekq) H.ekq = { t: H.cr || M.t, q: 1 };
+  H.tier = H.tierMax = HOLD_TOP; H.credit = !!H.credit; H.drip = !!H.drip; if (!H.ekq) H.ekq = { t: H.cr || M.t, q: 1 };
   return H;
 }
 // b.parent: Tochter-Holding – Kapital und Gebühr kommen aus der Mutter-Holding, die Hürden gelten für den Geschäftsführer
@@ -239,7 +240,7 @@ export function holdDeposit(A, H, amt) {
   if (!H || H.dead) return 'Diese Holding gibt es nicht mehr.';
   const src = seatOf(A, H); if (!src) return 'Einlegen können nur Gesellschafter.';
   if (isListed(H)) return 'Eine börsennotierte Holding nimmt keine Einlagen an – ihr Kapital kommt über die Aktie.';
-  amt = r2(Number(amt)); if (!(amt >= 1000)) return 'Einlage: mindestens 1.000 €.';
+  amt = r2(Number(amt)); if (!(amt >= 100000)) return 'Einlage: mindestens 100.000 €.';
   if (amt > liquidOf(src) + 1e-6) return `Nicht genug freies Guthaben${src !== A ? ` bei ${src.name}` : ''} (frei ${fmtE(liquidOf(src), 0)}).`;
   if (H.own.length > 1 && !(navOf(H) > 0)) return 'Ohne positives Eigenkapital lässt sich der Anteil nicht bewerten.';
   issue(H, src, amt);
@@ -330,7 +331,7 @@ function payOut(H, amt, label) {
 export function holdWithdraw(A, H, amt) {
   const e = canAct(A, H); if (e) return e; amt = r2(Number(amt));
   if (isListed(H)) return 'Eine börsennotierte Holding schüttet nicht an einzelne Gesellschafter aus – der Wert steckt im Aktienkurs.';
-  if (!(amt >= 1000)) return 'Entnahme: mindestens 1.000 €.';
+  if (!(amt >= 100000)) return 'Entnahme: mindestens 100.000 €.';
   const free = Math.max(0, availCash(H, null, true)); if (amt > free + 1e-6) return `Die Holding hat nur ${fmtE(free, 0)} freies Guthaben. Verkaufe vorher Positionen der Holding.`;
   const nav = navOf(H); if (nav - amt < HOLD.minRun - 1e-6) return `Nach der Entnahme läge das Eigenkapital unter ${fmtE(HOLD.minRun, 0)}. Entnimm höchstens ${fmtE(Math.max(0, nav - HOLD.minRun), 0)} – oder löse die Holding auf.`;
   const r = payOut(H, amt, 'Entnahme');

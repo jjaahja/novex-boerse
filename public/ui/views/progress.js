@@ -73,7 +73,7 @@ function achHTML(A, T) {
   const head = `<div class="ach-head"><div><span class="label">Prestige ${info('prestige')}</span><span class="big" style="font-size:28px">${fmt(pp, 0)}</span><span class="fg2"> · ${esc(rk.name)}</span></div>
     ${nx ? `<div style="flex:1;min-width:160px"><span class="small fg2">Noch ${fmt(nx.min - pp, 0)} Punkte bis „${esc(nx.name)}“</span><div class="meter"><i style="width:${Math.min(100, (pp - rk.min) / (nx.min - rk.min) * 100).toFixed(1)}%"></i></div></div>` : ''}
     <label class="small"><input type="checkbox" data-a="achopen" ${open ? 'checked' : ''}> Nur offene</label></div>
-    <p class="note" style="margin:4px 0 10px">Bronze 10 · Silber 25 · Gold 60 · Platin 150 · Diamant 400 Punkte. Prämien (250 €–2.500 € bzw. bisherige Beträge) zahlt die Zentralbank einmal aus, solange ihre Reserve reicht; Platin und Diamant zählen nur für das Prestige.</p>`;
+    <p class="note" style="margin:4px 0 10px">Bronze 10 · Silber 25 · Gold 60 · Platin 150 · Diamant 400 Punkte. Prämien (25.000 €–250.000 € bzw. bisherige Beträge) zahlt die Zentralbank einmal aus, solange ihre Reserve reicht; Platin und Diamant zählen nur für das Prestige.</p>`;
   const cats = E.ACH_CATS.map(([c, name]) => {
     const steps = P.filter(p => p.s.cat === c && (!open || p.next)), ones = E.ACH_ONE.filter(o => o.cat === c && (!open || !A.ach[o.id]));
     if (!steps.length && !ones.length) return '';

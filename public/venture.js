@@ -947,7 +947,7 @@ function launch(A, v, it, a, reacts, auto) {
 /* ---------- Launch-Tipp: Gründer kündigt einen Launch anderen Startup-Spielern an, sie shorten den Ziel-Rivalen, der Gründer bekommt einen Anteil am Gewinn ---------- */
 // Der Short ist ein einfacher Differenzkontrakt: Gewinn = Einsatz × (1 − Kurs beim Schließen / Einstiegskurs), Verlust höchstens der Einsatz.
 // Abrechnung automatisch beim Launch (nach dem Kursrutsch), vorher jederzeit per Hand; ohne Launch nach spätestens TIP.max Tagen.
-export const TIP = { sh: [0.1, 0.2, 0.3], min: 1000, frac: 0.1, cap: 500000, cpl: 12, max: 10, keep: 14 };
+export const TIP = { sh: [0.1, 0.2, 0.3], min: 100000, frac: 0.1, cap: 50000000, cpl: 12, max: 10, keep: 14 };
 const tipKey = (A, it) => `${A.uid}-${it.id}`;
 const accOf = uid => { for (const B of ENV.accounts()) if (B.uid === uid) return B; return null; };
 const tipPeers = A => ENV.accounts().filter(B => B.uid !== A.uid && B.venture && live(B));

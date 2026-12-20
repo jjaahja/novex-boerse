@@ -77,7 +77,7 @@ export class Exchange extends DurableObject {
   cfg() {
     const e = this.env;
     const o = this.adm || {}, v = (k, d) => o[k] !== undefined && o[k] !== null ? o[k] : d;
-    return { start: v('start', num(e.START_CAPITAL, 10000)), reserve: num(e.BANK_RESERVE, 1000000), bonus: v('bonus', num(e.DAILY_BONUS, 250)), relief: v('relief', num(e.RELIEF_AMOUNT, 2000)), maxUsers: v('maxUsers', num(e.MAX_USERS, 30)), leagueShare: Math.min(0.2, num(e.LEAGUE_SHARE, 0.01)), reg: o.reg !== false, invite: String(o.invite || e.INVITE_CODE || '').trim() };
+    return { start: v('start', num(e.START_CAPITAL, 1000000)), reserve: num(e.BANK_RESERVE, 100000000), bonus: v('bonus', num(e.DAILY_BONUS, 25000)), relief: v('relief', num(e.RELIEF_AMOUNT, 200000)), maxUsers: v('maxUsers', num(e.MAX_USERS, 30)), leagueShare: Math.min(0.2, v('leagueShare', num(e.LEAGUE_SHARE, 0.01))), reg: o.reg !== false, invite: String(o.invite || e.INVITE_CODE || '').trim() };
   }
 
   /* ---------- Nutzung & Drosselung ---------- */
@@ -119,7 +119,7 @@ export class Exchange extends DurableObject {
     try { this.admlog = JSON.parse(get('admlog') || '[]'); } catch { this.admlog = []; }
     const cfg = this.cfg(), b = get('bank');
     if (b) this.bank = JSON.parse(b);
-    else { this.bank = { initial: cfg.reserve, reserve: cfg.reserve, escrow: 0, minted: 0, paid: 0, fees: 0, lux: Object.fromEntries(E.LUX.map(i => [i.id, i.supply])), league: [] }; this.bankDirty = true; }
+    else { this.bank = { mig: 1, initial: cfg.reserve, reserve: cfg.reserve, escrow: 0, minted: 0, paid: 0, fees: 0, lux: Object.fromEntries(E.LUX.map(i => [i.id, i.supply])), league: [] }; this.bankDirty = true; }
     for (const it of E.LUX) if (this.bank.lux[it.id] === undefined) { this.bank.lux[it.id] = it.supply; this.bankDirty = true; }
     for (const r of s.exec('SELECT uid, v FROM accounts').toArray()) { try { this.accts.set(r.uid, E.normalizeAccount(JSON.parse(r.v))); } catch { } }
     for (const r of s.exec('SELECT id, v FROM holdings').toArray()) { try { const H = E.normalizeHolding(JSON.parse(r.v)); H.hid = r.id; H.uid = 'h' + r.id; this.holds.set(r.id, H); } catch { } this.hseq = Math.max(this.hseq, r.id); }
@@ -135,14 +135,19 @@ export class Exchange extends DurableObject {
       fee: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
       event: (A, type, data) => this.onEvent(A, type, data),
       week: w => this.settleLeague(w),
-      pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false), // Zinsen aus der Reserve (Rendite, keine Einzahlung)
+      pay: (A, amt, cat, label) => this.credit(A, amt, label, cat, false, true), // Zinsen und Creator-Einkommen: Geldschöpfung (bank.minted), NICHT aus der Reserve – sonst leert ein reicher Spieler sie mit einem Zinslauf
       reward: (A, amt, label) => this.credit(A, amt, label, 'prize', true), // Prämie aus der Reserve (z. B. Wochen-Challenge) – zählt nicht als Rendite
       collect: amt => { if (amt > 0) { this.bank.reserve += amt; this.bank.fees += amt; this.bankDirty = true; } },
       loss: amt => { if (amt > 0) { this.bank.reserve -= amt; this.bank.losses = (this.bank.losses || 0) + amt; this.bankDirty = true; } }, // Ausfall einer insolventen Holding trägt die Reserve
       acct: uid => this.accts.get(uid),
       reserve: () => this.bank.reserve,
+      bankroll: () => this.bankroll(), // Casino: Bankroll des Hauses folgt dem Gesamtvermögen der Spieler
       house: d => { const c = this.bank.cas || (this.bank.cas = { tot: 0, day: 0, dk: 0 }), dk = Math.floor(Date.now() / DAY); if (c.dk !== dk) { c.dk = dk; c.day = 0; } this.bank.reserve += d; c.tot = E.r2(c.tot + d); c.day = E.r2(c.day + d); this.bankDirty = true; } // Casino: Haus gegen Spieler
     });
+    // Einmalige Geld-Migration ×100 (public/scale.js, versioniert): Zentralbank, Markt (Duell-Treuhand), Konten und Holdings
+    if (E.migrateBank(this.bank)) this.bankDirty = true; if (E.migrateMarket()) this.hotDirty = true;
+    for (const A of this.accts.values()) if (E.migrateAccount(A)) this.dirty.add(A.uid);
+    for (const H of this.holds.values()) if (E.migrateAccount(H)) this.hdirty.add(H.hid);
     for (const A of this.accts.values()) if (A.cas && A.cas.es > 0 && E.casRecover(A)) this.dirty.add(A.uid); // Tische leben nur im Speicher: offene Einsätze nach Neustart erstatten
     for (const A of this.accts.values()) { try { if (A.venture && E.blRepair(A.venture)) this.dirty.add(A.uid); if (A.venture && E.atkFlush(A)) this.dirty.add(A.uid); if (A.pu && !A.pu.cv && E.pulseComp(A)) this.dirty.add(A.uid); } catch { } } // einmalige Backlog-Reparatur gleich beim Laden
     this.advance();
@@ -281,7 +286,13 @@ export class Exchange extends DurableObject {
 
   /* ---------- Zentralbank & Ökonomie ---------- */
   scarcity() { return Math.max(0, Math.min(1, this.bank.reserve / this.bank.initial)); }
-  bonusAmount(streak) { return E.r2(Math.min(this.bank.reserve, this.cfg().bonus * this.scarcity() * (1 + 0.15 * (Math.min(streak, 7) - 1)))); }
+  // Der Tagesbonus wächst mit dem Medianvermögen der Spieler (Wurzel, höchstens ×10): wachsen alle, wächst auch die Prämie – bleibt aber durch Reserve und Knappheit begrenzt
+  growth() { const med = E.M.wt && E.M.wt.med || 0; return Math.min(10, Math.max(1, Math.sqrt(med / Math.max(1, this.cfg().start)))); }
+  bonusAmount(streak) { return E.r2(Math.min(this.bank.reserve, this.cfg().bonus * this.growth() * this.scarcity() * (1 + 0.15 * (Math.min(streak, 7) - 1)))); }
+  bankroll() {
+    const n = Date.now(); if (!this._bw || n - this._bw.t > 120000) { let s = 0; for (const A of this.accts.values()) s += Math.max(0, E.totals(A).total); this._bw = { t: n, s }; }
+    return Math.max(Math.max(0, this.bank.reserve) * E.CASINO.resv, this._bw.s * E.CASINO.bankW);
+  }
   publicBank() {
     const b = this.bank, cfg = this.cfg();
     let cash = 0; for (const A of this.accts.values()) cash += A.cash;
@@ -292,9 +303,9 @@ export class Exchange extends DurableObject {
     if (A.kind === 'hold') { E.pushNf(A, msg, tone, k); this.hdirty.add(A.hid); const G = this.accts.get(A.gf); if (G) this.note(G, `${A.name}: ${msg}`, tone, k); return; } // Holding: Verlauf in der Holding, Meldung an den Geschäftsführer
     if (this.acting !== A.uid) E.pushNf(A, msg, tone, k); const l = this.inbox.get(A.uid) || []; l.push({ msg, tone: tone || '', k, nf: this.acting !== A.uid ? 1 : 0 }); if (l.length > 12) l.splice(0, l.length - 12); this.inbox.set(A.uid, l); this.dirty.add(A.uid); }
   // Auszahlung aus der Reserve. flow = true: Prämie (Einzahlung, zählt nicht als Rendite); false: Zinsen (Rendite)
-  credit(A, amt, label, cat = 'prize', flow = true) {
-    amt = E.r2(Math.min(amt, this.bank.reserve)); if (!(amt > 0)) return 0;
-    this.bank.reserve -= amt; this.bank.paid += amt; this.bankDirty = true;
+  credit(A, amt, label, cat = 'prize', flow = true, mint = false) {
+    amt = E.r2(mint ? amt : Math.min(amt, this.bank.reserve)); if (!(amt > 0)) return 0;
+    if (mint) this.bank.minted += amt; else { this.bank.reserve -= amt; this.bank.paid += amt; } this.bankDirty = true; // mint: neu geschaffenes Geld (Zinsen), Reserve bleibt unberührt
     A.cash += amt; E.book(A, cat, amt, label);
     if (flow) { A.week.flow += amt; E.extFlow(A, amt); }
     A.hist.unshift({ t: E.M.t, id: '', nm: label, side: cat === 'int' ? 'Zinsen' : 'Gutschrift', q: 1, px: amt, amt, fee: 0, pnl: null }); if (A.hist.length > 300) A.hist.length = 300;
@@ -330,7 +341,7 @@ export class Exchange extends DurableObject {
     if (type === 'fx') this.award(A, 'fx');
     if (type === 'equity') { // nur Verlaufspunkt: später gesammelt speichern; Faktor-Zertifikate ändern ihren Wert laufend → Konto mitschicken
       if (A.derivs.some(p => p.kind === 'fac')) this.dirty.add(A.uid); else this.lazy.add(A.uid);
-      if (E.totals(A).total >= 1e6) this.award(A, 'million');
+      if (E.totals(A).total >= 1e8) this.award(A, 'million');
     }
   }
   settleLeague(weekKey) {
@@ -384,7 +395,7 @@ export class Exchange extends DurableObject {
     }
     if (b.type === 'relief') {
       const T = E.totals(A).total;
-      if (T >= 1000) return 'Insolvenzhilfe gibt es nur bei einem Gesamtvermögen unter 1.000 €.';
+      if (T >= 100000) return 'Insolvenzhilfe gibt es nur bei einem Gesamtvermögen unter 100.000 €.';
       if (A.derivs.length) return 'Schließe zuerst alle Hebelpositionen.';
       if (M.t - (A.reliefT || 0) < 7 * DAY) return 'Insolvenzhilfe gibt es höchstens einmal pro Woche.';
       if (!this.credit(A, cfg.relief, 'Insolvenzhilfe')) return 'Die Zentralbank ist leer.';
@@ -467,7 +478,7 @@ export class Exchange extends DurableObject {
       this.touched = true; return ok(`${nm}: ${t === 'hins' ? 'Insolvenz eingeleitet' : 'zwangsweise aufgelöst'}`);
     }
     if (t === 'users') return json({ users: this.sql.exec('SELECT id, name, created FROM users ORDER BY id').toArray().map(r => this.playerInfo(r)), usage: this.usageInfo() });
-    if (t === 'meta') return json({ cfg: this.cfg(), env: { start: num(this.env.START_CAPITAL, 10000), bonus: num(this.env.DAILY_BONUS, 250), relief: num(this.env.RELIEF_AMOUNT, 2000), maxUsers: num(this.env.MAX_USERS, 30) }, ann: this.adm.ann || null, regimes: E.REGIME_LIST(), crises: E.CRISIS_LIST(), vfields: E.VFIELDS, sliders: E.SLIDERS, halt: !!M.halt, lz: M.lz, reg: M.reg });
+    if (t === 'meta') return json({ cfg: Object.assign(this.cfg(), { reserve: this.bank.reserve }), env: { start: num(this.env.START_CAPITAL, 1000000), bonus: num(this.env.DAILY_BONUS, 25000), relief: num(this.env.RELIEF_AMOUNT, 200000), maxUsers: num(this.env.MAX_USERS, 30), reserve: num(this.env.BANK_RESERVE, 100000000), leagueShare: num(this.env.LEAGUE_SHARE, 0.01) }, wt: E.M.wt || null, ann: this.adm.ann || null, regimes: E.REGIME_LIST(), crises: E.CRISIS_LIST(), vfields: E.VFIELDS, sliders: E.SLIDERS, halt: !!M.halt, lz: M.lz, reg: M.reg });
     if (t === 'ventures') { // Startup-Monitor: alle Spieler-Startups mit Verlauf (nur lesen)
       const list = [];
       for (const V of this.accts.values()) {
@@ -487,10 +498,13 @@ export class Exchange extends DurableObject {
     // Einstellungen & Ankündigung
     if (t === 'cfg') {
       const ch = [];
-      for (const k of ['start', 'bonus', 'relief', 'maxUsers']) if (b[k] !== undefined) { if (b[k] === null || b[k] === '') { delete this.adm[k]; ch.push(k + '=Standard'); continue; } const v = n(b[k]); if (!(v >= 0 && v <= (k === 'maxUsers' ? 10000 : 1e9))) return bad(`Ungültiger Wert für ${k}.`); this.adm[k] = k === 'maxUsers' ? Math.round(v) : v; ch.push(`${k}=${v}`); }
+      for (const k of ['start', 'bonus', 'relief', 'maxUsers']) if (b[k] !== undefined) { if (b[k] === null || b[k] === '') { delete this.adm[k]; ch.push(k + '=Standard'); continue; } const v = n(b[k]); if (!(v >= 0 && v <= (k === 'maxUsers' ? 10000 : ADM_CASH_MAX))) return bad(`Ungültiger Wert für ${k}.`); this.adm[k] = k === 'maxUsers' ? Math.round(v) : v; ch.push(`${k}=${v}`); }
+      // Zentralbank-Reserve und Ligapool: Reserve wird sofort gesetzt (und als Bezugsgröße für die Knappheit übernommen), Ligaanteil = Anteil der Reserve je Woche
+      if (b.reserve !== undefined && b.reserve !== null && b.reserve !== '') { const v = n(b.reserve); if (!(v >= 0 && v <= ADM_CASH_MAX)) return bad('Ungültiger Wert für die Reserve.'); this.bank.reserve = v; this.bank.initial = Math.max(1, v); this.bankDirty = true; ch.push(`Reserve=${v}`); }
+      if (b.leagueShare !== undefined) { if (b.leagueShare === null || b.leagueShare === '') { delete this.adm.leagueShare; ch.push('Ligaanteil=Standard'); } else { const v = n(b.leagueShare); if (!(v >= 0 && v <= 0.2)) return bad('Ligaanteil: 0 bis 0,2 (20 % der Reserve).'); this.adm.leagueShare = v; ch.push(`Ligaanteil=${v}`); } }
       if (b.reg !== undefined) { this.adm.reg = !!b.reg; ch.push('Registrierung ' + (b.reg ? 'offen' : 'geschlossen')); }
       if (b.invite !== undefined) { const c = String(b.invite || '').trim().slice(0, 60); if (c) this.adm.invite = c; else delete this.adm.invite; ch.push('Einladungscode ' + (c ? 'geändert' : 'zurückgesetzt')); }
-      this.admDirty = true; return ok('Einstellungen: ' + (ch.join(', ') || 'keine Änderung'), { cfg: this.cfg() });
+      this.admDirty = true; return ok('Einstellungen: ' + (ch.join(', ') || 'keine Änderung'), { cfg: Object.assign(this.cfg(), { reserve: this.bank.reserve }) });
     }
     if (t === 'ann') {
       const txt = String(b.txt || '').trim().slice(0, 300), h = Math.min(24 * 14, Math.max(1, n(b.hours) || 24));

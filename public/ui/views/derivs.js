@@ -58,7 +58,7 @@ function form(fixed) {
     <label class="field"><span>Sicherheit (Margin)</span><input class="inp" id="dv-margin" inputmode="decimal" autocomplete="off" value="${esc(d.margin)}"></label></div>
     <div class="row2"><label class="field"><span>Stop-Loss (optional)</span><input class="inp" id="dv-sl" inputmode="decimal" autocomplete="off"></label><label class="field"><span>Take-Profit (optional)</span><input class="inp" id="dv-tp" inputmode="decimal" autocomplete="off"></label></div>`;
   return `${und}<div class="seg" role="tablist" aria-label="Produkt">${KINDS.map(k => `<button data-a="dvkind" data-v="${k[0]}" class="${d.kind === k[0] ? 'on' : ''}" ${k[0] === 'opt' && !L.opt ? 'title="Braucht die Derivate-Lizenz"' : ''}>${k[1]}</button>`).join('')}</div>
-    ${body}<div id="dv-iss" class="stack" style="gap:6px"></div><div class="chips">${[['100', '100 €'], ['500', '500 €'], ['1000', '1.000 €'], ['5000', '5.000 €'], ['max', 'Alles']].map(c => `<button class="chip" data-a="dvamt" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
+    ${body}<div id="dv-iss" class="stack" style="gap:6px"></div><div class="chips">${[['10000', '10.000 €'], ['100000', '100.000 €'], ['1000000', '1 Mio. €'], ['5000000', '5 Mio. €'], ['max', 'Alles']].map(c => `<button class="chip" data-a="dvamt" data-v="${c[0]}">${c[1]}</button>`).join('')}</div>
     <div class="lines" id="dv-est"></div>
     <button class="btn full" data-a="dvreview">Prüfen</button>
     ${(S.A.lic || 0) < 2 ? `<p class="note">Deine Lizenz: ${esc(L.name)}. Höhere Hebel und Optionsscheine schaltest du unter <button class="link" data-go="fortschritt">Fortschritt</button> frei.</p>` : ''}`;

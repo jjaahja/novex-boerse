@@ -9,10 +9,10 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Exchange"] }],
   "observability": { "enabled": true },
   "vars": {
-    "START_CAPITAL": "10000",    // Startkapital je neuem Konto (€)
-    "BANK_RESERVE": "1000000",   // Feste Reserve der Zentralbank für alle Prämien (€)
-    "DAILY_BONUS": "250",        // Tagesbonus bei voller Reserve (€)
-    "RELIEF_AMOUNT": "2000",     // Insolvenzhilfe (€)
+    "START_CAPITAL": "1000000",  // Startkapital je neuem Konto (€)
+    "BANK_RESERVE": "100000000", // Anfangsreserve der Zentralbank für Prämien (€); Zinsen kommen nicht mehr aus der Reserve
+    "DAILY_BONUS": "25000",      // Tagesbonus bei voller Reserve (€)
+    "RELIEF_AMOUNT": "200000",    // Insolvenzhilfe (€)
     "MAX_USERS": "30",           // Maximale Spielerzahl
     "LEAGUE_SHARE": "0.01",      // Anteil der Reserve als wöchentliches Preisgeld
     "ADMIN_USER": "JJC"          // Spielername mit Zugang zur Admin-Konsole

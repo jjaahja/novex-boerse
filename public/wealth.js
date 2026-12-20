@@ -14,7 +14,11 @@ export const TIER_REQ = {
   6: A => listed(A) || !!A.bk,
   7: A => lw(A) >= 3 && !!A.pu && A.pu.cred >= 60,
   8: A => (A.hof || 0) >= 1 || (A.duelW || 0) >= 10,
-  9: A => listed(A) && !!A.bk && lw(A) >= 10
+  9: A => listed(A) && !!A.bk && lw(A) >= 10,
+  10: A => Object.keys(A.ach || {}).length >= 40 && lw(A) >= 10,
+  11: A => listed(A) && !!A.bk && (A.hof || 0) >= 2,
+  12: A => listed(A) && !!A.bk && Object.keys(A.ach || {}).length >= 60,
+  13: A => (A.hof || 0) >= 5 && lw(A) >= 20 && Object.keys(A.ach || {}).length >= 70
 };
 export const tierReq = (A, i) => !TIER_REQ[i] || !A || TIER_REQ[i](A);
 export const tierOf = (T, A) => { let t = 0; TIERS.forEach((x, i) => { if (T >= x.min) t = i; }); if (A) for (let i = 5; i <= t; i++) if (!tierReq(A, i)) { t = i - 1; break; } return t; }; // jede Stufe ab 5 verlangt auch die Meilensteine aller Stufen darunter
@@ -79,10 +83,10 @@ hook('mark', (A, T) => {
   const has = k => A.ach && A.ach[k];
   for (const id in A.pos) {
     const x = I(id), p = A.pos[id];
-    if (!has('tenbagger') && p.cost >= 100 && posValue(id, p) >= 10 * p.cost) ENV.event(A, 'tenbagger', { id });
+    if (!has('tenbagger') && p.cost >= 10000 && posValue(id, p) >= 10 * p.cost) ENV.event(A, 'tenbagger', { id });
     if (!has('owner') && x.cls === 'stock' && p.qty / x.shares >= 0.01) ENV.event(A, 'owner', { id });
   }
-  if (!has('passive100') && (A.agg.div || 0) + (A.agg.int || 0) + (A.agg.cpn || 0) >= 100) ENV.event(A, 'passive100');
+  if (!has('passive100') && (A.agg.div || 0) + (A.agg.int || 0) + (A.agg.cpn || 0) >= 10000) ENV.event(A, 'passive100');
 });
 
 /* ---------- Aktionen ---------- */
@@ -90,7 +94,7 @@ export function setDrip(A, on) { A.drip = !!on; ENV.dirty(A); return null; }
 export function addPlan(A, b) {
   const x = M.inst[b.iid];
   if (!x || !((isTradable(x) && x.cls !== 'bond') || x.cls === 'fund')) return 'Sparpläne gibt es für Aktien, ETFs und Fonds.';
-  if (!okNum(b.amt, 10, 1e7)) return 'Sparrate: mindestens 10 €.';
+  if (!okNum(b.amt, 100, 1e9)) return 'Sparrate: mindestens 100 €.';
   if (b.freq !== 'w' && b.freq !== 'm') return 'Ungültiger Rhythmus.';
   const day = Number(b.day); if (b.freq === 'w' ? !(day >= 1 && day <= 5) : !(day >= 1 && day <= 28)) return 'Ungültiger Ausführungstag.';
   if (A.plans.length >= 10) return 'Maximal 10 Sparpläne.';
@@ -101,7 +105,7 @@ export function delPlan(A, id) { const i = A.plans.findIndex(p => p.id === id); 
 export const depositRate = months => (M.lz === undefined ? M.r : M.lz) + (DEPOSIT_PREMIUM[months] || 0);
 export function openDeposit(A, months, amt) {
   if (!TIERS[A.tierMax || 0].terms.includes(months)) return `Festgeld über ${months} Monate wird ab der Stufe „Aktiver Trader“ freigeschaltet.`;
-  if (!okNum(amt, 1000, 1e10)) return 'Festgeld ab 1.000 €.';
+  if (!okNum(amt, 100000, 1e12)) return 'Festgeld ab 100.000 €.';
   if (amt > availCash(A, undefined, true) + 1e-6) return `Nicht genug freies Guthaben (verfügbar ${fmtE(availCash(A, undefined, true))}).`;
   if (A.deps.length >= 10) return 'Maximal 10 Festgeld-Anlagen.';
   const d = new Date(M.t), end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, d.getUTCDate(), 8, 0);
@@ -118,7 +122,7 @@ export function quoteExchange(from, to, amt) {
 export function exchange(A, from, to, amt) {
   if (!M.isOpen) return 'Währungen tauschst du zu Börsenzeiten (täglich 08:00–22:00).';
   if (!((from === 'EUR' && CCYS.includes(to)) || (to === 'EUR' && CCYS.includes(from)))) return 'Getauscht wird zwischen Euro und USD, CHF oder GBP.';
-  if (!okNum(amt, 10, 1e12)) return 'Mindestbetrag: 10.';
+  if (!okNum(amt, 1000, 1e14)) return 'Mindestbetrag: 1.000.';
   const q = quoteExchange(from, to, amt); if (!q) return 'Kein Kurs verfügbar.';
   if (from === 'EUR') { if (amt > availCash(A, undefined, true) + 1e-6) return `Nicht genug Euro-Guthaben (verfügbar ${fmtE(availCash(A, undefined, true))}).`; A.cash -= amt; A.fxc[to] += q.got; A.fxCost[to] += amt; }
   else {
