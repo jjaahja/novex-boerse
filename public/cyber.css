@@ -1,0 +1,35 @@
+/* NOVEX – Cyber Ops Styles (Clean Neobroker / Linear War-Room) */
+:root { --sys-cyber: #3b526b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sys-cyber: #8cb2d8; } }
+:root[data-theme="dark"] { --sys-cyber: #8cb2d8; }
+[data-sys="cyber"] { --sys: var(--sys-cyber); }
+:root[data-zone="cyber"] { --zone: var(--sys-cyber); }
+
+.cy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.cy-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cy-card.hi { border-color: var(--sys-cyber); background: color-mix(in srgb, var(--sys-cyber) 5%, var(--bg)); }
+.cy-card.warn { border-color: var(--warn); background: var(--warnbg); }
+.cy-card.dn { border-color: var(--dn); background: var(--dnbg); }
+.cy-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cy-badge { font: 600 11px/1 var(--fn); padding: 3px 7px; border-radius: 6px; letter-spacing: .04em; background: var(--bg2); color: var(--fg2); border: 1px solid var(--line2); }
+.cy-badge.t-senior { color: var(--sys-bank); border-color: var(--sys-bank); }
+.cy-badge.t-principal { color: var(--sys-ven); border-color: var(--sys-ven); }
+.cy-badge.t-mythic { color: var(--warn); border-color: var(--warn); background: var(--warnbg); }
+.cy-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 12px; }
+.cy-bar { display: flex; align-items: center; gap: 6px; }
+.cy-bar span { color: var(--fg2); min-width: 44px; }
+.cy-bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--bg2); overflow: hidden; position: relative; }
+.cy-bar i b { display: block; height: 100%; background: var(--sys-cyber); border-radius: 3px; }
+.cy-break { display: grid; gap: 4px; font-size: 13px; padding: 10px 12px; border-radius: 10px; background: var(--bg2); }
+.cy-break > div { display: flex; justify-content: space-between; gap: 8px; }
+.cy-mg-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 420px; margin: 0 auto; width: 100%; }
+.cy-node { aspect-ratio: 1; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); font: 600 13px/1 var(--fn); display: grid; place-items: center; cursor: pointer; transition: transform .08s, background .15s, border-color .15s; }
+.cy-node:active { transform: scale(.94); }
+.cy-node.tgt { border-color: var(--sys-cyber); color: var(--fg); }
+.cy-node.next { background: var(--sys-cyber); color: #fff; border-color: var(--sys-cyber); }
+.cy-node.done { background: var(--upbg); border-color: var(--up); color: var(--up); }
+.cy-node.trc { background: var(--dnbg); border-color: var(--dn); color: var(--dn); }
+.cy-seq { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; font: 600 13px var(--fn); }
+.cy-seq span { padding: 4px 9px; border-radius: 7px; border: 1px solid var(--line2); background: var(--bg2); }
+.cy-seq span.on { background: var(--sys-cyber); color: #fff; border-color: var(--sys-cyber); }
+.cy-seq span.ok { background: var(--upbg); color: var(--up); border-color: var(--up); }
