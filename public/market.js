@@ -29,3 +29,4 @@ export * from './corp.js';
 export * from './casino.js';
 export * from './short.js';
 export * from './holding.js';
+export * from './p3.js';
