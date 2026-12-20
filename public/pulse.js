@@ -23,13 +23,14 @@ export const FAME = [
 ];
 export const fameTier = fol => FAME.reduce((t, f, i) => fol >= f.min ? i : t, 0);
 export function fameProgress(fol) { const t = fameTier(fol), a = FAME[t].min, b = FAME[t + 1] ? FAME[t + 1].min : null; return b ? clamp((Math.log10(fol + 1) - Math.log10(a + 1)) / (Math.log10(b + 1) - Math.log10(a + 1)), 0, 1) : 1; }
-export const BADGE = { bank: 'Bank-Research', player: 'Spieler', trader: 'Trader', whale: 'Fonds', retail: 'Retail', media: 'Medien', ceo: 'CEO / Analyst', hater: 'Parodie', short: 'Short-Seller' };
+export const BADGE = { bank: 'Bank-Research', player: 'Spieler', trader: 'Trader', whale: 'Fonds', retail: 'Retail', media: 'Medien', ceo: 'CEO / Analyst', hater: 'Parodie', short: 'Short-Seller', cyber: 'Cyber-Alert' };
 export const NPCS = {
   nord: { nm: 'Nordlicht Capital', h: 'nordlicht_cap', b: 'whale', fol: 210000 }, helv: { nm: 'Helvetia Global Fund', h: 'helvetia_gf', b: 'whale', fol: 340000 },
   kev: { nm: 'Kevin | Diamond Hands', h: 'tothemoon_kev', b: 'retail', fol: 2400 }, lisa: { nm: 'Lisa Lombard', h: 'lisa_tradet', b: 'retail', fol: 5100 }, didi: { nm: 'Dividenden-Didi', h: 'divididi', b: 'retail', fol: 1800 },
   tick: { nm: 'Börsenticker Breaking', h: 'ticker_breaking', b: 'media', fol: 900000 }, blick: { nm: 'FinanzBlick', h: 'finanzblick', b: 'media', fol: 450000 },
   petra: { nm: 'Dr. Petra Brandt · Research', h: 'petra_research', b: 'ceo', fol: 64000 },
-  hate: { nm: 'Not Financial Advice 🤡', h: 'nfa_parodie', b: 'hater', fol: 12000 }, shorty: { nm: 'Grizzly Research', h: 'grizzly_short', b: 'short', fol: 150000 }
+  hate: { nm: 'Not Financial Advice 🤡', h: 'nfa_parodie', b: 'hater', fol: 12000 }, shorty: { nm: 'Grizzly Research', h: 'grizzly_short', b: 'short', fol: 150000 },
+  cyalert: { nm: 'CyberWatch Alert', h: 'cyberwatch_ops', b: 'cyber', fol: 185000 }
 };
 // Persistente Sim-Trader (Rivalen und Top-Trader, denen man folgen kann)
 export const TRADERS = {
@@ -78,6 +79,7 @@ function state() {
     for (const k in NPCS) { const n = NPCS[k]; P.acc[k] = { id: k, h: n.h, nm: n.nm, b: n.b, fol: n.fol, f: {}, cr: 60, hit: 0, tot: 0, u: 1 }; }
     const st = byCls('stock'); for (const k in TRADERS) { const t = TRADERS[k]; P.acc['tr:' + k] = { id: 'tr:' + k, h: t.h, nm: t.nm, b: 'trader', st: t.st, fol: t.fol, f: {}, cr: 55 + Math.round(Math.random() * 15), hit: 6 + Math.round(Math.random() * 6), tot: 12, top: st.length ? pick(st).id : null, su: t.su, calls: [], u: 1 }; }
   }
+  if (!P.acc.cyalert) { const n = NPCS.cyalert; P.acc.cyalert = { id: 'cyalert', h: n.h, nm: n.nm, b: n.b, fol: n.fol, f: {}, cr: 72, hit: 0, tot: 0, u: 1 }; }
   return P;
 }
 const bump = o => { const P = state(); o.u = ++P.useq; return o; };
@@ -163,8 +165,6 @@ function evalCall(A, c, x, px, exit) {
 // Absicht per Hebelprodukt/Derivat eingelöst? (neue Position auf den Basiswert in angekündigter Richtung seit dem Post)
 const derivIntent = (A, c) => (A.derivs || []).some(p => p.und === c.id && p.t >= c.t && p.t - c.t <= PULSE.intentDays * DAY && (p.dir !== undefined ? Math.sign(p.dir) || 1 : p.cp === 'P' || p.cp === 'put' ? -1 : 1) === c.it);
 // Nachvergütung (einmalig, beim Server-Start): alte Calls ohne Zeitraum nach den neuen Regeln nachrechnen, nur Gutschriften.
-// 1) Verkauf bei richtigem Call (frühestens 12 Std. nach dem Post) galt als Pump & Dump → jetzt Ausstieg im Handelszeitraum (+6 statt −25 und der alten 5-Tage-Wertung)
-// 2) Angekündigte Order per Hebelprodukt/Derivat ausgeführt, aber als leer gewertet → −8 zurück, +3 für die eingelöste Ankündigung
 const dirOfHist = (h, x) => h.nm === x.name ? (h.side === 'Verkauf' ? -1 : 1) : h.side !== 'Kauf' ? 0 : /Short|Put/.test(h.nm) ? -1 : 1;
 export function pulseComp(A) {
   const P = A.pu; if (!P || P.cv) return false; P.cv = 1; let tot = 0; const names = new Set(), hist = A.hist || [];
@@ -281,6 +281,18 @@ export function bankPost(A, nm, tx, id, s) {
   S.acc[k] = bump(Object.assign(S.acc[k] || { f: {}, hit: 0, tot: 0 }, { id: k, h: nm.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 18) + '_research', nm: nm + ' Research', b: 'bank', fol: Math.round(20000 + (pu(A).fol || 0) * 0.5), cr: 60 }));
   const x = id ? I(id) : null; return newPost({ a: k, nm: S.acc[k].nm, h: S.acc[k].h, b: 'bank', id, s, tx, p0: x ? x.price : null, nl: Math.round(30 + Math.random() * 200), nd: Math.round(Math.random() * 20) });
 }
+export function cyberPost(tx, o = {}) {
+  const S = state();
+  if (!S.acc.cyalert) { const n = NPCS.cyalert; S.acc.cyalert = bump({ id: 'cyalert', h: n.h, nm: n.nm, b: n.b, fol: n.fol, f: {}, cr: 72, hit: 0, tot: 0 }); }
+  return npcPost('cyalert', String(tx || '').slice(0, PULSE.len), Object.assign({ lk: 140 }, o));
+}
+export function cyberRepAdj(A, d, why) {
+  if (!A || A.kind === 'hold') return;
+  credAdj(A, d, why, true);
+  if (d < 0) addFol(A, -Math.round((pu(A).fol || 0) * Math.min(0.12, Math.abs(d) * 0.008)), why);
+  else if (d > 0) addFol(A, Math.round(40 + (pu(A).fol || 0) * 0.01), why);
+  syncAcc(A);
+}
 
 /* ---------- Interaktionen ---------- */
 const own = (A, p) => p && p.a === 'u' + A.uid;
@@ -322,7 +334,7 @@ export function pulseEdit(A, b) {
   const tx = String(b.tx || '').replace(/\s+/g, ' ').trim().slice(0, PULSE.len), s = p.id && [-1, 0, 1].includes(Number(b.s)) ? Number(b.s) : p.s; if (tx.length < 3) return 'Bitte einen Text eingeben.';
   const x = p.id ? I(p.id) : null, moved = x && p.p0 ? Math.abs(x.price / p.p0 - 1) : 0, grace = M.t - p.t < PULSE.grace && moved < 0.03;
   if (!grace && p.ed === undefined) p.ed = p.tx;
-  if (s !== p.s && !grace) credAdj(A, -5, `Haltung zu ${x ? x.name : 'einem Call'} nachträglich gedreht`); // Haltung nachträglich drehen: keine rückwirkende Belohnung (der Call bleibt mit alter Haltung gewertet)
+  if (s !== p.s && !grace) credAdj(A, -5, `Haltung zu ${x ? x.name : 'einem Call'} nachträglich gedreht`);
   p.tx = tx; p.s = s; bump(p); ENV.dirty(A); return null;
 }
 // Moderation (nur Admin, über adminMarket): Text eines beliebigen Beitrags ändern oder ihn entfernen. Geht per Pulse-Delta an alle Clients
@@ -370,8 +382,8 @@ hook('trade', (A, x, side, qty, px, amt) => {
     if (dir === c.s || age > hzOf(c) * DAY) continue;
     const moved = c.s * (px / c.p0 - 1), big = c.s > 0 ? c.q0 > 0 && qty >= 0.3 * c.q0 : amt >= 0.01 * netWorth(A);
     if (!big) continue;
-    if (age < dumpWin(c)) { if (!c.dump && c.cw >= 0.15 && moved > 0.005) dumped(A, x, c, amt * moved); continue; } // sehr schnell gegen die eigene These: Pump & Dump
-    evalCall(A, c, x, px, true); ch = 1; // Ausstieg im eigenen Handelszeitraum: Call zum Ausführungskurs werten
+    if (age < dumpWin(c)) { if (!c.dump && c.cw >= 0.15 && moved > 0.005) dumped(A, x, c, amt * moved); continue; }
+    evalCall(A, c, x, px, true); ch = 1;
   }
   if (ch) syncAcc(A);
 });
@@ -401,10 +413,10 @@ hook('open', () => {
       if (c.it && !c.ful && !c.ex && M.t - c.t > PULSE.intentDays * DAY) { c.ex = 1; credAdj(A, -8, `Angekündigte ${c.it > 0 ? 'Kauf' : 'Verkaufs'}-Order zu ${x.name} nicht innerhalb von ${PULSE.intentDays} Tagen ausgeführt`); ch = 1; }
       if (!c.ev && M.t - c.t >= hzOf(c) * DAY) { evalCall(A, c, x, x.price, false); ch = 1; }
     }
-    if (P.calls.length && P.calls.every(c => c.ev) && M.t - P.calls[P.calls.length - 1].t > 30 * DAY) { P.calls = []; ch = 1; } // gewertete Calls bleiben einen Monat sichtbar (höchstens 24)
+    if (P.calls.length && P.calls.every(c => c.ev) && M.t - P.calls[P.calls.length - 1].t > 30 * DAY) { P.calls = []; ch = 1; }
     const act = P.last > M.t - 7 * DAY ? 1 : 0, eng = P.eng || 0; P.eng = 0;
     const g = Math.round((act * (3 + 15 * c0) + 0.5 * eng) * (P.vir > M.t ? 3 : 1)); if (g) { addFol(A, g); ch = 1; }
-    if (P.fol > 50 && !act) { addFol(A, -Math.round(P.fol * 0.005)); ch = 1; } // ohne Aktivität bröckelt die Community langsam
+    if (P.fol > 50 && !act) { addFol(A, -Math.round(P.fol * 0.005)); ch = 1; }
     const wk = weekStart(M.t); if (P.wk !== wk) { P.wk = wk; const t = fameTier(P.fol); if (t >= CREATOR.tier) { const amt = r2(Math.min(CREATOR.max, P.fol * CREATOR.perFol)); if (amt >= 1 && ENV.pay(A, amt, 'prize', 'Creator-Einkommen (Pulse)')) ch = 1; } }
     P.fd = Math.round(P.fol - (P.f0 ?? P.fol)); P.f0 = P.fol; if (A.venture) A.venture.fame = fameTier(P.fol);
     if (ch || act) syncAcc(A); if (ch) ENV.dirty(A);
@@ -435,7 +447,7 @@ function traders() {
 /* ---------- NPCs reagieren auf Nachrichten (nur bei Ereignissen, mit Cooldowns) ---------- */
 hook('news', n => {
   if (!M.pulse || busy) return; const S = state(), id = n.ids && n.ids[0], x = id ? I(id) : null, eff = n.eff || 0;
-  if (x && x.player) { // Startup-Meilensteine der Spieler: Medienpost und Follower-Schub für den Gründer
+  if (x && x.player) {
     if (cool('mile:' + id, 6 * 3600e3)) {
       const A = accOf(x.player); npcPost(pick(['tick', 'blick']), fill(pick(TPL.mile), { T: '$' + id, N: x.name, P: A ? '@' + (S.acc['u' + A.uid] ? S.acc['u' + A.uid].h : A.name) : 'das Gründerteam' }), { id, s: 1, dt: minutes(1, 5), lk: 300 });
       if (A) { const P = pu(A), big = /Börsengang|Durchbruch/.test(n.txt), g = Math.round((big ? 1500 : 200) + P.fol * (big ? 0.08 : 0.02)); addFol(A, g); inbox(A, `${x.name} in den Schlagzeilen: +${fmt(g, 0)} Follower.`, 'tick'); syncAcc(A); }
@@ -446,7 +458,7 @@ hook('news', n => {
     const ctx = { T: '$' + id, N: x.name, X: fmt(Math.abs(eff) * 100, 1) + ' %' };
     if (cool('r:' + id, 6 * 3600e3)) npcPost(pick(['kev', 'lisa', 'didi']), fill(pick(eff > 0 ? TPL.bigUp : TPL.bigDn), ctx), { id, s: Math.sign(eff), dt: minutes(1, 10) });
     if (Math.abs(eff) >= 0.07 && cool('m:' + id, 6 * 3600e3)) npcPost(pick(['tick', 'blick']), fill(pick(eff > 0 ? TPL.newsUp : TPL.newsDn), ctx), { id, s: Math.sign(eff), dt: minutes(0, 3), lk: 200 });
-    for (const k of S.ids) { const p = S.byId[k]; if (p.id === id && p.s && p.t > M.t - 7 * DAY) npcVotes(p); } // Calls zu dieser Aktie neu bewerten
+    for (const k of S.ids) { const p = S.byId[k]; if (p.id === id && p.s && p.t > M.t - 7 * DAY) npcVotes(p); }
     return;
   }
   if ((n.cat === 'macro' || n.cat === 'politics') && n.tone && cool('w', 3 * 3600e3)) npcPost(pick(['nord', 'helv', 'petra']), pick(TPL.macro), { dt: minutes(2, 20), lk: 120 });
