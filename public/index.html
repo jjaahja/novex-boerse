@@ -965,6 +965,7 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
 <link rel="stylesheet" href="./ui/redesign.css">
 </head>
 <body>
+<a class="skip" href="#view">Zum Inhalt springen</a>
 <header class="hdr">
   <div class="wrap hdr-in">
     <button class="logo" data-go="home" aria-label="NOVEX Startseite">NOVEX</button>
@@ -973,9 +974,10 @@ body{background:linear-gradient(180deg,var(--moodbg),transparent 420px) no-repea
   </div>
 </header>
 <div id="topbar"></div>
-<main class="wrap" id="view"><p class="empty">Lade …</p></main>
+<main class="wrap" id="view" tabindex="-1"><div class="skel" role="status" aria-label="Lade"><i></i><i></i><i></i></div></main>
 <nav class="bnav" id="bnav" aria-label="Navigation" hidden></nav>
 <div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="sr-only" id="chart-live" aria-live="polite"></div>
 <div id="sheet"></div>
 <div class="prokeys" aria-hidden="true"><span><kbd>1</kbd>–<kbd>8</kbd> Ansichten</span><span><kbd>B</kbd> Kaufen</span><span><kbd>S</kbd> Verkaufen</span><span><kbd>H</kbd> Heatmap</span><span><kbd>/</kbd> Suche</span></div>
 <script type="module" src="./app.js"></script>

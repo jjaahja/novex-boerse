@@ -1,5 +1,5 @@
 // Ruhige Charts im Neobroker-Stil: Linie mit Fläche, optional Kerzen, Vergleich mit Index, Balken für Quartalszahlen
-import { E } from './store.js';
+import { E, S, actions, esc } from './store.js';
 const { fmt, fDate, fTime, clamp } = E;
 
 // hover.a: Ankerpunkt beim Gedrückthalten (Spanne messen), sonst null
@@ -17,6 +17,7 @@ function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), f 
 export function drawChart(cv, bars, o = {}) {
   if (!cv) return; const P = prep(cv); if (!P) return; const { g, W, H } = P, C = css();
   g.font = `12px ${C.f}`;
+  a11y(cv, bars, o);
   if (!bars.length) { g.fillStyle = C.mute; g.fillText('Noch keine Kursdaten', 4, 20); return; }
   let padR = 58; const padT = 10, padB = 22, ph = H - padT - padB, n = bars.length; let pw = W - padR;
   // Vergleichsmodus: beide Reihen in % ab Start
@@ -204,3 +205,29 @@ export function drawStack(cv, rows, names, o = {}) {
   }
   g.fillStyle = C.mute; g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(fDate(t0).slice(0, 6), 0, H - 4); g.textAlign = 'right'; g.fillText(fDate(t1).slice(0, 6), pw, H - 4); g.textAlign = 'left';
 }
+
+/* ---------- Zugänglichkeit: Tastatur und Tabellenansicht ---------- */
+// Jeder Chart ist fokussierbar; ←/→ bewegen das Fadenkreuz (Pos1/Ende springen), Esc löscht es. Die Kerzen/Punkte stehen zusätzlich als Tabelle bereit.
+function a11y(cv, bars, o) {
+  cv._bars = bars; cv._o = o; if (!cv.hasAttribute('tabindex')) { cv.setAttribute('tabindex', '0'); cv.setAttribute('role', 'img'); }
+  if (!bars.length) return;
+  const f = o.fmtV || (v => fmt(v, o.digits === undefined ? 2 : o.digits)), hi = Math.max(...bars.map(b => b[4])), lo = Math.min(...bars.map(b => b[4])), l = bars[bars.length - 1];
+  cv.dataset.base = cv.dataset.base || cv.getAttribute('aria-label') || 'Chart';
+  cv.setAttribute('aria-label', `${cv.dataset.base}: von ${f(bars[0][4])} auf ${f(l[4])}, Tief ${f(lo)}, Hoch ${f(hi)}. Pfeiltasten bewegen den Cursor, die Schaltfläche „Als Tabelle“ listet die Werte.`);
+}
+document.addEventListener('keydown', ev => {
+  const cv = ev.target; if (!(cv instanceof HTMLCanvasElement) || !cv.classList.contains('chart') || !cv._bars || !cv._bars.length) return;
+  const n = cv._bars.length, W = cv.clientWidth, sp = (W - 58) / Math.max(n - 1, 1); let i = hover.id === cv.id ? Math.round(hover.x / Math.max(sp, 1e-9)) : n - 1;
+  if (ev.key === 'ArrowLeft') i--; else if (ev.key === 'ArrowRight') i++; else if (ev.key === 'Home') i = 0; else if (ev.key === 'End') i = n - 1; else if (ev.key === 'Escape') { hover.id = null; S.redraw && S.redraw(); return; } else return;
+  ev.preventDefault(); i = clamp(i, 0, n - 1); hover.id = cv.id; hover.a = null; hover.x = i * sp; S.redraw && S.redraw();
+  const b = cv._bars[i], f = cv._o.fmtV || (v => fmt(v, cv._o.digits === undefined ? 2 : cv._o.digits)); const live = document.getElementById('chart-live'); if (live) live.textContent = `${fDate(b[0]).slice(0, 6)} ${fTime(b[0])}: ${f(b[4])}`;
+});
+// Tabelle zum Chart (letzte 30 Punkte), Ein-/Ausblenden über die Aktion „charttbl“ (data-v = Canvas-ID)
+actions.charttbl = el => {
+  const id = el.dataset.v, cv = document.getElementById(id); if (!cv || !cv._bars) return; let box = document.getElementById(id + '-tbl');
+  if (box) { box.remove(); return; }
+  const f = cv._o.fmtV || (v => fmt(v, cv._o.digits === undefined ? 2 : cv._o.digits)), rows = cv._bars.slice(-30).reverse();
+  box = document.createElement('div'); box.id = id + '-tbl'; box.className = 'tbl stbl chart-tbl';
+  box.innerHTML = `<table><caption class="sr-only">Werte des Charts, neueste zuerst</caption><thead><tr><th>Zeit</th><th class="num">Wert</th></tr></thead><tbody>${rows.map(b => `<tr><td data-l="Zeit">${esc(fDate(b[0]).slice(0, 6) + ' ' + fTime(b[0]))}</td><td class="num" data-l="Wert">${esc(f(b[4]))}</td></tr>`).join('')}</tbody></table>`;
+  (cv.closest('.chart-wrap') || cv).after(box);
+};

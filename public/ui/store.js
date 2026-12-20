@@ -70,6 +70,7 @@ export function toast(msg, tone) {
   const el = document.createElement('div'); el.className = 'toast ' + (tone || '');
   el.innerHTML = `<span class="m"></span><span>${esc(msg)}</span>`; box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
+  try { S.sfx && S.sfx(tone); } catch { }
   setTimeout(() => el.remove(), tone === 'tier' || tone === 'ath' ? 7000 : 5000);
   if (tone === 'tier' || tone === 'ath') { S.celebrate = { msg, tone, t: Date.now() }; burst(); }
 }

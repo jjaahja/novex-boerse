@@ -3,8 +3,9 @@ import { S, E, esc, sc, pctS, signE, actions, $, act, lsGet, lsSet } from '../st
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
 import { row, upcoming, av } from '../parts.js';
-import { flap } from '../fx.js';
+import { flap, calm } from '../fx.js';
 import * as W from '../widgets.js';
+import * as Onb from '../onboard.js';
 import { drawStack } from '../chart.js';
 import { phaseTone } from './macro.js';
 const { fmt, fmtE, fmtQty, fmtPx, fDate, fTime, dayStart, DAY, chg, totals, unitNav, posValue, derivValue, derivName, REGIMES, TIERS } = E;
@@ -38,7 +39,7 @@ function eqSeries(range) {
 }
 export function render() {
   const U = S.UI;
-  return `<div id="h-next"></div><div class="cock-bar"><span class="small fg2" id="h-greet"></span><button class="btn sm ghost" data-a="hcfg" aria-expanded="${!!U.hcfg}">Cockpit anpassen</button></div><div id="h-cfgbox"></div>
+  return `<div id="h-next"></div><div id="h-onb"></div><div class="cock-bar"><span class="small fg2" id="h-greet"></span><span class="cock-b"><button class="btn sm ghost" data-a="sharecard">Teilen</button><button class="btn sm ghost" data-a="hcfg" aria-expanded="${!!U.hcfg}">Cockpit anpassen</button></span></div><div id="h-cfgbox"></div>
   <div class="grid2"><div class="stack">
     <div id="h-mc"></div><div id="h-co"></div><div id="h-cele"></div>
     ${W.wd('net', `<section class="hero" aria-live="off">
@@ -47,7 +48,7 @@ export function render() {
       <span class="delta" id="h-delta"></span>
     </section>
     <div class="chart-wrap"><canvas id="pchart" class="chart" aria-label="Verlauf deines Vermögens"></canvas></div><p class="note" id="h-empty" hidden>Dein Verlauf startet gerade – der Chart füllt sich mit jedem Handelstag.</p>
-    <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="plog" class="${U.pLog ? 'on' : ''}" aria-pressed="${!!U.pLog}" title="Logarithmische Achse: gleiche Prozentschritte sind gleich hoch – sinnvoll bei starkem Wachstum">Log</button><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
+    <div class="ranges">${['1T', '1W', '1M', 'Max'].map(r => `<button data-a="prange" data-v="${r}" class="${U.pRange === r ? 'on' : ''}">${r}</button>`).join('')}<span class="sp"></span><button data-a="charttbl" data-v="pchart" title="Werte des Charts als Tabelle">Tabelle</button><button data-a="plog" class="${U.pLog ? 'on' : ''}" aria-pressed="${!!U.pLog}" title="Logarithmische Achse: gleiche Prozentschritte sind gleich hoch – sinnvoll bei starkem Wachstum">Log</button><button data-a="cmp" class="${U.cmp ? 'on' : ''}" aria-pressed="${U.cmp}">Mit WELTIX vergleichen</button>${info('bench')}</div>
     <div class="figs" id="h-figs" style="margin-top:18px"></div>`)}
     ${W.wd('src', `<section class="sec" style="margin-top:8px"><h2>Vermögen nach Quelle <span class="sp"></span></h2><div id="h-src"></div></section>`)}
     ${W.wd('depot', `<section class="sec" style="margin-top:8px"><h2>Depot <span class="sp"></span></h2><div class="rows" id="h-pos"></div></section>
@@ -114,12 +115,16 @@ export function update() {
   const hc = $('#h-cele'), ck = cel ? String(cel.t) : ''; if (hc.dataset.k !== ck) { hc.dataset.k = ck; hc.innerHTML = cel ? `<div class="celebrate"><span class="av" style="background:var(--upbg);color:var(--up)">${cel.tone === 'tier' ? '↑' : '★'}</span><span><b>${esc(cel.msg)}</b><br><span class="small fg2">${cel.tone === 'tier' ? 'Schau unter Fortschritt, was neu freigeschaltet ist.' : 'Dein Portfolio war noch nie so viel wert.'}</span></span></div>` : ''; }
   { const h = new Date(S.berlin()).getUTCHours(), g = $('#h-greet'); if (g) g.textContent = (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : 'Guten Abend') + ', ' + S.ME.name; }
   const nx = nextHTML(A, T), hn = $('#h-next'); if (hn.dataset.k !== nx) { hn.dataset.k = nx; hn.innerHTML = nx; }
+  { const ob = Onb.homeHTML(A), ho = $('#h-onb'); if (ho.dataset.k !== ob) { ho.dataset.k = ob; ho.innerHTML = ob; } }
   const cb = U.hcfg ? W.editorHTML() : '', hb = $('#h-cfgbox'); if (hb.dataset.k !== cb) { hb.dataset.k = cb; hb.innerHTML = cb; }
   const sr = srcHTML(T), hs = $('#h-src'); if (hs && hs.dataset.k !== sr) { hs.dataset.k = sr; hs.innerHTML = sr; } srcDraw(T);
   const core = coreMode(A, T), side = hasSide(A, T), mk = side ? (core ? 'c' : 't') : '';
   const hm = $('#h-mode'); if (hm.dataset.k !== mk) { hm.dataset.k = mk; hm.innerHTML = side ? `<span class="seg sm h-mode" role="group" aria-label="Ansicht"><button data-a="hcore" data-v="" class="${core ? '' : 'on'}" aria-pressed="${!core}">Gesamt</button><button data-a="hcore" data-v="1" class="${core ? 'on' : ''}" aria-pressed="${core}">Nur Portfolio</button></span>` : '';
     $('#h-lbl').innerHTML = core ? `Portfolio ohne Startup & Bank ${info('coreret')}` : `Nettovermögen ${info('networth')}`; }
-  flap($('#h-total'), fmtE(core ? E.coreValue(T) : T.total));
+  { const tgt = core ? E.coreValue(T) : T.total;
+    if (!S.homeCounted && !calm() && !document.documentElement.dataset.calm && tgt > 0) { // Count-Up beim ersten Öffnen der Übersicht
+      S.homeCounted = 1; S.homeAnim = performance.now() + 750; const t0 = performance.now(), run = t => { const k = Math.min(1, (t - t0) / 700), el = $('#h-total'); if (!el) return; flap(el, fmtE(k < 1 ? tgt * (1 - Math.pow(1 - k, 3)) : tgt)); if (k < 1) requestAnimationFrame(run); }; requestAnimationFrame(run); }
+    else if (!(S.homeAnim > performance.now())) flap($('#h-total'), fmtE(tgt)); }
   const ci = E.creditInfo(A);
   $('#h-mc').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:16px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen oder tilge, sonst verkauft die Bank.</div><button class="btn sm" data-a="gocredit">Zum Kredit-Monitor</button></div>`
     : ci.status === 'warn' || ci.status === 'critical' ? `<div class="alert amb" style="margin-bottom:16px"><div class="t"><b>Kredit zu ${fmt(ci.use * 100, 0)} % ausgelastet</b>Ein Kursrückgang von ${fmt(ci.buffer * 100, 1)} % löst einen Margin Call aus.</div></div>` : '';
@@ -144,7 +149,7 @@ export function update() {
     const ao = (A.auto || []).filter(o => o.tg === 'pos' && o.ref === id).length, open = S.qa === id;
     return `<div class="rq">${row(x, { tint: true, sub: `${fmtQty(x, p.qty)} · ${fmt(chg(x) * 100, 2).replace(/^(?!-)/, '+')} % heute${ao ? ` · ${ao} Auto-Order${ao > 1 ? 's' : ''}` : ''}`, right: `<b>${fmtE(v)}</b><small class="${sc(g)}">${signE(g)} (${pctS(p.cost ? g / p.cost : 0)})</small>` })}<button class="qa" data-a="qa" data-v="${id}" aria-expanded="${open}" aria-label="Schnellaktionen für ${esc(x.name)}">⋯</button></div>`
       + (open ? `<div class="qmenu"><button class="btn sm" data-a="dbuy" data-v="${id}">Kaufen</button><button class="btn sm ghost" data-a="dsell" data-v="${id}">Verkaufen</button>${E.autoBlocked(x) ? '' : `<button class="btn sm ghost" data-a="dauto" data-v="${id}">Stop-Loss / Take-Profit</button>`}<button class="btn sm ghost" data-go="i-${id}">Details</button></div>` : '');
-  }).join('') : `<p class="empty">Noch keine Wertpapiere. Unter <button class="link" data-go="markt">Markt</button> findest du Aktien, ETFs und mehr – ein Sparplan auf den WELTIX-ETF ist ein guter Start.</p>`;
+  }).join('') : Onb.emptyHTML('Noch keine Wertpapiere', 'Unter Markt findest du Aktien, ETFs und mehr – ein Sparplan auf den WELTIX-ETF ist ein guter Start.', 'Zum Markt', 'markt');
   $('#h-der-sec').hidden = !A.derivs.length;
   $('#h-der').innerHTML = A.derivs.map(p => { const u = E.I(p.und), v = E.derivExit(p), g = v - p.cost; return `<button class="r" data-go="p-${p.pid}">${av(u)}<span style="min-width:0"><span class="nm" style="display:block">${esc(derivName(p))}</span><span class="sub" style="display:block">Einsatz ${fmtE(p.cost)}</span></span><span></span><span class="val"><b>${fmtE(v)}</b><small class="${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</small></span></button>`; }).join('');
   // Tagesbonus

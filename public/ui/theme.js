@@ -64,5 +64,5 @@ export function tierFrame(tier) {
   const n = TIERS.length, t = Math.max(0, Math.min(n - 1, tier || 0));
   return t >= n - 2 ? 'frame-plat' : t >= n - 4 ? 'frame-gold' : '';
 }
-S.tierFrame = tierFrame; S.toggleTheme = toggleDark;
+S.prefToggle = k => { setPref(k, !prefs()[k]); }; S.tierFrame = tierFrame; S.toggleTheme = toggleDark;
 apply();

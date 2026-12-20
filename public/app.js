@@ -7,6 +7,9 @@ import { hover } from './ui/chart.js';
 import * as Palette from './ui/palette.js';
 import * as Nav from './ui/nav.js';
 import * as Theme from './ui/theme.js';
+import './ui/sound.js';
+import './ui/share.js';
+import * as Onboard from './ui/onboard.js';
 import * as Home from './ui/views/home.js';
 import * as Markets from './ui/views/markets.js';
 import * as Detail from './ui/views/detail.js';
@@ -292,7 +295,7 @@ async function start() {
   S.booted = true; $('#tabs').hidden = false; $('#bnav').hidden = false;
   connectWS();
   const h = location.hash.slice(1); go(validRoute(h) ? h : 'home');
-  Notify.catchUp();
+  Notify.catchUp(); Onboard.afterBoot();
 }
 (async function init() {
   setSave(); setPro();

@@ -28,6 +28,7 @@ export function render() {
     <label class="field"><span>Sortieren</span><span class="scr-sort"><select class="inp" id="m-sort">${Scr.SORTS(seg).map(o => `<option value="${o[0]}" ${sortKey() === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>${Scr.isMetric(sortKey()) ? `<button class="btn sm ghost" data-a="scrdir" aria-label="Richtung umkehren" title="Richtung umkehren">${Scr.ascOf() ? '↑ aufsteigend' : '↓ absteigend'}</button>` : ''}</span></label></div>
     ${seg === 'watch' ? '' : Scr.bar()}
     ${seg === 'stock' ? `<div class="seg sm" role="group" aria-label="Darstellung" style="align-self:flex-start"><button class="${U.mview !== 'map' ? 'on' : ''}" aria-pressed="${U.mview !== 'map'}" data-a="mview" data-v="list">Liste</button><button class="${U.mview === 'map' ? 'on' : ''}" aria-pressed="${U.mview === 'map'}" data-a="mview" data-v="map">Heatmap</button></div>` : ''}
+    ${seg === 'stock' && U.mview === 'map' ? `<div class="hm-opt"><div class="seg sm" role="group" aria-label="Zeitraum der Farbe">${['1T', '1W', '1M'].map(k => `<button class="${(U.hmp || '1T') === k ? 'on' : ''}" aria-pressed="${(U.hmp || '1T') === k}" data-a="hmset" data-k="hmp" data-v="${k}">${k === '1T' ? 'Tag' : k === '1W' ? 'Woche' : 'Monat'}</button>`).join('')}</div><div class="seg sm" role="group" aria-label="Flächengröße">${[['cap', 'Nach Börsenwert'], ['eq', 'Gleich groß']].map(([k, l]) => `<button class="${(U.hmz || 'cap') === k ? 'on' : ''}" aria-pressed="${(U.hmz || 'cap') === k}" data-a="hmset" data-k="hmz" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}
     ${seg === 'stock' && U.mview === 'map' ? '<div class="hm" id="m-hm" role="list" aria-label="Aktien nach Börsenwert, Farbe nach Tagesveränderung"></div><div class="hm-leg" aria-hidden="true"><span>−3 %</span><i></i><span>+3 %</span><span class="fg2">Fläche = Börsenwert</span></div>' : '<p class="small fg2" id="m-cnt" style="margin:0" aria-live="polite"></p><div class="rows" id="m-list"></div>'}`}
   </div>`;
 }
@@ -58,13 +59,15 @@ export function update() {
 // Heatmap: Fläche = Börsenwert, Farbe = Tagesveränderung, gruppiert nach Branche.
 // Layout nur neu bei anderer Breite oder anderer Auswahl; je Takt werden nur Farben und Prozentwerte der geänderten Kacheln gesetzt.
 const HM = { key: '', cells: new Map() };
-const hmCol = c => { const k = Math.min(1, Math.abs(c) / 0.03); return `color-mix(in srgb, var(--${c >= 0 ? 'up' : 'dn'}) ${Math.round(18 + 72 * k)}%, var(--hm0))`; };
+const HMP = { '1T': [0, 0.03], '1W': [5, 0.06], '1M': [21, 0.12] }; // Zeitraum → [Handelstage zurück, Skalierung der Farbe]
+const hmChg = x => { const [d] = HMP[S.UI.hmp || '1T']; if (!d) return chg(x); const c = x.cD || [], b = c[c.length - 1 - d]; return b && b[4] > 0 ? x.price / b[4] - 1 : chg(x); };
+const hmCol = c => { const k = Math.min(1, Math.abs(c) / HMP[S.UI.hmp || '1T'][1]); return `color-mix(in srgb, var(--${c >= 0 ? 'up' : 'dn'}) ${Math.round(18 + 72 * k)}%, var(--hm0))`; };
 function heat(list) {
   const box = $('#m-hm'), W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
-  const key = W + 'x' + H + ':' + list.map(x => x.id).join(',');
+  const key = W + 'x' + H + ':' + (S.UI.hmz || 'cap') + (S.UI.hmp || '1T') + ':' + list.map(x => x.id).join(',');
   if (HM.key !== key || !box.firstChild) {
     HM.key = key; HM.cells.clear(); const g = {};
-    for (const x of list) (g[x.sector] = g[x.sector] || []).push({ x, w: Math.max(1, x.shares * x.price) });
+    for (const x of list) (g[x.sector] = g[x.sector] || []).push({ x, w: S.UI.hmz === 'eq' ? 1 : Math.max(1, x.shares * x.price) });
     const secs = Object.keys(g).map(k => ({ k, w: g[k].reduce((a, b) => a + b.w, 0) })); let html = '';
     for (const sR of squarify(secs, 0, 0, W, H)) {
       if (sR.w > 70 && sR.h > 34) html += `<span class="hm-sec" style="transform:translate(${sR.x.toFixed(1)}px,${sR.y.toFixed(1)}px);max-width:${(sR.w - 8).toFixed(0)}px">${esc(SECTORS[sR.it.k])}</span>`;
@@ -76,13 +79,14 @@ function heat(list) {
   }
   const pinged = [];
   for (const x of list) {
-    const h = HM.cells.get(x.id); if (!h) continue; const c = chg(x);
+    const h = HM.cells.get(x.id); if (!h) continue; const c = hmChg(x);
     if (h.c !== c) { const moved = isFinite(h.p) && h.p > 0 && Math.abs(x.price / h.p - 1) >= 0.0015; /* nur spürbare Sprünge leuchten kurz auf */ h.c = c; h.el.style.background = hmCol(c); h.el.lastChild.textContent = pctS(c); h.el.setAttribute('aria-label', `${x.name}: ${pctS(c)}, Börsenwert ${fmtBig(x.shares * x.price)} €`); h.el.title = `${x.name} · ${SECTORS[x.sector]}\n${pctS(c)} heute · ${fmtBig(x.shares * x.price)} €`;
       if (moved) pinged.push(h.el); }
     h.p = x.price;
   }
   if (pinged.length) { for (const el of pinged) el.classList.remove('ping'); void box.offsetWidth; for (const el of pinged) el.classList.add('ping'); } // ein Reflow je Takt
 }
+actions.hmset = el => { S.UI[el.dataset.k] = el.dataset.v; HM.key = ''; S.rebuild(); };
 actions.mview = el => { S.UI.mview = el.dataset.v; HM.key = ''; S.rebuild(); };
 actions.mseg = el => { S.UI.mkt = el.dataset.v; S.rebuild(); };
 inputs['m-q'] = el => { S.UI.q = el.value; update(); };
