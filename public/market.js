@@ -42,3 +42,9 @@ export * from './crypto.js';
 export * from './cmdx.js';
 export * from './strat.js';
 export * from './p3.js';
+export * from './mp.js'; // Phase 5: Mehrspieler-Tiefe
+export * from './guild.js';
+export * from './defense.js';
+export * from './watch.js';
+export * from './activism.js';
+export * from './cb-play.js';

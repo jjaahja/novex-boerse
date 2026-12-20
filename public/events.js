@@ -68,7 +68,7 @@ export function cbSet(lz) {
   if (M.cb) { M.cb.last = { t: M.t, d, sur: d, old }; cbExpect(); } return null;
 }
 function cbDecision() {
-  const p = M.cb.p, u = Math.random(), d = u < p.up ? 0.0025 : u < p.up + p.hold ? 0 : -0.0025;
+  const p = M.cb.p, q = ENV.cbPlay ? ENV.cbPlay.shift(p) : p /* Phase 5: cb-play.js */, u = Math.random(), d = u < q.up ? 0.0025 : u < q.up + q.hold ? 0 : -0.0025;
   const exp = 0.0025 * (p.up - p.down), sur = d - exp, old = M.lz;
   M.lz = clamp(M.lz + d, 0, 0.08); M.r = clamp(M.r + 0.5 * d + 0.5 * sur, -0.01, 0.12);
   const shock = -12 * sur;

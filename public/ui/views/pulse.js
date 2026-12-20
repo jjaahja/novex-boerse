@@ -111,6 +111,7 @@ function profileHTML() {
   return `<div class="pprof"><div><span class="label">Market Clout ${info('clout')}</span><b>${E.cloutTier(c)}</b><div class="meter"><i style="width:${(c * 100).toFixed(0)}%"></i></div><span class="small fg2">${fmt(c * 100, 0)} / 100 · Kapital ${fmtBig(nw)} € × Reichweite</span></div>
     <div><span class="label">Glaubwürdigkeit ${info('cred')}</span><b class="${cl[1]}">${fmt(P.cred, 0)} % · ${cl[0]}</b><div class="meter"><i style="width:${P.cred}%"></i></div></div>
     <div><span class="label">Finanzaufsicht ${info('aufsicht')}</span><b class="${sl[1]}">${sl[0]}</b><div class="meter"><i style="width:${Math.min(100, P.sec || 0)}%;background:var(--${(P.sec || 0) >= 70 ? 'dn' : (P.sec || 0) >= 35 ? 'warn' : 'up'})"></i></div><span class="small fg2">${P.ban > E.M.t ? `Postingsperre bis ${E.fDate(P.ban).slice(0, 5)}` : A.halt > E.M.t ? `Handelsstopp bis ${E.fDate(A.halt).slice(0, 5)}` : 'Pump & Dump wird verfolgt'}</span></div></div>
+    ${E.mpBadge ? E.mpBadge(A) : ''}
     ${(P.cl || []).length ? `<details class="pcl"><summary class="small">Verlauf der Glaubwürdigkeit</summary><ul>${P.cl.map(e => `<li><b class="num ${e.d > 0 ? 'up' : 'dn'}">${e.d > 0 ? '+' : '−'}${fmt(Math.abs(e.d), 0)}</b><span>${esc(e.w)}</span><span class="small fg2">${ago(e.t)}</span></li>`).join('')}</ul></details>` : ''}`;
 }
 function inboxHTML() {
