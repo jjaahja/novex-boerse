@@ -6,7 +6,7 @@ import { cyberPost, cyberRepAdj } from './pulse.js';
 import { CY_LIMITS, TECH_CFG, CY_TIERS, CY_OPS, CY_EVENTS, cyMoney } from './cyber-config.js';
 import {
   cyState, cySec, cyBump, cyAcct, cyAccOf, cyCheckIdem, cyMaxZeroDays, cyMaxCompute,
-  cyTechProfile, cyStockTechProfile, cySquadStats, cyDefenseFactor, cyRotateMarket
+  cyTechProfile, cyStockTechProfile, cySquadStats, cyDefenseFactor, cyRotateMarket, cyCounterPoach
 } from './cyber-core.js';
 
 /* ---------- World-Events ---------- */
@@ -40,7 +40,6 @@ export function cyRotateEvent(force = false) {
 /* ---------- Ziele & Ziel-Auflösung (O(1)) ---------- */
 export function cyTargets(A) {
   const C = cyState(), out = [];
-  // 1) Gelistete Top-Aktien (AI/Tech, Banken & Auswahl weiterer Konzerne)
   const stocks = byCls('stock').filter(x => !x.delisted);
   for (const x of stocks) {
     const isAi = TECH_CFG.AI_TICKERS.includes(x.id) || TECH_CFG.TECH_SECTORS.includes(x.sector);
@@ -55,7 +54,6 @@ export function cyTargets(A) {
       cap, shielded: sh > 0, shieldUntil: sh, npc: !x.player, ownerUid: x.player || null
     });
   }
-  // 2) Spieler-Startups & Spieler-Banken (nur Server oder bekannte Konten)
   for (const B of ENV.accounts()) {
     if (!B || B.kind === 'hold' || (A && B.uid === A.uid)) continue;
     if (B.venture && (B.venture.status === 'private_startup' || B.venture.status === 'public_listed')) {
@@ -175,7 +173,6 @@ export function cyQuoteOp(A, b) {
   const compute = Math.max(8, Math.round(op.compute * red.costMult));
   const shortC = cyShortConflict(A, T.ticker);
 
-  // Faktoren-Breakdown
   const base = op.baseOdds;
   const squadBonus = clamp((red.atk / 260) * 0.34, 0, 0.36);
   const aiBonus = clamp((red.tech.offenseMult - 1) * 0.22, 0, 0.22);
@@ -280,7 +277,6 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
 
   const C = cyState(), S = cySec(), c = cyAcct(A);
   const T = q.target, op = q.op;
-  // Ressourcen abbuchen
   A.cash = r2(A.cash - q.cost);
   book(A, 'cyber', -q.cost, `Cyber Op: ${op.short} → ${T.name}`);
   ENV.fee(q.cost);
@@ -292,7 +288,6 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
   const bonus = clamp(Number(mgBonus) || 0, 0, CY_LIMITS.mgMaxBonus);
   const finalOdds = clamp(q.odds + bonus, TECH_CFG.OP_CHANCE_MIN, TECH_CFG.OP_CHANCE_MAX);
 
-  // 1) Honeypot-Falle prüfen
   if (T.trapChance > 0 && Math.random() < T.trapChance * (1 - bonus * 0.5)) {
     const heatAdded = Math.round(q.estHeat * 1.45);
     const esc = cyApplyHeat(A, heatAdded, q.shortConflict, 'Honeypot-Falle');
@@ -308,7 +303,6 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
     return { ok: true, success: false, trap: true, inc: entry, heatAdded, esc, odds: finalOdds };
   }
 
-  // 2) Erfolgs-Wurf
   const success = Math.random() < finalOdds;
   let summary = '';
   let lootCash = 0;
@@ -319,10 +313,8 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
 
   if (success) {
     c.stats.wins = (c.stats.wins || 0) + 1;
-    // Post-Breach Recovery Shield setzen
     C.sh[T.key] = M.t + (CY_LIMITS.shieldMs[op.id] || 8 * 3600000);
 
-    // False-Flag Attribution
     let framedName = null;
     if (op.id === 'FALSE_FLAG' && b.frameUid) {
       const F = cyAccOf(Number(b.frameUid));
@@ -404,7 +396,6 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
         }
         summary = `Ransomware bei ${T.name} platziert (Forderung ${fmtE(demand, 0)}, warte auf Reaktion).`;
       } else {
-        // NPC-Ziel zahlt oder löst kleinen Kurs-Schock aus
         lootCash = r2(demand * 0.65 * red.lootMult);
         A.cash = r2(A.cash + lootCash);
         book(A, 'cyber', lootCash, `Ransomware-Vergleich (${T.name})`);
@@ -443,7 +434,6 @@ export function cyExecuteOp(A, b, mgBonus = 0) {
     summary = `Abgewehrt durch ${T.name} (Chance war ${Math.round(finalOdds * 100)} %).`;
   }
 
-  // 3) Heat & XP
   const heatAdded = Math.round(q.estHeat * (success ? 1.0 : 0.65));
   const esc = cyApplyHeat(A, heatAdded, q.shortConflict, op.short);
   awardSquadXp(A, success);
@@ -505,10 +495,8 @@ export function cyRansom(A, b) {
         return null;
       }
     }
-    // Gescheiterte Verhandlung → fällt auf Rebuild zurück
   }
 
-  // Rebuild: kein Cash an Angreifer, aber kleiner temporärer Malus
   if (A.venture) A.venture.quality = clamp((A.venture.quality || 10) - 3, 5, 100);
   if (A.bk && !A.bk.dead) A.bk.rep = clamp((A.bk.rep || 50) - 3, 5, 100);
   cyberRepAdj(A, -2, 'Ransomware-Rebuild');
@@ -575,9 +563,7 @@ hook('open', () => {
   const C = cyState();
   cyRotateMarket(false);
   cyRotateEvent(false);
-  // Abgelaufene Shields aufräumen
   for (const k in C.sh) if (C.sh[k] <= M.t) delete C.sh[k];
-  // Abgelaufene Transfer-Listings (7 Tage)
   C.pmkt = C.pmkt.filter(l => M.t - l.t < 7 * DAY);
 
   for (const A of ENV.accounts()) {
@@ -585,14 +571,10 @@ hook('open', () => {
     const c = cyAcct(A);
     let ch = false;
 
-    // 1) Compute aufladen
     const maxC = cyMaxCompute(A);
     if (c.compute < maxC) { c.compute = Math.min(maxC, c.compute + CY_LIMITS.computePerDay); ch = true; }
-
-    // 2) Heat-Abbau
     if (c.heat > 0) { c.heat = Math.max(0, r2(c.heat - CY_LIMITS.heatDecayPerDay)); ch = true; }
 
-    // 3) Gehälter (Upkeep) & Bug-Hunter-Prämien & Zero-Day-Forschung
     let upkeep = 0, bountyEarn = 0, researchChance = (c.inv.infra.zd_vault || 0) * 0.08;
     for (const op of c.ops) {
       upkeep += op.upkeep || 0;
@@ -623,7 +605,6 @@ hook('open', () => {
       ch = true;
     }
 
-    // 4) Cyber-Versicherung Prämie
     if (c.inv.ins) {
       const prem = CY_LIMITS.insPremiumDay;
       if (A.cash >= prem) { A.cash = r2(A.cash - prem); book(A, 'cyber', -prem, 'Cyber-Versicherung'); ENV.fee(prem); }
@@ -631,13 +612,11 @@ hook('open', () => {
       ch = true;
     }
 
-    // 5) Bug-Bounty Reputation-Bonus
     if ((c.inv.bounty || 0) >= cyMoney(5000) && Math.random() < 0.2) {
       cyberRepAdj(A, 1, 'Aktives Bug-Bounty-Programm');
       ch = true;
     }
 
-    // 6) Abgelaufene Ransomware-Dilemmata → Auto-Rebuild
     for (let i = c.rd.length - 1; i >= 0; i--) {
       if (c.rd[i].until <= M.t) {
         if (A.venture) A.venture.quality = clamp((A.venture.quality || 10) - 3, 5, 100);
@@ -647,7 +626,6 @@ hook('open', () => {
       }
     }
 
-    // 7) Abgelaufene Poach-Angebote → automatisch verloren
     for (let i = c.pr.length - 1; i >= 0; i--) {
       if (c.pr[i].until <= M.t) {
         cyCounterPoach(A, { id: c.pr[i].id, retain: false });
