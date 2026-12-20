@@ -4,7 +4,7 @@ const { fmt, fmtE, fDate, SECTORS, EXPIRIES, RT_SCALE, OS_KINDS, osQuote } = E;
 const tone = i => i <= 6 ? 'ok' : i <= 12 ? 'warn' : 'crit';
 const U = () => S.UI.x2 || (S.UI.x2 = { kind: 'straddle', und: 'BTC', exp: 1, amt: '' });
 const lines = a => a.length ? `<div class="lines">${a.join('')}</div>` : '<p class="empty">Gerade nichts Besonderes.</p>';
-const row = (t, s, r) => `<div class="line"><div class="t"><b>${t}</b><small>${s || ''}</small></div><div class="r">${r || ''}</div></div>`;
+const row = (t, s, r) => `<div><span>${t}${s ? `<br><small class="fg2">${s}</small>` : ''}</span><b style="white-space:nowrap">${r || ''}</b></div>`;
 
 export function render() {
   return `<div class="grid2"><div class="stack" style="gap:20px">
