@@ -326,7 +326,7 @@ TAB_UPD.pl = b => {
     ${B.length ? `<div class="lines" style="margin-top:10px">${B.map(e => `<div><span><b>${esc(e.an)}</b> · ${rP(e.r)} · fällig ${E.fDate(e.due)}${e.od ? ' <small class="dn">Verzug – Pfändung droht</small>' : ''}</span><b class="num">${big(e.amt)}</b></div>`).join('')}</div>` : ''}
     <p class="note">Zinsen fließen täglich. Zahlt ein Kreditnehmer bei Fälligkeit nicht, pfändet das System nach einem Handelstag Nachfrist Wertpapiere, Luxusgüter, Startup-Beteiligungen und Unternehmen (Schuld + ${fmt(E.PL.fee * 100, 0)} % Verwertung). Reicht das Vermögen nicht, trägt deine Bank den Rest.</p>`);
   const mx = ownMax(b), mine = (S.A.bl || []).filter(l => l.own);
-  put('bk-plown', `<p class="note" style="margin-top:0">Als Inhaber leihst du dir selbst Geld bei ${esc(b.nm)} – ohne Anfrage, den Zins legst du fest. Grenze ist allein die Kapitalquote: Die CET1-Quote darf nicht unter ${fmt(E.PL.cet1Min * 100, 1)} % fallen. Zinsen fließen als Ertrag in deine Bank; bei Fälligkeit ohne Geld pfändet deine Bank wie bei jedem Kunden.</p>
+  put('bk-plown', `<p class="note" style="margin-top:0">Als Inhaber leihst du dir selbst Geld bei ${esc(b.nm)} – ohne Anfrage, den Zins legst du ab dem Leitzins fest. Höchstens ${fmt(E.PL.ownCap * 100, 0)} % des Kernkapitals (Kredite an deine Holdings zählen mit), und die CET1-Quote darf nicht unter ${fmt(E.PL.cet1Min * 100, 1)} % fallen. Zinsen fließen als Ertrag in deine Bank; bei Fälligkeit ohne Geld pfändet deine Bank wie bei jedem Kunden.</p>
     <div class="lines"><div><span>Höchstens möglich</span><b class="num">${big(mx)}</b></div>${mine.length ? `<div><span>Laufende Organkredite</span><b class="num">${mine.length} · ${big(mine.reduce((s, l) => s + l.amt, 0))}</b></div>` : ''}</div>
     <div class="btns" style="margin-top:8px"><button class="btn sm" data-a="bkown" ${mx >= E.PL.minAmt ? '' : 'disabled'}>Organkredit aufnehmen</button></div>`);
   const O = E.ownItems(b), tot = O.reduce((s, x) => s + x.v, 0);
@@ -352,13 +352,13 @@ actions.bkpltake = el => { const x = ownIt(el); if (!x) return; const v = x.k ==
   openReview({ title: `${x.nm} privat übernehmen`, lines: [['Preis (Marktwert, an die Bank)', fmtE(v, 0)], ['Dein Guthaben', fmtE(S.A.cash, 0)]], warn: 'Du zahlst den Marktwert aus deinem Privatvermögen an deine Bank; der Posten wandert in dein Depot.', confirm: 'Übernehmen', doneTitle: 'Übernommen', run: () => act({ type: 'pltake', k: x.k, id: x.id }, true) }); };
 
 // Organkredit bei der eigenen Bank: Betrag bis zur CET1-Grenze, Laufzeit und Zins frei
-function ownMax(b) { if (!b || b.dead || b.run) return 0; let lo = 0, hi = Math.max(1e3, b.cet1 * 20); const ok = a => E.cet1Ratio(Object.assign({}, b, { pl: (b.pl || 0) + a })) >= E.PL.cet1Min; if (!ok(0)) return 0; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return Math.floor(lo / 1000) * 1000; }
+function ownMax(b) { if (!b || b.dead || b.run) return 0; let lo = 0, hi = Math.max(1e3, b.cet1 * 20); const ok = a => E.cet1Ratio(Object.assign({}, b, { pl: (b.pl || 0) + a })) >= E.PL.cet1Min; if (!ok(0)) return 0; for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return Math.floor(Math.min(lo, E.ownRoom(S.A)) / 1000) * 1000; }
 actions.bkown = () => {
-  const b = S.A.bk; if (!b) return; const mx = ownMax(b), D = S.UI.bkow = { a: Math.min(mx, Math.max(E.PL.minAmt, Math.round(mx / 4 / 1000) * 1000)), d: 30, r: 0.02 };
+  const b = S.A.bk; if (!b) return; const mx = ownMax(b), D = S.UI.bkow = { a: Math.min(mx, Math.max(E.PL.minAmt, Math.round(mx / 4 / 1000) * 1000)), d: 30, r: 0 }, r0 = Math.ceil(Math.max(0, E.lzNow()) * 1e4) / 1e4; D.r = r0;
   openReview({ title: `Organkredit bei ${b.nm}`, sub: 'Kredit an dich selbst',
     body: `<label class="field"><span>Betrag (höchstens ${big(mx)})</span><input id="bkow-a" inputmode="decimal" value="${D.a}"></label>
       <label class="field"><span>Laufzeit</span><select id="bkow-d">${E.PL.terms.map(d => `<option value="${d}" ${d === D.d ? 'selected' : ''}>${d} Tage</option>`).join('')}</select></label>
-      <label class="vsl"><span>Zins</span><input type="range" id="bkow-r" min="0" max="${E.PL.rMax}" step="0.0025" value="${D.r}"><b id="bkow-rv">${rP(D.r)}</b></label>`,
+      <label class="vsl"><span>Zins</span><input type="range" id="bkow-r" min="${r0}" max="${E.PL.rMax}" step="0.0025" value="${D.r}"><b id="bkow-rv">${rP(D.r)}</b></label>`,
     lines: () => { const int = D.a * D.r * D.d / 365, after = E.cet1Ratio(Object.assign({}, b, { pl: (b.pl || 0) + D.a })); return [['Betrag', fmtE(D.a, 0)], ['Laufzeit', `${D.d} Tage`], ['Zinsen gesamt (gehen an deine Bank)', fmtE(int, 0)], ['CET1-Quote danach', `<span class="${after < E.PL.cet1Min ? 'dn' : ''}">${pct(after)}</span>`]]; },
     totalLast: false, warn: 'Das Geld kommt sofort auf dein Konto und zählt als Schuld. Ein niedriger Zins schont dich, schmälert aber den Ertrag deiner Bank. Tilgen kannst du jederzeit im Konto.',
     confirm: 'Kredit aufnehmen', doneTitle: 'Organkredit ausgezahlt', run: () => act({ type: 'plown', amt: Math.round(D.a), d: D.d, r: +D.r.toFixed(4) }, true) });

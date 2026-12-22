@@ -363,7 +363,7 @@ export class Exchange extends DurableObject {
     for (const A of this.accts.values()) { const T = E.totals(A).total; if (!rec.nw || T > rec.nw.v) rec.nw = { name: A.name, v: E.r2(T), w: weekKey }; }
     const sn = E.seasonOf(weekKey); if (E.seasonOf(weekKey + 7 * 86400000) !== sn) this.settleSeason(sn, pool);
     if (rows.length) { this.bank.league.unshift({ week: weekKey, pool, results, an }); if (this.bank.league.length > 20) this.bank.league.length = 20; this.bankDirty = true; }
-    for (const A of this.accts.values()) { const T = E.totals(A).total; A.week = { k: E.M.week, start: E.r2(T), flow: 0, trades: 0, pk: +E.unitNav(A, T).toFixed(4), dd: 0 }; this.dirty.add(A.uid); }
+    for (const A of this.accts.values()) { const T = E.totals(A).total; A.week = { k: E.M.week, start: E.r2(T), flow: 0, trades: 0, u0: E.unitNav(A, T), pk: +E.unitNav(A, T).toFixed(4), dd: 0 }; this.dirty.add(A.uid); }
   }
   settleSeason(sn, pool) {
     const L = [...this.accts.values()].map(A => ({ A, sp: E.spOf(A, sn) })).filter(r => r.sp.p > 0).sort((a, b) => b.sp.p - a.sp.p).slice(0, E.SEASON.hof);

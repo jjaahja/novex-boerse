@@ -4,7 +4,7 @@
 // wird automatisch eine Stufe zurückgestuft. Ab Stufe „Pro“ gibt es den Block-Desk: Großorders ab 2 Mio. € außerbörslich mit festem Abschlag,
 // nur ein Bruchteil der Marktwirkung erreicht den Kurs (Ventil für Millionenorders), plus 0,15 % OTC-Gebühr. Marktdaten und Preise: engine.js (estimateExchange).
 // Konto: A.brk = { lv, m (letzte Abrechnung, Monat), paid, bd (Tag), bn (Blocks heute), vol (Blockvolumen gesamt) }
-import { M, hook, ENV, book, availCash, totals, estimateExchange, applyTrade, buyRoom, maxQ, reservedUnits, roundQty, isHalted, I, logHist, r2, fmt, fmtE, fmtQty, dayStart } from './engine.js';
+import { M, hook, ENV, book, availCash, totals, estimateExchange, applyTrade, buyRoom, roomWhy, maxQ, reservedUnits, roundQty, isHalted, I, logHist, r2, fmt, fmtE, fmtQty, dayStart } from './engine.js';
 
 export const BROKER = [
   { name: 'Basis', mul: 1, up: 0, mon: 0, min: 0, desc: 'Standardgebühr deiner Vermögensstufe.' },
@@ -58,8 +58,8 @@ export function blockTrade(A, b) {
   if (isHalted(x)) return 'Der Wert ist gerade vom Handel ausgesetzt.'; if (q * x.price < BLK.min) return `Block-Mindestvolumen ${fmtE(BLK.min, 0)}.`;
   if (q * x.price > maxQ(x) * BLK.share) return `Zu groß für den Block-Desk: höchstens ${fmtE(maxQ(x) * BLK.share, 0)} je Block.`;
   const k = bk(A), today = dayStart(M.t); if (k.bd !== today) { k.bd = today; k.bn = 0; } if (k.bn >= BLK.perDay[brokerLv(A)]) return `Heute sind keine Blocks mehr frei (${BLK.perDay[brokerLv(A)]} je Tag).`;
-  if (dir > 0) { if (q > buyRoom(A, x) + 1e-9) return 'Mehr als 100 % der freien Aktien lassen sich nicht kaufen.'; if (Q.total > availCash(A) + 1e-6) return `Nicht genug Guthaben: ${fmtE(Q.total, 0)} nötig.`; }
-  else { const p = A.pos[x.id]; if (!p || p.lock > M.t) return p ? 'Die Aktien sind noch gesperrt (Lock-up).' : 'Du besitzt diesen Wert nicht.'; if (q > p.qty - reservedUnits(A, x.id) + 1e-9) return `Frei verfügbar: ${fmtQty(x, Math.max(0, p.qty - reservedUnits(A, x.id)))}.`; }
+  if (dir > 0) { const lk = ENV.resLock ? ENV.resLock(A, x.id) : null; if (lk) return lk; const room = buyRoom(A, x); if (q > room + 1e-9) return roomWhy(A, x, room); if (Q.total > availCash(A) + 1e-6) return `Nicht genug Guthaben: ${fmtE(Q.total, 0)} nötig.`; }
+  else { const lk = ENV.bidLock ? ENV.bidLock(A, x.id) : null; if (lk) return lk; const p = A.pos[x.id]; if (!p || p.lock > M.t) return p ? 'Die Aktien sind noch gesperrt (Lock-up).' : 'Du besitzt diesen Wert nicht.'; if (q > p.qty - reservedUnits(A, x.id) + 1e-9) return `Frei verfügbar: ${fmtQty(x, Math.max(0, p.qty - reservedUnits(A, x.id)))}.`; }
   applyTrade(x, dir, Q.mkt.Q * BLK.q, true); // nur ein Bruchteil der Marktwirkung erreicht den Kurs
   let pnl = null;
   if (dir > 0) { A.cash -= Q.total; const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + q).toFixed(6); p.cost += Q.total; }

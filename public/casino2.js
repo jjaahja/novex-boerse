@@ -7,7 +7,7 @@ import { TABLES, casLimit, stake, payout, CASINO } from './casino.js';
 // VIP-Salons: nur ab Stufe „Magnat“, eigene Höchsteinsätze
 for (const t of [{ id: 'R3', k: 'R', nm: 'Roulette VIP-Salon', min: 100000, tier: 6, cap: 2e9, vip: 1 }, { id: 'B3', k: 'B', nm: 'Blackjack VIP-Salon', min: 100000, tier: 6, cap: 2e9, vip: 1 }]) if (!TABLES.some(x => x.id === t.id)) TABLES.push(t);
 export const LOT = { price: 1000, max: 500, pot: 0.75, first: 0.5, second: 0.25, n2: 5 }; // 25 % vom Losumsatz in die Reserve, 25 % des Topfes laufen weiter
-export const DICE = { min: 100, fee: 0.02, jpMin: 50000, jpShare: 0.3, seed: 1e6, bets: { lo: { nm: 'Niedrig (2–6)', p: 15 / 36, x: 2.3 }, hi: { nm: 'Hoch (8–12)', p: 15 / 36, x: 2.3 }, sev: { nm: 'Sieben', p: 6 / 36, x: 5.6 } } };
+export const DICE = { min: 100, fee: 0.02, jpMin: 50000, jpShare: 0.3, seed: 1e5, bets: { lo: { nm: 'Niedrig (2–6)', p: 15 / 36, x: 2.3 }, hi: { nm: 'Hoch (8–12)', p: 15 / 36, x: 2.3 }, sev: { nm: 'Sieben', p: 6 / 36, x: 5.6 } } };
 const rnd = () => { const a = new Uint32Array(1); globalThis.crypto.getRandomValues(a); return a[0] / 4294967296; };
 const d6 = () => 1 + Math.floor(rnd() * 6);
 const acct = uid => { for (const A of ENV.accounts()) if (A.uid === uid) return A; return null; };
@@ -50,7 +50,7 @@ export function diceRoll(A, b) {
   if (!(a >= DICE.min)) return `Mindesteinsatz ${fmtE(DICE.min, 0)}.`; if (L.left < a) return `Tageslimit erreicht: Du hast heute ${fmtE(-L.net, 0)} verloren.`; if (a > L.max + 1e-9) return `Höchstens ${fmtE(Math.max(0, L.max), 0)} je Wurf.`;
   const C = M.cas2; stake(A, a, 'Würfel: Einsatz'); C.jp = r2(C.jp + a * DICE.fee);
   const x = d6(), y = d6(), s = x + y, win = b.bet === 'lo' ? s <= 6 : b.bet === 'hi' ? s >= 8 : s === 7; let p = win ? r2(a * T.x) : 0, jp = 0;
-  if (x === 6 && y === 6 && a >= DICE.jpMin) { jp = r2(C.jp * DICE.jpShare); C.jp = r2(Math.max(DICE.seed, C.jp - jp)); p = r2(p + jp); }
+  if (x === 6 && y === 6 && a >= DICE.jpMin) { jp = r2(C.jp * DICE.jpShare); C.jp = r2(C.jp - jp); /* kein Nachfüllen: Der Pool lebt nur von den 2 % der Einsätze */ p = r2(p + jp); }
   payout(A, p, a, `Würfel: ${x}+${y}${jp ? ' – JACKPOT' : ''}`);
   if (jp) { ENV.note(A, `JACKPOT! Doppelte Sechs – ${fmtE(jp, 0)} aus dem Jackpot-Pool.`, 'up'); addNews(`Jackpot geknackt: ${A.name} gewinnt ${fmtE(jp, 0)} beim Würfelspiel`, 1, null, { cat: 'macro' }); }
   if (!jp) ENV.note(A, `Würfel ${x} + ${y} = ${s}: ${p > 0 ? 'Gewinn ' + fmtE(p, 0) : 'verloren'}`, p > a ? 'up' : p > 0 ? '' : 'dn');

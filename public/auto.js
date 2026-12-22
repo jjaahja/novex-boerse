@@ -77,7 +77,7 @@ hook('step', () => {
       if (!A.auto.includes(o)) continue;               // durch OCO bereits gestrichen
       const T = autoTarget(A, o); if (!T) continue;
       if (o.k === 'tr' && T.px > o.hi) { o.hi = T.px; o.dirt = (o.dirt || 0) + 1; if (o.dirt % 20 === 0) ENV.dirty(A); } // Trailing-Hoch nachziehen (gespeichert wird gebündelt)
-      if (hit(o, T.px)) fire(A, o, T);
+      if (hit(o, T.px)) { if (o.tg === 'pos' && ENV.bidLock && ENV.bidLock(A, T.x.id)) continue; fire(A, o, T); } // eigenes Übernahmeangebot: Order bleibt bestehen und wartet
     }
   }
 });

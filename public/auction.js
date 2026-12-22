@@ -11,6 +11,10 @@ import { cleanAuto } from './auto.js';
 
 export const AUC = { list: 0.005, sell: 0.04, buy: 0.02, inc: 0.02, snipe: 5 * MIN, maxExt: 6, per: 3, max: 40, durs: [6, 24, 72, 168], done: 12 };
 hook('init', () => { if (!M.auc) M.auc = { seq: 1, v: 0, next: 0, list: [], done: [] }; });
+// Preisband gegen verdeckte Vermögensübertragungen (Überweisungslimit): Gebote bleiben in der Nähe des Richtwerts
+export const AUC_BAND = { lo: 0.8, pos: 1.2, hi: 2 };
+export const aucBand = o => { const v = aucRef(o); return { lo: r2(v * AUC_BAND.lo), hi: r2(v * (o.k === 'pos' ? AUC_BAND.pos : AUC_BAND.hi)) }; };
+const haltErr = (A, k) => M.halt ? 'Der Handel ist ausgesetzt.' : k === 'pos' && A.halt > M.t ? `Handelsstopp der Finanzaufsicht (${A.haltWhy || 'Insider-Verdacht'}): Aktienpakete sind gesperrt.` : null;
 const D = () => M.auc;
 const acct = uid => { for (const A of ENV.accounts()) if (A.uid === uid) return A; return null; };
 const isSpieler = A => A.kind !== 'hold';
@@ -34,19 +38,22 @@ export function aucList(A, b) {
   const a = D(), k = String(b.k), it = String(b.it || ''), p0 = r2(Number(b.p0)), h = Number(b.h);
   if (!['lux', 'pos', 'pe'].includes(k)) return 'Unbekannte Warenart.';
   if (!(p0 >= 100) || !isFinite(p0)) return 'Mindestgebot: mindestens 100 €.'; if (!AUC.durs.includes(h)) return 'Laufzeit: 6, 24, 72 oder 168 Stunden.';
+  const he = haltErr(A, k); if (he) return he;
   if (a.list.filter(o => o.s === A.uid).length >= AUC.per) return `Höchstens ${AUC.per} laufende Auktionen je Spieler.`; if (a.list.length >= AUC.max) return 'Das Auktionshaus ist voll – warte, bis Auktionen enden.';
   const fee = r2(p0 * AUC.list); if (fee > availCash(A, null, true) + 1e-6) return `Einlieferungsgebühr ${fmtE(fee)} (0,5 % vom Mindestgebot) – nicht genug freies Guthaben.`;
   const o = { id: 'A' + a.seq++, k, it, q: 1, s: A.uid, sn: A.name, nm: '', p0, hb: 0, hu: null, hn: '', n: 0, t: M.t, exp: M.t + h * 3600000, ext: 0 };
+  const bandErr = () => { const B = aucBand(o); return p0 < B.lo - 0.01 || p0 > B.hi + 0.01 ? `Das Mindestgebot muss zwischen ${fmtE(B.lo, 0)} und ${fmtE(B.hi, 0)} liegen (Richtwert ${fmtE(aucRef(o), 0)}).` : null; };
   if (k === 'lux') {
-    const d = LUX.find(x => x.id === it); if (!d) return 'Unbekanntes Sammlerstück.'; if (!(A.lux[it] > 0)) return 'Das Stück besitzt du nicht.'; o.nm = d.name;
+    const d = LUX.find(x => x.id === it); if (!d) return 'Unbekanntes Sammlerstück.'; if (!(A.lux[it] > 0)) return 'Das Stück besitzt du nicht.'; o.nm = d.name; const be = bandErr(); if (be) return be;
     shift(A, () => { A.lux[it]--; if (!A.lux[it]) delete A.lux[it]; });
   } else if (k === 'pos') {
     const x = M.inst[it], p = A.pos[it], q = Number(b.q); if (!x || x.cls !== 'stock' || x.delisted || !p) return 'Dieses Aktienpaket besitzt du nicht.';
     if (!(q > 0) || q > p.qty - reservedUnits(A, it) + 1e-9) return `Frei verfügbar sind ${fmtQty(x, Math.max(0, p.qty - reservedUnits(A, it)))}.`; if (p.lock > M.t) return 'Die Aktien sind noch gesperrt (Lock-up).';
-    o.q = +q.toFixed(4); o.nm = `${fmt(o.q, o.q % 1 ? 2 : 0)} × ${x.name}`; o.cost = r2(p.cost * o.q / p.qty);
+    const lk = ENV.bidLock ? ENV.bidLock(A, it) : null; if (lk) return lk;
+    o.q = +q.toFixed(4); { const be = bandErr(); if (be) return be; } o.nm = `${fmt(o.q, o.q % 1 ? 2 : 0)} × ${x.name}`; o.cost = r2(p.cost * o.q / p.qty);
     shift(A, () => { p.qty = +(p.qty - o.q).toFixed(6); p.cost -= o.cost; if (p.qty <= 1e-9) delete A.pos[it]; }); cleanAuto(A);
   } else {
-    const co = (A.pe || []).find(c => c.id === it); if (!co) return 'Dieses Unternehmen gehört dir nicht.'; o.nm = co.name; o.co = co;
+    const co = (A.pe || []).find(c => c.id === it); if (!co) return 'Dieses Unternehmen gehört dir nicht.'; o.nm = co.name; o.co = co; const be = bandErr(); if (be) return be;
     shift(A, () => { A.pe.splice(A.pe.indexOf(co), 1); });
   }
   neutral(A, -fee, `Auktionshaus: Einlieferung ${o.nm}`); ENV.collect(fee);
@@ -57,6 +64,8 @@ export function aucBid(A, b) {
   if (!isSpieler(A)) return 'Nur Spieler können bieten.'; const a = D(), o = a.list.find(x => x.id === String(b.id)); if (!o) return 'Diese Auktion ist beendet.';
   if (o.s === A.uid) return 'Auf eigene Auktionen kannst du nicht bieten.'; if (M.t >= o.exp) return 'Die Auktion ist abgelaufen.';
   const bid = r2(Number(b.amt)), min = aucMin(o); if (!isFinite(bid) || bid < min - 1e-6) return `Mindestgebot: ${fmtE(min, 0)}.`;
+  const he = haltErr(A, o.k); if (he) return he; const mx = Math.max(aucBand(o).hi, o.hb ? 0 : o.p0); if (bid > mx + 0.01) return o.hb && min > mx ? 'Das höchste zulässige Gebot liegt schon vor.' : `Höchstgebot: ${fmtE(mx, 0)} (Richtwert ${fmtE(aucRef(o), 0)}).`;
+  if (o.k === 'pos' && ENV.resLock) { const l = ENV.resLock(A, o.it); if (l) return l; }
   const cost = aucCost(bid), had = o.hu === A.uid ? o.esc : 0; if (cost - had > availCash(A, null, true) + 1e-6) return `Gebot ${fmtE(bid, 0)} plus 2 % Aufgeld = ${fmtE(cost, 0)}: nicht genug freies Guthaben.`;
   if (o.k === 'pos') { const x = M.inst[o.it]; if (!x || x.delisted) return 'Die Aktie ist nicht mehr an der Börse.'; }
   if (o.hu && o.hu !== A.uid) { const P = acct(o.hu); if (P) { neutral(P, o.esc, `Auktionshaus: Gebot zurück (${o.nm})`); ENV.note(P, `Du wurdest bei „${o.nm}“ überboten (${fmtE(bid, 0)}). Dein Gebot ist zurückgebucht.`, 'dn'); ENV.dirty(P); } }

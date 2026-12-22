@@ -9,7 +9,7 @@ import { cet1Ratio, lzNow, rebal } from './bank.js';
 import { bonity } from './credit.js';
 import { vxHoldValue } from './venture.js';
 
-export const PL = { terms: [7, 30, 90, 180], rMax: 0.5, cet1Min: 0.095, minAmt: 100000, days: 7, open: 3, fee: 0.1, grace: 1, cut: { pos: 0.02, lux: 0.02, pe: 0.1, vh: 0.1 } };
+export const PL = { terms: [7, 30, 90, 180], rMax: 0.5, cet1Min: 0.095, minAmt: 100000, ownCap: 0.25, days: 7, open: 3, fee: 0.1, grace: 1, cut: { pos: 0.02, lux: 0.02, pe: 0.1, vh: 0.1 } };
 
 const D = () => M.pl || (M.pl = { v: 0, seq: 1, list: [] });
 const bump = () => { D().v++; };
@@ -57,6 +57,13 @@ export function bankCanLendPl(k, amt) {
   if (cet1Ratio(Object.assign({}, k, { pl: (k.pl || 0) + amt })) < PL.cet1Min) return `Die CET1-Quote fiele unter ${fmt(PL.cet1Min * 100, 1)} % – erst Kapital zuführen oder einen kleineren Betrag gewähren.`;
   return null;
 }
+// Organkredit (Inhaber samt Holdings): zusammen höchstens ownCap des Kernkapitals
+const sameGroup = (A, F) => F === A || String(F.uid) === String(A.uid) || (ENV.group ? ENV.group(A) : []).some(x => x === F || String(x.uid) === String(F.uid));
+export function ownRoom(A) {
+  const k = A.bk; if (!k || k.dead) return 0; const g = ENV.group ? ENV.group(A) : [A], ids = new Set([A, ...g].map(x => String(x.uid)));
+  return Math.max(0, r2(PL.ownCap * Math.max(0, k.cet1) - lbook(k).filter(e => ids.has(String(e.a))).reduce((s, e) => s + e.amt, 0)));
+}
+const capMsg = (A, room) => `Kredite an dich und deine Holdings sind auf ${fmt(PL.ownCap * 100, 0)} % des Kernkapitals begrenzt – noch ${fmtE(room, 0)} frei.`;
 export function plRequest(A, b) {
   const B = bankAcct(b.b); if (!B) return 'Diese Bank gibt es nicht mehr.';
   if (B === A || String(B.uid) === String(A.uid)) return 'Bei deiner eigenen Bank brauchst du keine Anfrage – nimm den Organkredit direkt in der Bankansicht auf.';
@@ -86,6 +93,7 @@ export function plAccept(A, b) {
   const o = D().list.find(x => x.id === String(b.id)); if (!o) return 'Anfrage nicht mehr verfügbar.'; if (o.b !== A.uid) return 'Diese Anfrage ging an eine andere Bank.';
   const F = acct(o.a); if (!F || F === A) { take(o.id, () => true); return 'Der Antragsteller existiert nicht mehr – Anfrage erloschen.'; }
   const r = clamp(b.r === undefined || b.r === null ? o.rmax : Number(b.r), 0, o.rmax); if (!isFinite(r)) return 'Ungültiger Zins.';
+  if (sameGroup(A, F) && o.amt > ownRoom(A) + 1) return capMsg(A, ownRoom(A));
   const e = bankCanLendPl(k, o.amt); if (e) return e;
   take(o.id, () => true);
   grant(A, F, o.amt, r, o.d, o.id, `Privatkredit ${k.nm}`);
@@ -101,13 +109,14 @@ function grant(B, F, amt, r, d, id, txt, own) {
   k.pl = r2((k.pl || 0) + amt); rebal(k);
   F.cash += amt; book(F, 'debt', amt, txt);
 }
-// Organkredit: Der Bankinhaber leiht sich bei der eigenen Bank Geld – ohne Anfrage, Zins frei wählbar, begrenzt nur durch die Kapitalquote
+// Organkredit: Der Bankinhaber leiht sich bei der eigenen Bank Geld – ohne Anfrage, Zins mindestens Leitzins, begrenzt durch ownCap und die Kapitalquote
 export function plOwn(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Du besitzt keine Bank.';
   const amt = Math.round(Number(b.amt)), d = Number(b.d), r = Number(b.r);
   if (!(amt >= PL.minAmt) || !isFinite(amt)) return `Mindestens ${fmtE(PL.minAmt, 0)}.`;
   if (!PL.terms.includes(d)) return `Laufzeit: ${PL.terms.join(', ')} Tage.`;
-  if (!(r >= 0 && r <= PL.rMax + 1e-9)) return `Zins: 0 bis ${fmt(PL.rMax * 100, 0)} % p. a.`;
+  const rMin = Math.max(0, lzNow()); if (!(r >= rMin - 1e-4 && r <= PL.rMax + 1e-9)) return `Zins: ${fmt(rMin * 100, 2)} % (Leitzins) bis ${fmt(PL.rMax * 100, 0)} % p. a.`;
+  const room = ownRoom(A); if (amt > room + 1) return capMsg(A, room);
   const e = bankCanLendPl(k, amt); if (e) return e;
   const id = 'O' + D().seq++; bump();
   grant(A, A, amt, r, d, id, `Organkredit ${k.nm}`, true);
@@ -122,8 +131,9 @@ ENV.bkTender = (B, id, q, P) => {
 };
 const mirror = (B, id) => B ? lbook(B.bk).find(e => e.id === id) : null;
 // Zahlung an die Bank (Tilgung); schließt den Kredit, wenn er beglichen ist
+// Ist die Bank abgewickelt (l.adm), geht die Zahlung an den Insolvenzverwalter (Reserve der Zentralbank)
 function pay(A, l, amt) {
-  const B = bankAcct(l.b), e = mirror(B, l.id); l.amt = r2(l.amt - amt);
+  const B = bankAcct(l.b), e = mirror(B, l.id); l.amt = r2(l.amt - amt); if (!B || !e) ENV.collect(amt);
   if (B && e) { const k = B.bk; k.pl = r2(Math.max(0, (k.pl || 0) - amt)); e.amt = l.amt; if (l.amt < 0.01) { if (l.amt > 0) k.pl = r2(Math.max(0, k.pl - l.amt)); k.pln = lbook(k).filter(x => x.id !== l.id); } rebal(k); ENV.dirty(B); }
   if (l.amt < 0.01) A.bl = (A.bl || []).filter(x => x !== l);
 }
@@ -131,7 +141,7 @@ export function plRepay(A, b) {
   const l = (A.bl || []).find(x => x.id === String(b.id)); if (!l) return 'Kredit nicht gefunden.';
   let amt = Number(b.amt); if (!(amt > 0)) amt = l.amt; amt = r2(Math.min(amt, l.amt));
   if (amt > A.cash + 1e-6) return `Auf deinem Konto sind nur ${fmtE(Math.max(0, A.cash), 0)}.`;
-  A.cash -= amt; book(A, 'debt', -amt, `Tilgung Privatkredit ${l.bn}`); const B = bankAcct(l.b); pay(A, l, amt);
+  A.cash -= amt; book(A, 'debt', -amt, `Tilgung Privatkredit ${l.bn}`); const B = l.adm ? null : bankAcct(l.b); pay(A, l, amt);
   ENV.note(A, `${fmtE(amt, 0)} an ${l.bn} getilgt${l.amt < 0.01 ? ' – Kredit vollständig zurückgezahlt' : `, Rest ${fmtE(l.amt, 0)}`}.`, 'up', 'info');
   if (B) ENV.note(B, `${A.name} tilgt ${fmtE(amt, 0)} Privatkredit.`, 'up', 'info');
   ENV.dirty(A); return null;
@@ -164,6 +174,16 @@ export function seize(A, B, need) {
   return { W: r2(W), got };
 }
 // Ausfall nach der Nachfrist: Pfändung, Überschuss zurück, Rest abschreiben
+// Bank abgewickelt: Der Kredit bleibt bestehen, der Insolvenzverwalter treibt ihn zu den alten Fristen ein (Zins mindestens Leitzins)
+function toAdmin(A, l) {
+  l.adm = 1; l.r = +Math.max(l.r, lzNow()).toFixed(4); l.bn = `${l.bn} (Insolvenzverwalter)`;
+  ENV.note(A, `Deine Bank wurde abgewickelt. Dein Kredit über ${fmtE(l.amt, 0)} läuft beim Insolvenzverwalter weiter: ${fmt(l.r * 100, 2)} % Zins, Fälligkeit unverändert. Fehlt dann Geld, wird der Rest deinem Verrechnungskonto belastet.`, 'dn', 'risk'); ENV.dirty(A);
+}
+function admDay(A, l, days) {
+  const int = r2(l.amt * l.r * days / 365); if (int > 0) { A.cash -= int; book(A, 'debt', -int, `Zinsen ${l.bn}`); ENV.collect(int); }
+  if (M.t >= l.due) { const p = l.amt; A.cash -= p; book(A, 'debt', -p, `Tilgung ${l.bn}`); pay(A, l, p); ENV.note(A, `Kredit bei ${l.bn} fällig: ${fmtE(p, 0)} wurden abgebucht.${A.cash < 0 ? ' Dein Verrechnungskonto ist jetzt im Minus (Wertpapierkredit).' : ''}`, A.cash < 0 ? 'dn' : 'up', 'risk'); }
+  ENV.dirty(A);
+}
 function default_(A, l) {
   const B = bankAcct(l.b), e = mirror(B, l.id); if (!B || !e) { A.bl = (A.bl || []).filter(x => x !== l); return; }
   const k = B.bk, rest = l.amt, target = r2(rest * (1 + PL.fee)), { W, got } = seize(A, B, target);
@@ -246,7 +266,7 @@ hook('open', days => {
   // Zinsen und Fälligkeit
   for (const A of by.values()) { if (!(A.bl || []).length) continue;
     for (const l of [...A.bl]) { const B = bankAcct(l.b), e = mirror(B, l.id);
-      if (!B || !e) { A.bl = A.bl.filter(x => x !== l); ENV.note(A, `${l.bn} existiert nicht mehr – dein Privatkredit über ${fmtE(l.amt, 0)} entfällt.`, 'up', 'info'); ENV.dirty(A); continue; }
+      if (l.adm || !B || !e) { if (!l.adm) toAdmin(A, l); admDay(A, l, days); continue; }
       const k = B.bk, int = r2(l.amt * l.r * days / 365);
       if (int > 0) { A.cash -= int; book(A, 'debt', -int, `Zinsen Privatkredit ${l.bn}`); k.cet1 += int; if (k.wk && !l.own) k.wk.p += int; /* Organkredit-Zinsen: Umbuchung vom Inhaber, kein Bankgewinn (Eigenkapitalrendite, Bank-Liga) */ e.ii = r2((e.ii || 0) + int); k.pii = r2((k.pii || 0) + int); rebal(k); ENV.dirty(B); }
       if (M.t >= l.due) dueCheck(A, l); ENV.dirty(A); } }

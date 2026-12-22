@@ -1,6 +1,10 @@
 # NOVEX – Fehlerplan (Stand 22.12.2026, Build 2026-12-20.4)
 
-Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Paket für Paket.
+Behoben wird nach Freigabe, Schritt für Schritt. ✅ = behoben. **Schritt 1 ist umgesetzt (Build 2026-12-22.1).**
+
+Abweichungen in Schritt 1: Auktionen von Aktienpaketen haben ein Preisband (80–120 %), aber keine 35-%-Grenze, weil sie wie Paketkäufe gelten. Der Bieter muss Hebelprodukte und Leerverkäufe auf das Ziel vor dem Angebot schließen. Nach einem eigenen Rating ist die Aktie 24 Stunden für neue Positionen gesperrt.
+
+Bekannte Restlücken: Ein befreundetes Konto kann weiterhin in den Kurssprung eines Übernahmeangebots verkaufen. Paketverkäufe unter Spielern erlauben noch das 0,3- bis 5-Fache des Kurses (2.4).
 
 **Nachweis:** 🔬 = im Test mit dem echten Spielcode nachgestellt · 👁 = in der laufenden Oberfläche gesehen · 📖 = nur im Code gelesen
 **Priorität:** P1 = zerstört das Spielgleichgewicht · P2 = deutlicher Fehler · P3 = Politur
@@ -10,10 +14,10 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
 | 1.1 | – | **Startups vervielfachen Geld ohne Zutun.** Gründen, nichts tun: 500.000 € (SaaS) standen nach 90 Tagen mit dem 16,6-Fachen im Vermögen, 100 Mio. € mit dem 19- bis 23-Fachen. 10 Mio. € wurden in 180 Tagen zu 1,06 Mrd. €. Auch B2C, Fintech und Biotech liegen beim 5- bis 29-Fachen; nur Deeptech bleibt bei etwa 1. `venture.js:85` | 🔬 (1–2 Läufe je Fall) | **Bleibt so** (Vorgabe: mit Startups darf man reich werden) |
-| 1.2 | P1 | **Übernahmeangebot als Kurspumpe.** Angebot mit 80 % Prämie hebt den Kurs sofort um 75 %. Der Bieter darf direkt verkaufen und bekam 166–169 % des alten Werts (12 von 12 Versuchen). Kosten: nur 0,3 % des Angebots. Nötig sind 5 % Anteil und die Finanzierung zum Zeitpunkt des Angebots. `ma.js:78` | 🔬 | Übernahmen und Kurssprung bleiben. Nur der risikolose Sofortverkauf fällt weg: Bieter samt Holdings verkaufen erst nach dem Ergebnis; geplatzte Finanzierung kostet mehr |
-| 1.3 | P1 | **Eigene Bankratings vorab ausnutzen.** Turbo kaufen, dann eigenes Kauf-Rating veröffentlichen: im Schnitt +34 % in 40 Minuten bei Hebel 20 (günstigster Fall: Research-Ruf 100, vorher Verkauf-Rating). `bank.js:188` | 🔬 | Bleibt als Manipulation möglich, aber mit Risiko: kleinere Kurswirkung, und die Aufsicht erkennt auch Hebelprodukte (Bußgeld, Rufverlust) |
-| 1.4 | P1 | **Schuldenerlass durch Bankpleite.** Mit 200 Mio. € Kapital gab die eigene Bank 1,76 Mrd. € Organkredit zu 0 %. Geht sie pleite, entfällt der Kredit und das Geld bleibt. Die Pleite war im Test erzwungen. Startup-Kredite haben dieselbe Regel. `ploan.js:105`, `:249`, `vloan.js:99` | 🔬 / 📖 | Forderung geht an den Insolvenzverwalter; Organkredit höchstens 25 % des Kernkapitals und mindestens Leitzins |
-| 1.5 | P1 | **Würfelspiel zahlt im Schnitt Gewinn.** Bei 50.000 € Einsatz +12,75 % je Wurf (bei 10.000 €: −4,4 %). Der Jackpot füllt sich immer wieder auf 1 Mio. € auf. `casino2.js:10`, `:53` | 🔬 | Jackpot nur aus Einsätzen speisen, kein kostenloser Sockel |
+| 1.2 ✅ | P1 | **Übernahmeangebot als Kurspumpe.** Angebot mit 80 % Prämie hebt den Kurs sofort um 75 %. Der Bieter darf direkt verkaufen und bekam 166–169 % des alten Werts (12 von 12 Versuchen). Kosten: nur 0,3 % des Angebots. Nötig sind 5 % Anteil und die Finanzierung zum Zeitpunkt des Angebots. `ma.js:78` | 🔬 | Übernahmen und Kurssprung bleiben. Nur der risikolose Sofortverkauf fällt weg: Bieter samt Holdings verkaufen erst nach dem Ergebnis; geplatzte Finanzierung kostet mehr |
+| 1.3 ✅ | P1 | **Eigene Bankratings vorab ausnutzen.** Turbo kaufen, dann eigenes Kauf-Rating veröffentlichen: im Schnitt +34 % in 40 Minuten bei Hebel 20 (günstigster Fall: Research-Ruf 100, vorher Verkauf-Rating). `bank.js:188` | 🔬 | Bleibt als Manipulation möglich, aber mit Risiko: kleinere Kurswirkung, und die Aufsicht erkennt auch Hebelprodukte (Bußgeld, Rufverlust) |
+| 1.4 ✅ | P1 | **Schuldenerlass durch Bankpleite.** Mit 200 Mio. € Kapital gab die eigene Bank 1,76 Mrd. € Organkredit zu 0 %. Geht sie pleite, entfällt der Kredit und das Geld bleibt. Die Pleite war im Test erzwungen. Startup-Kredite haben dieselbe Regel. `ploan.js:105`, `:249`, `vloan.js:99` | 🔬 / 📖 | Forderung geht an den Insolvenzverwalter; Organkredit höchstens 25 % des Kernkapitals und mindestens Leitzins |
+| 1.5 ✅ | P1 | **Würfelspiel zahlt im Schnitt Gewinn.** Bei 50.000 € Einsatz +12,75 % je Wurf (bei 10.000 €: −4,4 %). Der Jackpot füllt sich immer wieder auf 1 Mio. € auf. `casino2.js:10`, `:53` | 🔬 | Jackpot nur aus Einsätzen speisen, kein kostenloser Sockel |
 | 1.6 | P2 | Emissionsgebühren der Bank bis 25 % des Kernkapitals je Deal; Bankwert bis zum 2,8-Fachen des Kapitals. `bank.js:321` | 📖 | Quote und Bewertungsspanne senken |
 | 1.7 | P3 | Aktivistenkampagne hat positiven Erwartungswert (rund +1,3 % auf die Position bei 20 % Anteil), der Start hebt den Kurs sofort. `activism.js` | 🔬 | Bleibt möglich; Kosten und Risiko leicht erhöhen |
 | 1.8 | P2 | Vermögenssteuer nur auf das Verrechnungskonto. Festgeld und Gildenkasse umgehen sie; Geld in der Gildenkasse zählt gar nicht zum Vermögen, auch nicht für die Insolvenzhilfe (200.000 € je Woche). | 📖 | Gildeneinlage zum Vermögen zählen, Festgeld einbeziehen |
@@ -24,9 +28,9 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
-| 2.1 | P1 | **35-%-Grenze gilt je Konto, nicht je Konzern.** Spieler plus 3 Holdings hielten nach 40 Tagen 100 % einer Aktie, Kurs ×4,7. `engine.js:751–771` | 🔬 | Tageslimit streichen. 35 % an der Börse bleiben, zählen aber für Spieler und Holdings zusammen; darüber per Paket oder Übernahme |
+| 2.1 ✅ | P1 | **35-%-Grenze gilt je Konto, nicht je Konzern.** Spieler plus 3 Holdings hielten nach 40 Tagen 100 % einer Aktie, Kurs ×4,7. `engine.js:751–771` | 🔬 | Tageslimit streichen. 35 % an der Börse bleiben, zählen aber für Spieler und Holdings zusammen; darüber per Paket oder Übernahme |
 | 2.2 | P2 | **Rohstoffe, Krypto, ETFs und Anleihen haben keine Grenze.** In 20 Minuten ließen sich je 5 Bio. € kaufen: Dogefant +23.500 %, Cardion +17.500 %, Gold +2,7 %. `engine.js:763` | 🔬 | Kein Kauflimit. Bremse ist der Preis: Je größer der Kauf, desto teurer; Kursausschläge auf ein glaubwürdiges Maß begrenzen, übertriebene Kurse laufen langsam zurück |
-| 2.3 | P1 | **Auktionen umgehen Grenze und Überweisungslimit.** 35 % einer Aktie gingen für 100 € an ein anderes Konto, das danach 70 % hielt. `auction.js:32`, `:56` | 🔬 | Preisband 80–120 %, Positionsgrenze beim Zuschlag, Handelsstopp beachten |
+| 2.3 ✅ | P1 | **Auktionen umgehen Grenze und Überweisungslimit.** 35 % einer Aktie gingen für 100 € an ein anderes Konto, das danach 70 % hielt. `auction.js:32`, `:56` | 🔬 | Preisband 80–120 %, Positionsgrenze beim Zuschlag, Handelsstopp beachten |
 | 2.4 | P2 | Paketverkäufe erlauben das 0,3- bis 5-Fache des Kurses und prüfen keinen Handelsstopp. `ma.js:338`, `:384` | 📖 | Gleiches Preisband, Stopp prüfen |
 | 2.5 | – | Block-Desk ignoriert das Tageslimit. `broker.js` | 📖 | Entfällt, weil das Tageslimit gestrichen wird |
 | 2.6 | P2 | Übernahme voll auf Wertpapierkredit möglich; im Test stand das Konto danach bei −11,4 Mrd. €. | 🔬 | Übernahmen auf Kredit bleiben; Kredit in eine Akquisitionsfinanzierung umwandeln, damit das Konto nicht sofort überzogen ist |
@@ -36,8 +40,8 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
-| 3.1 | P1 | **Wochenrendite rechnet Zuflüsse falsch.** Anzeige „−25.020 %“ nach Einzahlung. Ausnutzbar: Geld über den Wochenwechsel in der Gildenkasse parken, danach bringt 1 % Kursplus rund 90 Prozentpunkte in der Liga. `engine.js:596` | 🔬 👁 | Zeitgewichtete Rendite (`unitNav`) verwenden, die es schon gibt |
-| 3.2 | P1 | **Gilden-Rauswurf kostet die Einlage.** Ein Mitglied mit 9 Mio. € in der Kasse kam nach dem Rauswurf nicht mehr an sein Geld; der Leiter kann es abheben. `guild.js` | 🔬 | Einlage bei Rauswurf und Austritt automatisch auszahlen |
+| 3.1 ✅ | P1 | **Wochenrendite rechnet Zuflüsse falsch.** Anzeige „−25.020 %“ nach Einzahlung. Ausnutzbar: Geld über den Wochenwechsel in der Gildenkasse parken, danach bringt 1 % Kursplus rund 90 Prozentpunkte in der Liga. `engine.js:596` | 🔬 👁 | Zeitgewichtete Rendite (`unitNav`) verwenden, die es schon gibt |
+| 3.2 ✅ | P1 | **Gilden-Rauswurf kostet die Einlage.** Ein Mitglied mit 9 Mio. € in der Kasse kam nach dem Rauswurf nicht mehr an sein Geld; der Leiter kann es abheben. `guild.js` | 🔬 | Einlage bei Rauswurf und Austritt automatisch auszahlen |
 | 3.3 | P2 | Gilden-Wochenziel „Einzahlen“ zählt dasselbe Geld bei jedem Ein- und Auszahlen neu. | 🔬 | Nur Nettoeinzahlungen zählen |
 | 3.4 | P2 | Bankrang „Systembank“ ab 10 Mrd. € liegt unter „Großbank“ (150 Mrd. €) und wird übersprungen. `bank.js:37` | 📖 | Schwelle auf 1 Bio. € |
 | 3.5 | P2 | Depot-Analyse: 77 Mrd. € Bitcoin gelten als „geringes Risiko, ±2 %“; Bank, Startup, Holding und Immobilien fehlen; Dollarwerte zählen als Euro. `wealth.js:152` | 🔬 👁 | Risikowerte je Klasse, alle Vermögensarten aufnehmen |

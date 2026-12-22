@@ -42,7 +42,7 @@ export function corpAct(A, b) {
     A.hist.unshift({ t: M.t, id: x.id, nm: x.name, side: 'Bezug', q, px: c.S, amt: pay, fee: 0, pnl: null }); if (A.hist.length > 300) A.hist.length = 300;
     ENV.note(A, `Bezugsrechte ausgeübt: ${fmtQty(x, q)} ${x.name} zu ${fmtE(c.S)}.`, 'up', 'money');
   } else {
-    const p = A.pos[x.id]; if (!p || p.qty < q - 1e-9) return 'So viele Aktien hast du nicht mehr.'; if (p.lock > M.t) return 'Deine Aktien sind noch gesperrt (Lock-up).';
+    const p = A.pos[x.id]; if (!p || p.qty < q - 1e-9) return 'So viele Aktien hast du nicht mehr.'; if (p.lock > M.t) return 'Deine Aktien sind noch gesperrt (Lock-up).'; const lk = ENV.bidLock ? ENV.bidLock(A, x.id) : null; if (lk) return lk;
     const amt = r2(q * c.Pt), cost = p.cost * q / p.qty, pnl = amt - cost; A.cash += amt; p.qty = +(p.qty - q).toFixed(6); p.cost -= cost; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name);
     if (p.qty <= 1e-9) delete A.pos[x.id]; x.shares = Math.max(1, Math.round(x.shares - q));
     A.hist.unshift({ t: M.t, id: x.id, nm: x.name, side: 'Rückkauf', q, px: c.Pt, amt, fee: 0, pnl }); if (A.hist.length > 300) A.hist.length = 300;

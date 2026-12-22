@@ -44,7 +44,7 @@ function itemOpts(A) {
   return (A.pe || []).map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${big(E.coValue(c))})</option>`).join('');
 }
 const Auction = {
-  render: () => `<div class="stack" style="gap:14px">${head('Auktionshaus', 'Versteigere Sammlerstücke, Aktienpakete und eigene Unternehmen an Mitspieler – oft zu besseren Preisen als der 80-%-Rückkauf der Bank. Gebühren: Einlieferung 0,5 % vom Mindestgebot, Provision 4 % vom Zuschlag, Aufgeld 2 % für den Käufer. Gebote werden reserviert; in den letzten 5 Minuten verlängert jedes Gebot die Auktion.')}<div id="au-list"></div><section class="sec"><h2>Etwas einliefern</h2><div id="au-form"></div></section><section class="sec"><h2>Zuletzt zugeschlagen</h2><div id="au-done"></div></section></div>`,
+  render: () => `<div class="stack" style="gap:14px">${head('Auktionshaus', 'Versteigere Sammlerstücke, Aktienpakete und eigene Unternehmen an Mitspieler – oft zu besseren Preisen als der 80-%-Rückkauf der Bank. Gebühren: Einlieferung 0,5 % vom Mindestgebot, Provision 4 % vom Zuschlag, Aufgeld 2 % für den Käufer. Gebote werden reserviert; in den letzten 5 Minuten verlängert jedes Gebot die Auktion. Preisband um den Richtwert: Aktienpakete 80–120 %, alles andere 80–200 %.')}<div id="au-list"></div><section class="sec"><h2>Etwas einliefern</h2><div id="au-form"></div></section><section class="sec"><h2>Zuletzt zugeschlagen</h2><div id="au-done"></div></section></div>`,
   update() {
     const A = S.A, M = E.M, a = M.auc; if (!a || !A) return; const now = M.t;
     paint('#au-list', a.list.length ? `<div class="rows">${a.list.map(o => { const mine = o.s === A.uid, lead = o.hu === A.uid, min = E.aucMin(o), ref = E.aucRef(o);
@@ -118,7 +118,7 @@ const HR = {
     paint('#hr-dice', `<div class="lines"><div><span>Jackpot-Pool</span><b class="up">${big(C.jp)}</b></div>${C.dr ? `<div><span>Letzter Wurf (${esc(C.dr.u)})</span><b>${C.dr.x} + ${C.dr.y}${C.dr.jp ? ' – JACKPOT ' + big(C.dr.jp) : ''}</b></div>` : ''}</div>
       <div class="seg" style="margin:8px 0">${Object.entries(E.DICE.bets).map(([k, b]) => `<button data-a="dbet" data-v="${k}" class="${DF.bet === k ? 'on' : ''}">${b.nm} ×${b.x}</button>`).join('')}</div>
       <div class="row2" style="align-items:end"><label class="field"><span>Einsatz (€)</span><input class="inp" id="di-a" inputmode="decimal" value="${DF.a}" placeholder="min. ${E.DICE.min}"></label><button class="btn sm" data-a="dice">Würfeln</button></div>
-      <p class="note">Doppelte Sechs mit mindestens ${fmtE(E.DICE.jpMin, 0)} Einsatz knackt 30 % des Jackpots. 2 % jedes Einsatzes füllen den Pool.</p>`);
+      <p class="note">Doppelte Sechs mit mindestens ${fmtE(E.DICE.jpMin, 0)} Einsatz knackt 30 % des Jackpots. Der Pool lebt nur von den Spielern: 2 % jedes Einsatzes fließen hinein.</p>`);
   }
 };
 actions.dbet = el => { DF.bet = el.dataset.v; DF.a = $('#di-a') ? $('#di-a').value : DF.a; const f = $('#hr-dice'); if (f) delete f.dataset.h; S.redraw(); };

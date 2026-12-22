@@ -526,7 +526,7 @@ export const CCYS = ['USD', 'CHF', 'GBP']; // Fremdwährungskonten
 export const ccyEur = c => c === 'EUR' ? 1 : M.U[c] / M.U.EUR;
 export function newAccount(uid, name, cash) {
   return normalizeAccount({ uid, name, cash, start: cash, mig: 1, // mig: Geld-Migration ×100 (scale.js) – neue Konten starten schon auf dem neuen Niveau
-     pos: {}, derivs: [], orders: [], hist: [], realized: 0, seq: 1, eq: [], lic: 0, lux: {}, ach: {}, bonus: { day: 0, streak: 0 }, stats: { trades: 0, limitFills: 0 }, week: { k: 0, start: cash, flow: 0, trades: 0 }, reliefT: 0, created: M ? M.t : 0, tw: { u: cash / 100 } });
+     pos: {}, derivs: [], orders: [], hist: [], realized: 0, seq: 1, eq: [], lic: 0, lux: {}, ach: {}, bonus: { day: 0, streak: 0 }, stats: { trades: 0, limitFills: 0 }, week: { k: 0, start: cash, flow: 0, trades: 0, u0: 100 }, reliefT: 0, created: M ? M.t : 0, tw: { u: cash / 100 } });
 }
 // Fehlende Felder älterer Konten ergänzen (Migration)
 export function normalizeAccount(A) {
@@ -593,14 +593,16 @@ export function weekMark(A, T) {
   }
   if (u > w.pk) w.pk = +u.toFixed(4); else { const d = 1 - u / w.pk; if (d > (w.dd || 0)) w.dd = +d.toFixed(4); }
 }
-export const weekPerf = (A, T) => A.week && A.week.start > 0 ? (T - A.week.flow) / A.week.start - 1 : 0;
+// Zeitgewichtet über den Anteilswert (u0 = Anteilswert zu Wochenbeginn): Ein- und Auszahlungen verändern die Rendite nicht, auch nicht über eine kleine Startbasis.
+// Altstände ohne u0 rechnen bis zum nächsten Wochenwechsel mit der bisherigen Formel, bezogen auf Startwert plus Zuflüsse.
+export const weekPerf = (A, T) => { const w = A.week; if (!w) return 0; if (w.u0 > 0) return unitNav(A, T) / w.u0 - 1; return w.start > 0 ? (T - w.flow - w.start) / Math.max(w.start, w.start + w.flow) : 0; };
 export function weekDD(A, T) { const w = A.week; if (!w || !(w.pk > 0)) return w && w.dd || 0; const u = unitNav(A, T); return Math.max(w.dd || 0, u > 0 ? 1 - u / w.pk : 0); }
 // Liga-Score: Rendite ÷ größter Rückgang (mind. 2 %). Verluste bleiben als negative Rendite stehen (kein Preisgeld).
 export function leagueScore(A, T) { const r = weekPerf(A, T); return r > 0 ? r / Math.max(weekDD(A, T), LEAGUE_DD_MIN) : r; }
 export const unitNav = (A, T) => { const v = T === undefined ? totals(A).total : typeof T === 'object' ? T.total : T; return A.tw && A.tw.u > 0 && isFinite(v) ? v / A.tw.u : 100; };
 export function extFlow(A, X) { // nach der Buchung aufrufen
   const T = totals(A).total, before = (T - X) / A.tw.u;
-  if (before > 1e-6) A.tw.u += X / before; else A.tw.u = Math.max(T, 1) / 100;
+  if (before > 1e-6) A.tw.u += X / before; else { A.tw.u = Math.max(T, 1) / 100; if (A.week && A.week.u0 > 0) { A.week.u0 = 100; A.week.pk = 100; } } // Neustart der Anteilsrechnung
   coreFlow(A, X);
 }
 /* Portfolio-Rendite ohne Startup und Bank: eigene Anteilsrechnung (A.tw2) auf das Vermögen ohne Startup- und Bankwert.
@@ -750,35 +752,35 @@ export function maxBuyQty(x, budget, limitPx, A, noFee) {
 // Höchstens 100 % eines Unternehmens: freie Stückzahl für weitere Käufe (offene Kauf-Orders zählen mit, außer skipId)
 export function buyRoom(A, x, skipId) {
   if (!x || x.cls !== 'stock' || !(x.shares > 0)) return Infinity;
-  const own = A.pos[x.id] ? A.pos[x.id].qty : 0, open = A.orders.filter(o => o.id !== skipId && o.iid === x.id && o.side === 'buy' && isOpen(o)).reduce((s, o) => s + (o.qty - o.filled), 0);
-  return Math.max(0, Math.floor(Math.min(x.shares - own - othersHeld(A, x) - open, posCapQty(x) - own - open) + 1e-9));
+  const openOf = B => (B.orders || []).filter(o => o.id !== skipId && o.iid === x.id && o.side === 'buy' && isOpen(o)).reduce((s, o) => s + (o.qty - o.filled), 0);
+  const own = A.pos[x.id] ? A.pos[x.id].qty : 0, open = openOf(A), gOpen = capped(x) ? groupAll(A).reduce((s, B) => s + openOf(B), 0) : 0;
+  return Math.max(0, Math.floor(Math.min(x.shares - own - othersHeld(A, x) - open, posCapQty(x) - groupQty(A, x) - gOpen) + 1e-9));
 }
 /* ---------- Konzentrationsgrenzen bei viel Geld (Update „Kapital“) ----------
-   Positionsobergrenze: An der Börse darf ein Konto höchstens posCap eines Unternehmens kaufen; darüber geht es nur per Paket oder Übernahmeangebot
-   (Stimmrechtsmitteilungen gibt es schon ab 3 % – holders.js). Spieler-Startups und Holding-Aktien sind ausgenommen.
-   Tageslimit: Je Konto und Aktie höchstens dayMult × Tagesumsatz (mindestens dayMin) an Käufen und Leerverkäufen pro Tag – so lässt sich kein Wert mit Milliarden "in einem Zug" kaufen oder drücken. */
-export const MKT = { posCap: 0.35, dayMult: 3, dayMin: 2e6 };
+   Positionsobergrenze: An der Börse darf ein Konzern (Spieler samt Holdings) höchstens posCap eines Unternehmens kaufen; darüber geht es nur per Paket
+   oder Übernahmeangebot (Stimmrechtsmitteilungen gibt es schon ab 3 % – holders.js). Spieler-Startups und Holding-Aktien sind ausgenommen.
+   Ein Tageslimit gibt es bewusst nicht: Große Käufe bremst allein der Preis (Markttiefe und Kurswirkung). */
+export const MKT = { posCap: 0.35 };
 const capped = x => !!x && x.cls === 'stock' && x.shares > 0 && !x.player && (x.hold === undefined || x.hold === null);
 export const posCapQty = x => capped(x) ? MKT.posCap * x.shares : Infinity;
-const dayUsed = (A, x) => A.dv && A.dv.d === dayStart(M.t) ? A.dv.m[x.id] || 0 : 0;
-export const dayCapVal = x => capped(x) ? Math.max(MKT.dayMin, MKT.dayMult * bookP(x).D) : Infinity;
-// Noch erlaubte Stückzahl heute (Kauf/Leerverkauf)
-export const dayRoomQty = (A, x) => capped(x) ? Math.max(0, (dayCapVal(x) - dayUsed(A, x)) / x.price) : Infinity;
-function dayAdd(A, x, amt) { if (!capped(x) || !(amt > 0)) return; const d = dayStart(M.t); if (!A.dv || A.dv.d !== d) A.dv = { d, m: {} }; A.dv.m[x.id] = r2((A.dv.m[x.id] || 0) + amt); }
-const dayWhy = (A, x) => `Tageslimit für ${x.name}: Pro Tag höchstens ${fmtBig(dayCapVal(x))} € Kauf-/Leerverkaufsvolumen je Konto (heute schon ${fmtBig(dayUsed(A, x))} €) – ab Mitternacht geht es weiter.`;
+// Konzern: Spieler und alle seine Holdings (holding.js); das Konto selbst ist immer dabei
+const groupAll = A => { const g = ENV.group ? ENV.group(A) : [A]; return g.some(B => B === A || String(B.uid) === String(A.uid)) ? g : [A, ...g]; };
+export const groupQty = (A, x) => groupAll(A).reduce((s, B) => s + (B.pos && B.pos[x.id] ? B.pos[x.id].qty : 0), 0);
+// Sperre während eines eigenen Übernahmeangebots (ma.js): Text oder null. Sonst ließe sich in den selbst ausgelösten Kurssprung verkaufen.
+const bidLock = (A, x) => ENV.bidLock ? ENV.bidLock(A, x.id) : null;
 // Aktien bei Mitspielern, Holdings und Spielerbanken sind über die Börse nicht zu haben (holders.js) – nur per Paket oder Übernahmeangebot
 const othersHeld = (A, x) => ENV.othersQty ? ENV.othersQty(A, x) : 0;
-const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(Math.min(x.shares - othersHeld(A, x), posCapQty(x)) - (A.pos[x.id] ? A.pos[x.id].qty : 0) + 1e-9)) : Infinity;
+const fillRoom = (A, x) => x && x.cls === 'stock' && x.shares > 0 ? Math.max(0, Math.floor(Math.min(x.shares - othersHeld(A, x) - (A.pos[x.id] ? A.pos[x.id].qty : 0), posCapQty(x) - groupQty(A, x)) + 1e-9)) : Infinity;
 // Erklärung, warum nicht mehr gekauft werden kann
 export function roomWhy(A, x, room) {
-  const oth = othersHeld(A, x), own = A.pos[x.id] ? A.pos[x.id].qty : 0;
+  const oth = othersHeld(A, x), own = A.pos[x.id] ? A.pos[x.id].qty : 0, grp = groupQty(A, x), max = fmt(MKT.posCap * 100, 0);
+  if (posCapQty(x) < x.shares && (room > 0 ? grp + room >= posCapQty(x) - 1 : grp >= posCapQty(x) - 1)) return room > 0 ? `Positionsobergrenze: An der Börse darfst du samt deinen Holdings höchstens ${max} % eines Unternehmens kaufen – noch ${fmtQty(x, room)}. Darüber geht es nur per Paketkauf oder Übernahmeangebot.` : `Positionsobergrenze erreicht: Du hältst samt deinen Holdings ${fmt(grp / x.shares * 100, 1)} %, an der Börse sind höchstens ${max} % erlaubt. Mehr geht nur per Paketkauf oder Übernahmeangebot (Detailansicht).`;
   if (oth >= 1) return room > 0 ? `Mitspieler halten ${fmt(oth / x.shares * 100, 2)} % – an der Börse bekommst du höchstens noch ${fmtQty(x, room)}. Für den Rest: Paket mit den Mitspielern verhandeln oder ein Übernahmeangebot abgeben.` : `An der Börse sind keine freien Aktien mehr: ${own > 0 ? `Dir gehören ${fmt(own / x.shares * 100, 2)} %, ` : ''}Mitspieler halten ${fmt(oth / x.shares * 100, 2)} %. Mehr gibt es nur per Paketkauf von den Mitspielern oder über ein Übernahmeangebot.`;
-  if (posCapQty(x) < x.shares && own + room >= posCapQty(x) - 1) return room > 0 ? `Positionsobergrenze: An der Börse darfst du höchstens ${fmt(MKT.posCap * 100, 0)} % eines Unternehmens kaufen – noch ${fmtQty(x, room)}. Darüber geht es nur per Paketkauf oder Übernahmeangebot.` : `Positionsobergrenze erreicht: An der Börse darfst du höchstens ${fmt(MKT.posCap * 100, 0)} % eines Unternehmens halten. Mehr geht nur per Paketkauf oder Übernahmeangebot (Detailansicht).`;
   return room > 0 ? `Du kannst höchstens noch ${fmtQty(x, room)} kaufen – dann gehört dir das ganze Unternehmen (100 %).` : 'Dir gehören bereits alle Aktien (100 %). In der Detailansicht kannst du das Unternehmen direkt übernehmen.';
 }
 export function executeMarket(A, x, side, qty, o = {}) {
   if (side === 'buy') { const r = fillRoom(A, x); if (r <= 0) return null; if (qty > r) qty = r; } // nie mehr als 100 % besitzen (und an der Börse höchstens posCap)
-  if (side === 'buy' || side === 'short') { const dr = dayRoomQty(A, x); if (!(dr > 0)) return null; if (qty > dr) qty = roundQty(x, dr); if (!(qty > 0)) return null; } // Tageslimit am Marktvolumen
+  if ((side === 'sell' || side === 'short') && !o.force && bidLock(A, x)) return null; // eigenes Übernahmeangebot läuft (Zwangsverkäufe gehen weiter)
   if (side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return null; // Lock-up nach dem Börsengang
   if (isHalted(x)) return null; // Volatilitätsunterbrechung: Sparplan, Stop, Zwangsverkauf warten auf die Auktion
   const e = estimateExchange(x, side, qty, 0, A, o.noFee); if (!e.q) return null;
@@ -789,7 +791,6 @@ export function executeMarket(A, x, side, qty, o = {}) {
   if (sh) pnl = shortBook(A, x, side, e);
   else if (dir > 0) { A.cash -= e.total; const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
   else { const p = A.pos[x.id], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[x.id]; }
-  if (side === 'buy' || side === 'short') dayAdd(A, x, e.amount);
   if (e.fee) { ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name); }
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: o.label || SIDE_LBL[side], q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl, spr: e.spr, imp: e.imp });
   run('trade', A, x, side, e.q, e.px, e.amount);
@@ -798,6 +799,7 @@ export function executeMarket(A, x, side, qty, o = {}) {
 function fillOrder(A, o) {
   const x = I(o.iid); if (!x || x.matured) { o.status = 'gestrichen'; o.note = 'nicht handelbar'; ENV.dirty(A); return 0; }
   const rem = o.qty - o.filled; if (rem <= 0) return 0;
+  if ((o.side === 'sell' || o.side === 'short') && bidLock(A, x)) return 0; // wartet, bis das eigene Übernahmeangebot entschieden ist
   const lim = o.type === 'limit' ? o.limit : 0;
   let e = estimateExchange(x, o.side, rem, lim, A); if (e.q <= 0) return 0;
   if (o.side === 'short') { // Marge und Leihpool erst bei Ausführung prüfen (Limit-Orders liegen evtl. lange)
@@ -809,7 +811,7 @@ function fillOrder(A, o) {
     const have = SHORTED(A, o.iid); if (!(have > 0)) { o.status = 'gestrichen'; o.note = 'keine Leerverkaufsposition'; ENV.dirty(A); return 0; }
     if (e.q > have) { e = estimateExchange(x, 'cover', roundQty(x, have) || have, lim, A); if (e.q <= 0) return 0; }
   } else if (o.side === 'buy') {
-    const room = fillRoom(A, x); if (room <= 0) { const oth = othersHeld(A, x) >= 1; o.status = 'gestrichen'; o.note = oth ? 'keine freien Aktien mehr – der Rest liegt bei Mitspielern' : '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, oth ? `Order ${x.name} gestrichen: Es sind keine freien Aktien mehr an der Börse – der Rest gehört Mitspielern. Verhandle ein Paket oder gib ein Übernahmeangebot ab.` : `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
+    const room = fillRoom(A, x); if (room <= 0) { const oth = othersHeld(A, x) >= 1; o.status = 'gestrichen'; const cap = groupQty(A, x) >= posCapQty(x) - 1; o.note = cap ? `Positionsobergrenze ${fmt(MKT.posCap * 100, 0)} % erreicht` : oth ? 'keine freien Aktien mehr – der Rest liegt bei Mitspielern' : '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, cap ? `Order ${x.name} gestrichen: ${roomWhy(A, x, 0)}` : oth ? `Order ${x.name} gestrichen: Es sind keine freien Aktien mehr an der Börse – der Rest gehört Mitspielern. Verhandle ein Paket oder gib ein Übernahmeangebot ab.` : `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
     if (e.q > room) { e = estimateExchange(x, 'buy', room, lim, A); if (e.q <= 0) return 0; }
     const av = availCash(A, o.id);
     if (e.total > av) { const q = maxBuyQty(x, av, lim, A); if (q <= 0) { o.status = 'gestrichen'; o.note = 'mangels Deckung gestrichen'; ENV.note(A, `Order ${x.name} mangels Deckung gestrichen`, 'dn'); ENV.dirty(A); return 0; } e = estimateExchange(x, 'buy', q, lim, A); }
@@ -817,14 +819,12 @@ function fillOrder(A, o) {
     const p = A.pos[o.iid], have = p ? p.qty - reservedUnits(A, o.iid, o.id) : 0;
     if (have < e.q) { if (have <= 0) { o.status = 'gestrichen'; o.note = 'kein Bestand'; ENV.dirty(A); return 0; } e = estimateExchange(x, 'sell', roundQty(x, have), lim, A); if (e.q <= 0) return 0; }
   }
-  if (o.side === 'buy' || o.side === 'short') { const dr = dayRoomQty(A, x); if (!(dr > 0)) { if (o.note !== dayWhy(A, x)) { o.note = dayWhy(A, x); ENV.dirty(A); } return 0; } if (e.q > dr) { const q = roundQty(x, dr); if (!(q > 0)) return 0; e = estimateExchange(x, o.side, q, lim, A); if (e.q <= 0) return 0; } } // Tageslimit: die Order wartet bis zum nächsten Tag
   const dir = o.side === 'buy' || o.side === 'cover' ? 1 : -1, pre = x.price, sh = o.side === 'short' || o.side === 'cover';
   applyTrade(x, dir, e.Q, true);
   let pnl = 0;
   if (sh) pnl = shortBook(A, x, o.side, e) || 0;
   else if (dir > 0) { A.cash -= e.total; const p = A.pos[o.iid] || (A.pos[o.iid] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
   else { const p = A.pos[o.iid], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[o.iid]; }
-  if (o.side === 'buy' || o.side === 'short') dayAdd(A, x, e.amount);
   ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name);
   o.avg = (o.avg * o.filled + e.px * e.q) / (o.filled + e.q); o.filled += e.q; o.status = o.filled >= o.qty ? 'ausgeführt' : 'teilausgeführt';
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: SIDE_LBL[o.side], q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: o.side === 'sell' || o.side === 'cover' ? pnl : null, spr: e.spr, imp: e.imp });
@@ -856,17 +856,18 @@ export function placeOrder(A, s) {
   if (needS) { if (up && s.stop <= x.price) return s.side === 'cover' ? 'Stop zum Eindecken muss über dem aktuellen Kurs liegen.' : 'Stop-Buy muss über dem aktuellen Kurs liegen.'; if (!up && s.stop >= x.price) return 'Stop-Loss muss unter dem aktuellen Kurs liegen.'; }
   if (A.orders.filter(isOpen).length >= 50) return 'Maximal 50 offene Orders.';
   if (s.side === 'sell' && A.pos[x.id] && A.pos[x.id].lock > M.t) return `Lock-up: Deine Gründeraktien sind bis ${fDate(A.pos[x.id].lock)} gesperrt.`;
+  if (s.side === 'sell' || s.side === 'short') { const l = bidLock(A, x); if (l) return l; }
   if (s.side === 'short') {
-    const err = shortable(A, x); if (err) return err;
+    const err = shortable(A, x) || (ENV.resLock ? ENV.resLock(A, x.id) : null); if (err) return err;
     if (qty > lendLeft(x) + 1e-9) return `Im Leihpool sind nur noch ${fmtQty(x, roundQty(x, lendLeft(x)))} verfügbar.`;
     const px = s.type === 'market' ? (estimateExchange(x, 'short', qty, 0, A).px || x.price) : s.type === 'stop' ? s.stop : s.limit, need = shortNeed(x, qty * settleVal(x, px));
     if (need > availCash(A) + 1e-6) return `Nicht genug Sicherheiten: Ein Leerverkauf über ${fmtE(qty * px)} braucht ${fmtE(need)} freies Guthaben (verfügbar ${fmtE(Math.max(0, availCash(A)))}).`;
   } else if (s.side === 'cover') { const have = SHORTED(A, x.id) - reservedCover(A, x.id); if (qty > have + 1e-9) return `Offene Leerverkaufsposition: ${fmtQty(x, Math.max(0, have))}`; }
   else if (s.side === 'sell') { const p = A.pos[x.id], have = p ? p.qty - reservedUnits(A, x.id) : 0; if (qty > have + 1e-9) return `Nicht genug Bestand (verfügbar: ${fmtQty(x, Math.max(0, have))})`; }
   else {
+    { const l = ENV.resLock ? ENV.resLock(A, x.id) : null; if (l) return l; } // Handelssperre nach eigenem Rating (bank.js)
     if (SHORTED(A, x.id) > 0) return 'Du bist in diesem Wert leerverkauft – decke zuerst ein (Richtung „Eindecken“).';
     const room = buyRoom(A, x); if (qty > room + 1e-9) return roomWhy(A, x, room);
-    if (s.type === 'market' && !(dayRoomQty(A, x) > 0)) return dayWhy(A, x);
     let need;
     if (s.type === 'market') { const e = estimateExchange(x, 'buy', qty, 0, A); need = e.q ? e.total : 0; }
     else { const px = s.type === 'stop' ? s.stop * 1.05 : s.limit, amt = qty * settleVal(x, px); need = amt + fee(amt, A); }
@@ -1067,6 +1068,7 @@ export function openDeriv(A, d) {
   const u = M.inst[d.und];
   if (!isUnd(u)) return 'Ungültiger Basiswert.';
   if (isHalted(u)) return haltMsg(u);
+  { const l = bidLock(A, u) || (ENV.resLock ? ENV.resLock(A, u.id) : null); if (l) return l; } // eigenes Übernahmeangebot bzw. frisches eigenes Rating
   if (!M.isOpen) return 'Hebelprodukte sind nur zu Börsenzeiten handelbar (täglich 08:00–22:00).';
   if (A.derivs.length >= 50) return 'Maximal 50 offene Hebelpositionen.';
   const L = LIC[A.lic || 0], av = availCash(A, undefined, true); // Hebelprodukte nur mit eigenem Geld

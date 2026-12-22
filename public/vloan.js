@@ -82,21 +82,30 @@ export function vlRepay(A, b) {
   const v = priv(A.venture); if (!v) return 'Kein privates Startup.'; const l = (v.loans || []).find(x => x.id === String(b.id)); if (!l) return 'Kredit nicht gefunden.';
   let amt = Number(b.amt); if (!(amt > 0)) amt = l.amt; amt = Math.min(amt, l.amt);
   if (amt > v.cash + 1e-6) return `In der Firmenkasse sind nur ${fmtE(Math.max(0, v.cash), 0)} – lege vorher Geld ein.`;
-  const B = bankAcct(l.b), e = mirror(B, l.id); pay(v, l, B, e, amt);
+  const B = l.adm ? null : bankAcct(l.b), e = mirror(B, l.id); pay(v, l, B, e, amt);
   ENV.note(A, `${fmtE(amt, 0)} an ${l.bn} getilgt${l.amt < 1 ? ' – Kredit vollständig zurückgezahlt' : `, Rest ${fmtE(l.amt, 0)}`}.`, 'up', 'venture');
   if (B && B !== A) ENV.note(B, `${v.name} tilgt ${fmtE(amt, 0)} vorzeitig.`, 'up', 'info');
   ENV.dirty(A); banks(); return null;
 }
+// Bank abgewickelt (l.adm): Zinsen und Tilgung gehen an den Insolvenzverwalter (Reserve der Zentralbank), der Kredit bleibt bestehen
+function toAdmin(A, v, l) {
+  l.adm = 1; l.r = +Math.max(l.r, lzNow()).toFixed(4); l.bn = `${l.bn} (Insolvenzverwalter)`;
+  ENV.note(A, `Die Bank von ${v.name} wurde abgewickelt. Der Kredit über ${fmtE(l.amt, 0)} läuft beim Insolvenzverwalter weiter (${fmt(l.r * 100, 2)} % Zins, Fälligkeit unverändert).`, 'dn', 'venture'); ENV.dirty(A);
+}
 function pay(v, l, B, e, amt) {
-  v.cash -= amt; l.amt = r2(l.amt - amt);
+  v.cash -= amt; l.amt = r2(l.amt - amt); if (!B || !e) ENV.collect(amt);
   if (B && e) { const k = B.bk; k.vl = r2(Math.max(0, (k.vl || 0) - amt)); e.amt = l.amt; rebal(k); ENV.dirty(B); }
-  if (l.amt < 1) { v.loans = v.loans.filter(x => x !== l); if (B) { const k = B.bk; if (l.amt > 0) k.vl = r2(Math.max(0, (k.vl || 0) - l.amt)); k.vln = book(k).filter(x => x.id !== l.id); rebal(k); } }
+  if (l.amt < 1) { v.loans = v.loans.filter(x => x !== l); if (B && e) { const k = B.bk; if (l.amt > 0) k.vl = r2(Math.max(0, (k.vl || 0) - l.amt)); k.vln = book(k).filter(x => x.id !== l.id); rebal(k); } }
 }
 // Startup-Quartal: Zinsen, Fälligkeit, Verzug
 ENV.vlQuarter = (A, v) => {
   for (const l of [...(v.loans || [])]) {
     const B = bankAcct(l.b), e = mirror(B, l.id);
-    if (!B || !e) { v.loans = v.loans.filter(x => x !== l); ENV.note(A, `${l.bn} existiert nicht mehr – der Restkredit von ${fmtE(l.amt, 0)} entfällt.`, 'up', 'venture'); continue; }
+    if (l.adm || !B || !e) {
+      if (!l.adm) toAdmin(A, v, l); const int = vlInt(l.amt, l.r + (l.od ? VL.od : 0), v); v.cash -= int; ENV.collect(int);
+      if (v.qi >= l.due) { const p = Math.min(l.amt, Math.max(0, v.cash)); if (p > 0) pay(v, l, null, null, p); if (l.amt >= 1) l.od = 1; ENV.note(A, `Kredit bei ${l.bn} fällig: ${fmtE(p, 0)} getilgt${l.amt >= 1 ? `, ${fmtE(l.amt, 0)} überfällig (+${fmt(VL.od * 100, 0)} Prozentpunkte Zins)` : ''}.`, l.amt >= 1 ? 'dn' : 'up', 'venture'); }
+      continue;
+    }
     const k = B.bk, int = vlInt(l.amt, l.r + (l.od ? VL.od : 0), v); v.cash -= int; k.cet1 += int; if (k.wk) k.wk.p += int; e.ii = r2((e.ii || 0) + int); k.vii = r2((k.vii || 0) + int);
     if (v.qi >= l.due) {
       const p = Math.min(l.amt, Math.max(0, v.cash)), was = l.amt; pay(v, l, B, e, p);
@@ -110,16 +119,17 @@ ENV.vlQuarter = (A, v) => {
 // Börsengang/Exit (Tilgung) und Insolvenz (Ausfall)
 ENV.vlSettle = (A, v, mode) => {
   for (const l of [...(v.loans || [])]) {
-    const B = bankAcct(l.b), e = mirror(B, l.id); if (!B || !e) continue;
+    const B = l.adm ? null : bankAcct(l.b), e = mirror(B, l.id);
     const paid = mode === 'exit' ? l.amt : mode === 'ipo' ? Math.min(l.amt, Math.max(0, v.cash)) : 0, rest = l.amt - paid, loss = rest * VL.lgd;
     if (mode === 'ipo') v.cash -= paid;
+    if (!B || !e) { if (paid > 0) ENV.collect(paid); continue; }
     close(B, l, loss);
     if (B !== A) ENV.note(B, rest > 1 ? `${v.name} ist ausgefallen: ${fmtE(loss, 0)} Verlust auf den Kredit über ${fmtE(l.amt, 0)} (Verwertung ${fmtE(rest - loss, 0)}).` : `${v.name} tilgt den Kredit über ${fmtE(l.amt, 0)} (${mode === 'ipo' ? 'Börsengang' : 'Exit'}).`, rest > 1 ? 'dn' : 'up', rest > 1 ? 'risk' : 'info');
   }
   if (v.loans && v.loans.length) ENV.dirty(A); v.loans = [];
   const L = D(), n = L.list.length; L.list = L.list.filter(x => x.f !== A.uid); if (L.list.length !== n) bump(); banks();
 };
-// Eröffnung: abgelaufene Anfragen, verwaiste Kredite (Startup weg → Ausfall; Bank weg → erlassen), Kennzahlen und Bankenverzeichnis
+// Eröffnung: abgelaufene Anfragen, verwaiste Kredite (Startup weg → Ausfall; Bank weg → Insolvenzverwalter), Kennzahlen und Bankenverzeichnis
 hook('open', () => {
   const by = new Map(); for (const A of ENV.accounts()) by.set(String(A.uid), A);
   const L = D(), n = L.list.length;
@@ -129,9 +139,8 @@ hook('open', () => {
   for (const B of by.values()) { const k = B.bk; if (!k || k.dead || !(k.vln || []).length) continue;
     for (const e of [...k.vln]) { const F = by.get(String(e.f)), v = F && priv(F.venture), l = v && (v.loans || []).find(x => x.id === e.id);
       if (!l) { close(B, e, e.amt * VL.lgd); ENV.note(B, `Kredit an ${e.co} ausgebucht: ${fmtE(e.amt * VL.lgd, 0)} Verlust.`, 'dn', 'risk'); } } }
-  for (const F of by.values()) { const v = priv(F.venture); if (!v || !(v.loans || []).length) continue; const k0 = v.loans.length;
-    v.loans = v.loans.filter(l => { const B = by.get(String(l.b)); return B && B.bk && !B.bk.dead && (B.bk.vln || []).some(e => e.id === l.id); });
-    if (v.loans.length !== k0) { ENV.note(F, 'Eine kreditgebende Bank wurde abgewickelt – deine Schulden bei ihr entfallen.', 'up', 'venture'); ENV.dirty(F); } }
+  for (const F of by.values()) { const v = priv(F.venture); if (!v || !(v.loans || []).length) continue;
+    for (const l of v.loans) { if (l.adm) continue; const B = by.get(String(l.b)); if (!(B && B.bk && !B.bk.dead && (B.bk.vln || []).some(e => e.id === l.id))) toAdmin(F, v, l); } }
   banks();
 });
 hook('close', () => banks());

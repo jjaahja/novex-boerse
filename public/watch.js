@@ -43,12 +43,15 @@ hook('news', n => {
   }
 });
 
+// Fall aus einem anderen Modul (z. B. Vorauslaufen eigener Ratings, bank.js): p = Entdeckung je Tag, fx = Bußgeld als Vielfaches des Vorteils
+ENV.watchCase = (A, c) => { const P = ownerOf(A) || A; if (!P || !isPlayer(P)) return; const W = watchOf(P); W.c.push(c); if (W.c.length > 12) W.c.shift(); ENV.dirty(P); };
+
 /* ---------- Ahndung ---------- */
 function punish(P, c, why) {
   const W = watchOf(P); c.st = 1; W.s = clamp(W.s + c.pts, 0, 120); const nw = Math.max(0, totals(P).total);
   let txt = `Aufsicht: Verdacht auf Insiderhandel bei ${c.nm} (${why}).`, fine = 0;
   if (W.s >= WATCH.s1) {
-    fine = r2(Math.max(WATCH.fineMin, WATCH.fineNw * nw, WATCH.fineCase * c.a * Math.abs(c.e))); fine = Math.min(fine, Math.max(0, P.cash) + Math.max(0, nw * 0.2));
+    fine = r2(Math.max(WATCH.fineMin, WATCH.fineNw * nw, (c.fx || WATCH.fineCase) * c.a * Math.abs(c.e))); fine = Math.min(fine, Math.max(0, P.cash) + Math.max(0, nw * 0.2));
     P.cash -= fine; book(P, 'fee', -fine, `Bußgeld Insiderhandel ${c.nm}`); if (ENV.fee) ENV.fee(fine); txt += ` Bußgeld: ${fmtE(fine, 0)}.`;
     addNews(`Finanzaufsicht verhängt Bußgeld gegen ${P.name}`, 0, [c.id], { cat: 'market', sub: `Verdacht auf Insiderhandel bei ${c.nm}: Orders kurz vor der Ankündigung. Bußgeld ${fmtE(fine, 0)}.` });
   }
@@ -61,7 +64,7 @@ hook('open', () => {
   for (const id in r) { r[id] = r[id].filter(e => M.t - e[1] <= WATCH.ring); if (!r[id].length) delete r[id]; }
   for (const P of ENV.accounts()) {
     if (!isPlayer(P) || !P.mx || !P.mx.w) continue; const W = P.mx.w; let ch = false;
-    for (const c of W.c) if (!c.st && Math.random() < WATCH.find) { punish(P, c, 'Routineprüfung'); ch = true; }
+    for (const c of W.c) if (!c.st && Math.random() < (c.p || WATCH.find)) { punish(P, c, 'Routineprüfung'); ch = true; }
     const n0 = W.c.length; W.c = W.c.filter(c => M.t - c.t < WATCH.caseTtl); if (W.c.length !== n0) ch = true;
     if (W.s > 0) { W.s = Math.max(0, W.s - WATCH.decay); ch = true; } if (ch) ENV.dirty(P);
   }

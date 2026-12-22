@@ -57,7 +57,7 @@ export function liquidate(A, reason) {
     if (!cand) { if (!sellFx(A)) break; continue; }
     const L = ltvOf(cand), need = (debt - MC_TARGET * lv) / Math.max(0.15, 1 - MC_TARGET * L), unit = posValue(cand.id, { qty: 1 });
     const q = Math.min(A.pos[cand.id].qty, roundQty(cand, need / unit * 1.03 + (cand.cls === 'bond' ? 999 : 0)) || A.pos[cand.id].qty);
-    const e = q > 0 ? executeMarket(A, cand, 'sell', q, { label: 'Zwangsverkauf' }) : null; if (!e) break;
+    const e = q > 0 ? executeMarket(A, cand, 'sell', q, { label: 'Zwangsverkauf', force: true }) : null; if (!e) break;
     sold += e.total; ENV.note(A, `${reason}: ${cand.name} für ${fmtE(e.total)} verkauft`, 'dn');
   }
   return sold;

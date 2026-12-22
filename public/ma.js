@@ -69,6 +69,12 @@ export function minPrice(x) {
 }
 
 /* ---------- Übernahmeangebot ---------- */
+// Solange das eigene Angebot läuft, verkauft der ganze Konzern (Spieler und Holdings) keine Aktien des Ziels: Sonst ließe sich der selbst ausgelöste Kurssprung risikolos mitnehmen.
+const bidGroup = A => { const g = ENV.group ? ENV.group(A) : [A]; return g.includes(A) ? g : [A, ...g]; };
+ENV.bidLock = (A, id) => {
+  if (!M.ma || !M.ma.bids || !M.ma.bids.length) return null; const b = M.ma.bids.find(k => k.id === id); if (!b) return null;
+  return bidGroup(A).some(B => String(B.uid) === String(b.uid)) ? `Dein Übernahmeangebot für ${(M.inst[id] || {}).name || id} läuft: Bis zum Ergebnis zur nächsten Börseneröffnung kannst du keine Aktien verkaufen und keine Hebelprodukte oder Leerverkäufe eröffnen.` : null;
+};
 // Geheime Mindestprämie, ab der die Mehrheit der Aktionäre verkauft (wachstumsstarke Firmen verlangen mehr)
 export function bidReq(x) {
   if (!M.sec.req) M.sec.req = {};
@@ -85,6 +91,8 @@ export function placeBid(A, b) {
   if (!(prem >= 0.05 && prem <= 0.8)) return 'Prämie: 5 bis 80 % auf den aktuellen Kurs.';
   if (A.bidCool && A.bidCool[x.id] > M.t) return 'Nach einem gescheiterten Angebot musst du vier Wochen warten.';
   if (shareOf(A, x) < BID_MIN_SHARE) return `Ein Übernahmeangebot setzt mindestens ${fmt(BID_MIN_SHARE * 100, 0)} % Beteiligung voraus.`;
+  const grp = bidGroup(A);
+  if (grp.some(B => (B.derivs || []).some(p => p.und === x.id) || (B.shorts && B.shorts[x.id] && B.shorts[x.id].q > 0))) return `Interessenkonflikt: Schließe zuerst alle Hebelprodukte und Leerverkäufe auf ${x.name} – auch in deinen Holdings.`;
   const cf = cartelFrac(A, x); if (cf === null) return cartelMsg(x, cf);
   const q = quoteBid(A, x, prem, lbo);
   if (lbo > q.lmax + 1) return `Der LBO-Kredit ist auf ${fmtE(q.lmax, 0)} begrenzt (4,5 × EBIT, höchstens 60 % des Kaufpreises).`;
@@ -98,8 +106,9 @@ export function placeBid(A, b) {
   // Optional: Eine Spielerbank finanziert den LBO-Teil (acqfin.js); sonst kommt er wie bisher anonym vom Kreditmarkt
   const lend = q.lbo > 0 && ENV.acqPick ? ENV.acqPick(A, x, q.lbo, b.lender) : null;
   M.ma.bids.push({ uid: A.uid, name: A.name, id: x.id, prem, P: q.P, lbo: q.lbo, pre, t: M.t, until, tn: {}, lend: lend ? lend.uid : undefined });
+  const bid = M.ma.bids[M.ma.bids.length - 1];
   // Arbitrage: Der Kurs springt in Richtung Angebotspreis, mit Abschlag für das Risiko des Scheiterns
-  const pAcc = 1 / (1 + Math.exp(-(prem - req) / 0.05)), target = q.P * (0.9 + 0.07 * pAcc), j = Math.log(target / x.price);
+  const pAcc = 1 / (1 + Math.exp(-(prem - req) / 0.05)), target = q.P * (0.9 + 0.07 * pAcc), j = Math.log(target / x.price); bid.j = j;
   x.f *= Math.exp(j); x.tr = 0; x.price = x.f; setWhy(x, `${pct(j, 1)} nach Übernahmeangebot von ${A.name}`, j); recomputeDerived();
   addNews(`${A.name} bietet ${fmt(q.P, 2)} € je Aktie für ${x.name}`, 1, [x.id], { cat: 'ma', eff: j, sub: `Übernahmeangebot mit ${fmt(prem * 100, 0)} % Prämie, Gesamtwert ${fmtE(q.total, 0)}${q.lbo ? `, davon ${fmtE(q.lbo, 0)} über einen LBO-Kredit${lend ? ` der ${lend.nm}` : ''}` : ''}. Die Annahmefrist endet zur nächsten Börseneröffnung. Gelingt die Übernahme (über 50 %), erhält der Streubesitz ${fmt(q.P, 2)} € je Aktie.${q.oth >= 1 ? ` Mitspieler mit zusammen ${fmt(q.oth / x.shares * 100, 1)} % entscheiden selbst, ob sie andienen – wer nicht andient, bleibt Aktionär und ${x.name} bleibt dann an der Börse.` : ` Danach wird ${x.name} von der Börse genommen.`}` });
   for (const h of q.hs) if (h.B && !h.bank) { ENV.note(h.B, `Übernahmeangebot für ${x.name}: ${A.name} bietet ${fmt(q.P, 2)} € je Aktie (+${fmt(prem * 100, 0)} %). ${h.B.kind === 'hold' ? h.B.name + ' hält' : 'Du hältst'} ${fmt(h.q / x.shares * 100, 2)} %. Unter „Unternehmen → Angebote & Pakete“ entscheidest du bis zur nächsten Börseneröffnung, ob du andienst – ohne Antwort behältst du deine Aktien.`, 'up', 'info'); ENV.dirty(h.B); }
@@ -128,7 +137,7 @@ hook('open', () => {
     const tq = tend.reduce((s, t) => s + t.q, 0), oth = hs.reduce((s, h) => s + h.q, 0), float = Math.max(0, x.shares - own - oth);
     const reach = (own + tq + accept * float) / x.shares, cost = (float + tq) * b.P, lbo = Math.min(b.lbo, LBO_MAX_SHARE * cost), fee = 0.01 * cost, need = cost + fee - lbo;
     if (reach >= 0.501 && own / x.shares >= BID_MIN_SHARE * 0.5 && need <= availCash(A) + 1e-6) settleBid(A, x, Object.assign({}, b, { lbo }), accts, accept, tend, float, oth - tq);
-    else fail(A, x, b, reach < 0.501 ? `Nur ${fmt(reach * 100, 1)} % der Aktien wurden angedient – nötig sind 50,1 %.${oth >= 1 ? ` Mitspieler hielten ${fmt(oth / x.shares * 100, 1)} %, davon angedient: ${fmt(tq / x.shares * 100, 1)} %.` : ''}` : 'Die Finanzierung reichte zum Stichtag nicht mehr aus.');
+    else fail(A, x, b, reach < 0.501 ? `Nur ${fmt(reach * 100, 1)} % der Aktien wurden angedient – nötig sind 50,1 %.${oth >= 1 ? ` Mitspieler hielten ${fmt(oth / x.shares * 100, 1)} %, davon angedient: ${fmt(tq / x.shares * 100, 1)} %.` : ''}` : 'Die Finanzierung reichte zum Stichtag nicht mehr aus.', reach >= 0.501);
   }
 });
 // Angediente Mitspieler-Aktien gehen zum Angebotspreis an den Bieter
@@ -173,13 +182,15 @@ function settleBid(A, x, b, accts, accept, tend, float, holdout) {
   ENV.note(A, `Übernahme geglückt: Du hältst ${fmt(sh * 100, 1)} % an ${x.name}${A.kind === 'hold' ? ` (${A.name})` : ''}. Mitspieler mit ${fmt(holdout / x.shares * 100, 1)} % haben nicht angedient – kaufe ihre Pakete, dann kannst du ${x.name} von der Börse nehmen.${b.lbo > 0 ? ` Der LBO-Teil (${fmtE(b.lbo, 0)}) läuft als Akquisitionskredit, solange die Firma notiert ist.` : ''}`, 'tier');
   ENV.event(A, 'takeover', { id: x.id }); ENV.dirty(A);
 }
-function revert(x, b) { const j = 0.85 * Math.log(b.pre / x.price); x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Übernahme geplatzt`, j); recomputeDerived(); return j; }
-function fail(A, x, b, why) {
-  const j = revert(x, b), fee = r2(0.003 * b.P * x.shares);
+// Geplatzt: Der Kurssprung des Angebots fällt vollständig weg, die übrige Kursbewegung bleibt (Altstände ohne j: wie bisher)
+function revert(x, b) { const j = isFinite(b.j) ? -b.j : 0.85 * Math.log(b.pre / x.price); x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr); setWhy(x, `${pct(j, 1)} – Übernahme geplatzt`, j); recomputeDerived(); return j; }
+export const BID_FEE = { fail: 0.003, fin: 0.01 }; // Beraterkosten: Angebot abgelehnt bzw. Finanzierung geplatzt (Anteil am Angebotswert)
+function fail(A, x, b, why, fin) {
+  const j = revert(x, b), fee = r2((fin ? BID_FEE.fin : BID_FEE.fail) * b.P * x.shares);
   A.cash -= fee; ENV.fee(fee); book(A, 'fee', -fee, `Beraterkosten Übernahme ${x.name}`);
   (A.bidCool || (A.bidCool = {}))[x.id] = M.t + 28 * DAY;
   addNews(`Übernahme von ${x.name} gescheitert`, -1, [x.id], { cat: 'ma', eff: j, sub: `${why} Der Kurs fällt zurück.` });
-  ENV.note(A, `Übernahme von ${x.name} gescheitert. ${why} Beraterkosten: ${fmtE(fee)}`, 'dn'); ENV.dirty(A);
+  ENV.note(A, `Übernahme von ${x.name} gescheitert. ${why} ${fin ? 'Beraterkosten und Vertragsstrafe' : 'Beraterkosten'}: ${fmtE(fee)}`, 'dn'); ENV.dirty(A);
 }
 function complete(A, x, b, accts, accept, direct, tendS) {
   const P = b.P, cf = cartelFrac(A, x) || 0; // vor dem Delisting: Sektoranteil mit dem Ziel x.f = P; x.tr = 0; x.price = P;
@@ -350,6 +361,7 @@ export function pkOffer(A, b) {
   const S = side === 'buy' ? B : A, Bu = side === 'buy' ? A : B;
   const qty = Number(b.qty), px = Number(b.px); if (!(qty > 0) || !isFinite(qty)) return 'Ungültige Stückzahl.'; if (!(px > 0) || !isFinite(px)) return 'Ungültiger Preis.';
   if (px < PK.lo * x.price || px > PK.hi * x.price) return `Der Paketpreis muss zwischen ${fmt(PK.lo * x.price, 2)} € und ${fmt(PK.hi * x.price, 2)} € liegen.`;
+  const lk = ENV.bidLock(S, x.id); if (lk) return S === A ? lk : `${S.name} hat selbst ein Übernahmeangebot für ${x.name} laufen und kann bis zum Ergebnis nicht verkaufen.`;
   const p = S.pos[x.id], have = p ? p.qty - reservedUnits(S, x.id) : 0;
   if (qty > have + 1e-9) return side === 'buy' ? `${S.name} hält nur ${fmtQty(x, Math.max(0, have))} frei verfügbar.` : `Du hast nur ${fmtQty(x, Math.max(0, have))} frei verfügbar.`;
   if (p && p.lock > M.t) return side === 'buy' ? `Die Aktien von ${S.name} unterliegen noch einer Sperrfrist.` : 'Deine Aktien unterliegen noch einer Sperrfrist (Lock-up).';
@@ -386,6 +398,7 @@ export function pkAccept(A, b) {
   if (String(o.turn) !== String(A.uid)) return 'Du bist nicht am Zug – warte auf die Antwort der Gegenseite.';
   const x = M.inst[o.iid]; if (!listed(x)) { pkDrop(o, 'Die Aktie ist nicht mehr an der Börse.'); return 'Die Aktie ist nicht mehr an der Börse.'; }
   const S = accOf(o.s), Bu = accOf(o.b); if (!S || !Bu) { pkDrop(o, 'Die Gegenseite existiert nicht mehr.'); return 'Die Gegenseite existiert nicht mehr.'; }
+  const lk = ENV.bidLock(S, x.id); if (lk) return S === A ? lk : `${S.name} hat selbst ein Übernahmeangebot für ${x.name} laufen und kann bis zum Ergebnis nicht verkaufen.`;
   const p = S.pos[x.id], have = p && !(p.lock > M.t) ? p.qty - reservedUnits(S, x.id) : 0;
   if (o.qty > have + 1e-9) return `${S === A ? 'Du hast' : S.name + ' hat'} nur noch ${fmtQty(x, Math.max(0, have))} frei verfügbar.`;
   const amt = r2(o.qty * o.px), fee = r2(amt * PK.fee);

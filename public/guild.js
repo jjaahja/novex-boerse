@@ -101,6 +101,12 @@ function join(A, b) {
 }
 
 /* ---------- Austritt, Rauswurf, Rollen, Auflösung ---------- */
+// Einlage bei Austritt und Rauswurf auszahlen: volle Einzahlung; reicht die Kasse nicht für alle, anteilig (wie bei der Auflösung)
+function refund(g, m) {
+  const c = Math.max(0, m.c), sum = g.mem.reduce((s, k) => s + Math.max(0, k.c), 0), X = sum > 0 ? r2(Math.min(g.cash, g.cash >= sum ? c : g.cash * c / sum)) : 0, B = byUid(m.u);
+  if (!B || !(X > 0.005)) return 0;
+  g.cash = r2(g.cash - X); m.c = 0; neutral(B, X, 'guild', `Gildenkasse ${g.nm}: Einlage zurück`); logTo(g.log, `${m.nm} erhält die Einlage zurück (${fmtE(X, 0)})`, GUILD.log); return X;
+}
 function removeMember(g, u) {
   g.mem = g.mem.filter(m => String(m.u) !== String(u)); const B = byUid(u); if (B) { B.gd = 0; ENV.dirty(B); }
   if (g.mem.length && !g.mem.some(m => m.r === 'L')) { const n = g.mem.slice().sort((a, b) => (a.r === 'O' ? 0 : 1) - (b.r === 'O' ? 0 : 1) || b.c - a.c || a.t - b.t)[0]; n.r = 'L'; g.lead = n.u; logTo(g.log, `${n.nm} übernimmt die Leitung`, GUILD.log); note(byUid(n.u), `Du leitest jetzt die Gilde „${g.nm}“.`, 'tier'); }
@@ -109,13 +115,13 @@ function removeMember(g, u) {
 function leave(A) {
   const g = guildOf(A); if (!g) { A.gd = 0; return 'Du bist in keiner Gilde.'; }
   if (g.mem.length === 1) return disband(A);
-  removeMember(g, A.uid); logTo(g.log, `${A.name} verlässt die Gilde`, GUILD.log); gnote(g, `${A.name} hat die Gilde „${g.nm}“ verlassen.`, A.uid); refreshPts(g);
-  note(A, `Du hast die Gilde „${g.nm}“ verlassen. Dein Einzahlungsguthaben bleibt in der Kasse – hole es vorher ab.`); return null;
+  const X = refund(g, memberOf(g, A.uid)); removeMember(g, A.uid); logTo(g.log, `${A.name} verlässt die Gilde`, GUILD.log); gnote(g, `${A.name} hat die Gilde „${g.nm}“ verlassen.`, A.uid); refreshPts(g);
+  note(A, `Du hast die Gilde „${g.nm}“ verlassen.${X > 0 ? ` Deine Einlage von ${fmtE(X, 0)} ist zurück auf deinem Konto.` : ''}`); return null;
 }
 function kick(A, b) {
   const g = guildOf(A); if (!g || !isOff(g, A)) return 'Nur Leiter und Offiziere.'; const m = memberOf(g, b.u); if (!m) return 'Mitglied nicht gefunden.';
   if (m.r === 'L' || (m.r === 'O' && !isLead(g, A))) return 'Dieses Mitglied kannst du nicht entfernen.';
-  const nm = m.nm; removeMember(g, m.u); logTo(g.log, `${nm} wird von ${A.name} entfernt`, GUILD.log); note(byUid(b.u), `Du wurdest aus der Gilde „${g.nm}“ entfernt.`, 'dn'); refreshPts(g); return null;
+  const nm = m.nm, X = refund(g, m); removeMember(g, m.u); logTo(g.log, `${nm} wird von ${A.name} entfernt`, GUILD.log); note(byUid(b.u), `Du wurdest aus der Gilde „${g.nm}“ entfernt.${X > 0 ? ` Deine Einlage von ${fmtE(X, 0)} ist zurück auf deinem Konto.` : ''}`, 'dn'); refreshPts(g); return null;
 }
 function role(A, b) {
   const g = guildOf(A); if (!g || !isLead(g, A)) return 'Nur der Leiter vergibt Rollen.'; const m = memberOf(g, b.u); if (!m || m.u === A.uid) return 'Mitglied nicht gefunden.';

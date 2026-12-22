@@ -66,5 +66,5 @@ actions.gldep = () => { const amt = parseNum(val('gl-amt')); if (amt > 0) act({ 
 actions.glwd = () => { const amt = parseNum(val('gl-amt')); if (amt > 0) act({ type: 'gwd', amt }); else S.toast('Bitte einen Betrag angeben.', 'dn'); };
 actions.glrole = el => act({ type: 'grole', u: +el.dataset.u, r: el.dataset.r });
 actions.glkick = el => openReview({ title: 'Mitglied entfernen', lines: [['Mitglied', esc(((gOf() || { mem: [] }).mem.find(m => m.u === +el.dataset.u) || {}).nm || '')]], confirm: 'Entfernen', run: () => act({ type: 'gkick', u: +el.dataset.u }, true) });
-actions.glleave = () => openReview({ title: 'Gilde verlassen', lines: [['Hinweis', 'Dein Kassenguthaben bleibt in der Gilde – entnimm es vorher.']], confirm: 'Verlassen', run: () => act({ type: 'gleave' }, true) });
+actions.glleave = () => openReview({ title: 'Gilde verlassen', lines: [['Hinweis', 'Deine Einlage wird dir automatisch ausgezahlt. Reicht die Kasse nicht für alle Einlagen, bekommst du deinen Anteil.']], confirm: 'Verlassen', run: () => act({ type: 'gleave' }, true) });
 actions.gldis = () => openReview({ title: 'Gilde auflösen', lines: [['Kasse', 'wird nach Einzahlungen an die Mitglieder zurückgezahlt']], confirm: 'Auflösen', run: () => act({ type: 'gdis' }, true) });

@@ -28,7 +28,7 @@ function enforce(A, D, r) {
   const cand = []; for (const id in D.have) { const x = M.inst[id]; if (onlySec && x.sector !== D.sec[0]) continue; for (const [B, q] of D.have[id]) cand.push({ B, x, v: q * x.price, q }); }
   cand.sort((a, b) => b.v - a.v); const want = excess * REG.sell; let sold = 0;
   for (const c of cand) { if (sold >= want) break; const take = Math.min(c.v, want - sold), q = roundQty(c.x, Math.min(c.q, take / c.x.price)); if (!(q > 0)) continue;
-    const e = executeMarket(c.B, c.x, 'sell', q, { label: 'Auflage Kartellamt', noFee: true }); if (e) { sold += e.amount; ENV.dirty(c.B); } }
+    const e = executeMarket(c.B, c.x, 'sell', q, { label: 'Auflage Kartellamt', noFee: true, force: true }); if (e) { sold += e.amount; ENV.dirty(c.B); } }
   const fine = Math.min(r2(excess * REG.fine), Math.max(0, A.cash)); if (fine > 0) { A.cash -= fine; ENV.collect(fine); book(A, 'reg', -fine, 'Bußgeld Kartellamt'); r.fines = r2((r.fines || 0) + fine); }
   r.n = (r.n || 0) + 1; r.due = M.t + 3 * DAY;
   addNews(`Kartellamt greift durch: ${A.name} muss Beteiligungen abbauen`, -1, null, { cat: 'macro', sub: `Marktanteil ${fmt(D.mk * 100, 1)} %${D.sec[0] ? `, ${secName(D.sec[0])} ${fmt(D.sec[1] * 100, 0)} %` : ''}. Zwangsverkäufe über ${fmtE(sold, 0)} und Bußgeld ${fmtE(fine, 0)}.` });

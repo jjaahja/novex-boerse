@@ -1,12 +1,11 @@
 // NOVEX – „Meine Bank“: Vollbank im Endgame. Aggregierte Bilanz-Pools (O(1)), Rechnung nur im Tages-/Wochen-Hook oder bei Ereignissen.
 // Etappe 2: Geschäftsbank mit zweistufigem Geldsystem – Kredite schaffen Einlagen, begrenzt durch Kernkapital und Zentralbankgeld.
-import { M, hook, ENV, I, DX, minuteOfDay, OPEN_MIN, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, addEtf, addStock, recomputeDerived, availCash } from './engine.js';
+import { M, hook, ENV, I, DX, minuteOfDay, OPEN_MIN, clamp, fmt, fmtE, fmtBig, fmtPx, pick, r2, DAY, YR, MIN, FUND_CUT, sig, ratioFor, strikeList, q2e, dayStart, book, totals, weekStart, addNews, setWhy, applyTrade, maxQ, byCls, derivValue, derivLev, addEtf, addStock, recomputeDerived, availCash } from './engine.js';
 import { scheduleReport } from './events.js';
 import { SECTORS, SECTOR_SENS } from './data.js';
 import { bookbuild } from './venture-play.js';
 import { deltaOf, productById, productName } from './issuers.js';
 import { issuer, ratingOf, ISSUERS } from './issuers.js';
-import { exposure } from './venture-play.js';
 import { bankPost, fameTier, pu } from './pulse.js';
 
 /**
@@ -176,15 +175,30 @@ hook('open', days => {
 /* ================= Etappe 3: Research Desk ================= */
 export const RATING = { 2: 'Strong Buy', 1: 'Buy', 0: 'Hold', '-1': 'Sell', '-2': 'Strong Sell' };
 export const CASE_TAGS = ['Bewertung', 'Wachstum', 'Margendruck', 'Turnaround', 'Dividende', 'Zyklus'];
-export const RES = { max: 12, horizons: [4, 8, 12], cplFine: 70 };
+export const RES = { max: 12, horizons: [4, 8, 12], cplFine: 70, imp: 0.7, lock: DAY, stakeMin: 0.005, find: 0.06, fine: 0.6 };
 const resOf = k => k.res || (k.res = []);
 export const accuracy = k => k.acc && k.acc.tot ? k.acc.hit / k.acc.tot : null;
 // Kursimpuls einer Rating-Veröffentlichung: Richtung × Stärke (Up-/Downgrade), skaliert mit Research-Ruf, Pulse-Fame und Firmengröße
 export function ratingImpact(A, x, rt, prevRt, pt) {
   const k = A.bk, d = rt - (prevRt ?? 0), up = pt / x.price - 1; if (!d && Math.abs(up) < 0.05) return 0;
   const rr = k.rr ?? 50, fame = fameTier((A.pu && A.pu.fol) || 0), size = clamp(Math.pow(5e9 / Math.max(1e6, x.price * x.shares), 0.3), 0.3, 1.5);
-  return clamp((0.008 * d + 0.03 * clamp(up, -0.5, 0.5) * Math.sign(rt || d)) * (0.3 + rr / 80) * (1 + 0.15 * fame) * size, -0.08, 0.08);
+  return clamp(RES.imp * (0.008 * d + 0.03 * clamp(up, -0.5, 0.5) * Math.sign(rt || d)) * (0.3 + rr / 80) * (1 + 0.15 * fame) * size, -0.055, 0.055);
 }
+// Einsatz des ganzen Konzerns in einer Aktie: Aktien, Leerverkäufe und Hebelprodukte mit ihrem Hebel (> 0 = setzt auf steigende Kurse)
+const groupOfA = A => { const g = ENV.group ? ENV.group(A) : [A]; return g.includes(A) ? g : [A, ...g]; };
+export function ratingStake(A, id) {
+  const x = I(id); if (!x) return 0; let e = 0;
+  for (const B of groupOfA(A)) {
+    if (B.pos && B.pos[id]) e += B.pos[id].qty * x.price; if (B.shorts && B.shorts[id]) e -= B.shorts[id].q * x.price;
+    for (const p of B.derivs || []) if (p.und === id) { const s = p.kind === 'opt' ? (p.cp === 'P' ? -1 : 1) : Math.sign(p.dir) || 1, L = derivLev(p); e += s * derivValue(p) * (isFinite(L) ? Math.min(500, Math.abs(L)) : 1); }
+  }
+  return e;
+}
+// Handelssperre: Nach einem eigenen Rating eröffnet der Konzern einen Tag lang keine neuen Positionen in der Aktie (Verkaufen und Schließen bleibt erlaubt)
+ENV.resLock = (A, id) => {
+  for (const B of groupOfA(A)) { const k = B.bk, r = k && !k.dead && (k.res || []).find(q => q.id === id); if (r && M.t - r.t < RES.lock) return `Handelssperre: ${k.nm} hat gerade ein Rating zu ${(M.inst[id] || {}).name || id} veröffentlicht. Neue Positionen gehen erst wieder nach 24 Stunden, verkaufen kannst du jederzeit.`; }
+  return null;
+};
 export function publishRating(A, b) {
   const k = A.bk; if (!k || k.dead) return 'Keine Bank.'; const x = I(String(b.id || '')), rt = Number(b.rt), h = Number(b.h), pt = Number(b.pt), tag = CASE_TAGS.includes(b.tag) ? b.tag : null;
   if (!x || x.cls !== 'stock' || x.delisted) return 'Ratings gibt es nur für gelistete Aktien.'; if (!(rt in RATING)) return 'Bitte ein Rating wählen.';
@@ -197,9 +211,16 @@ export function publishRating(A, b) {
   const verb = prev ? (rt > prev.rt ? 'stuft hoch' : rt < prev.rt ? 'stuft herunter' : 'bestätigt') : 'startet Coverage';
   addNews(`${k.nm} ${verb}: ${x.name} „${RATING[rt]}“, Kursziel ${fmtPx(x, pt)}`, Math.sign(rt), [x.id], { cat: 'company', eff: imp || null, sub: `Horizont ${h} Wochen${tag ? ` · Investment Case: ${tag}` : ''}. Research-Ruf ${fmt(k.rr ?? 50, 0)}, Trefferquote ${accuracy(k) === null ? '–' : fmt(accuracy(k) * 100, 0) + ' %'}.` });
   bankPost(A, k.nm, `$${x.id} ${RATING[rt]} – Kursziel ${fmtPx(x, pt)} (${h} Wochen)${tag ? ` · ${tag}` : ''}.`, x.id, Math.sign(rt));
+  // Vorauslaufen: Wer vor dem eigenen Rating in dessen Richtung positioniert war (auch über Hebel oder Holdings), wird mit Glück nicht entdeckt.
+  // Der Fall liegt 14 Tage bei der Insider-Aufsicht (watch.js): 6 % Entdeckung je Tag. Wer erwischt wird, zahlt mehr als er gewonnen hat – im Schnitt bleibt ein kleiner Vorteil.
+  const stake = ratingStake(A, x.id), gain = Math.abs(stake * imp);
+  if (ENV.srv && imp && Math.sign(stake) === Math.sign(imp) && gain >= 10000 && Math.abs(stake) > RES.stakeMin * Math.max(1, totals(A).total) && ENV.watchCase) {
+    ENV.watchCase(A, { id: x.id, nm: x.name, t: M.t, a: r2(Math.abs(stake)), e: +imp.toFixed(4), pts: 45, st: 0, k: 'rating', p: RES.find, fx: RES.fine });
+    ENV.note(A, `Compliance: ${k.nm} bewertet ${x.name}, während du auf diese Richtung setzt. Die Aufsicht kann das in den nächsten 14 Tagen als Marktmanipulation werten.`, 'dn', 'risk');
+  }
   // Chinese Walls: Kaufempfehlung mit extremem Ziel bei eigenem Interesse (privat, eigener ETF, frisches Mandat)
   if (rt >= 1 && pt > x.price * 1.25) {
-    const nw = Math.max(1, totals(A).total), own = Math.max(0, exposure(A, x.id, derivValue)) / nw, etfW = Object.values(k.etf || {}).reduce((m, e) => Math.max(m, (e.w && e.w[x.id]) || 0), 0), mand = (k.mand || []).some(mm => mm.id === x.id && mm.t > M.t - 30 * DAY);
+    const nw = Math.max(1, totals(A).total), own = Math.max(0, stake) / nw, etfW = Object.values(k.etf || {}).reduce((m, e) => Math.max(m, (e.w && e.w[x.id]) || 0), 0), mand = (k.mand || []).some(mm => mm.id === x.id && mm.t > M.t - 30 * DAY);
     const c = (own > 0.05 ? 25 + own * 200 : 0) + (etfW > 0.2 ? 20 : 0) + (mand ? 30 : 0); if (c > 0) { k.cpl = clamp((k.cpl || 0) + c * (rt === 2 ? 1.3 : 1), 0, 150); ENV.note(A, `Compliance: Kaufempfehlung für ${x.name} trotz eigenem Interesse${mand ? ' (Emissionsmandat)' : own > 0.05 ? ' (eigene Position)' : ' (eigener ETF)'}. Die Aufsicht schaut genauer hin.`, 'dn', 'risk'); }
   }
   ENV.dirty(A); return null;
