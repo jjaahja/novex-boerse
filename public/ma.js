@@ -1,6 +1,6 @@
 // NOVEX Börse – Beteiligungen & Übernahmen: Stimmrecht ab 25 %, Übernahmeangebot mit Prämie, Finanzierung aus Cash,
 // Wertpapierkredit und LBO-Kredit, Rückzug von der Börse, eigene Unternehmen mit Strategien und späterem Börsengang.
-import { M, hook, ENV, I, all, addNews, setWhy, recomputeDerived, closeDeriv, isOpen, book, logHist, availCash, roundQty, reservedUnits, q2e, fmtE, fmt, fmtQty, pct, r2, clamp, gauss, dayStart, DAY, coEbit, coValue } from './engine.js';
+import { M, hook, ENV, I, all, addNews, setWhy, recomputeDerived, closeDeriv, isOpen, isHalted, book, logHist, availCash, roundQty, reservedUnits, q2e, fmtE, fmt, fmtQty, pct, r2, clamp, gauss, dayStart, DAY, coEbit, coValue } from './engine.js';
 import { holdersOf, npcFloat } from './holders.js';
 import { cleanAuto } from './auto.js';
 import { peFx, peAfter, peInit } from './peops.js';
@@ -346,7 +346,10 @@ export function tender(A, b) {
 
 /* ---------- Paketverhandlung: außerbörslicher Kauf oder Verkauf eines Aktienpakets zwischen zwei Spielern ---------- */
 // M.ma.pk = [{ id, iid, b: Käufer-uid, bn, s: Verkäufer-uid, sn, qty, px, turn: wer antworten muss, by: wer begonnen hat, t, exp, n: Gegenangebote }]
-export const PK = { days: 3, max: 3, fee: 0.001, rounds: 6, lo: 0.3, hi: 5 };
+export const PK = { days: 3, max: 3, fee: 0.001, rounds: 6, lo: 0.8, hi: 1.2 };
+// Preisband um den Börsenkurs (wie bei Auktionen): gilt beim Anbieten, Gegenbieten und Annehmen
+const pkBand = (x, px) => px < PK.lo * x.price - 0.005 || px > PK.hi * x.price + 0.005 ? `Der Paketpreis muss zwischen ${fmt(PK.lo * 100, 0)} und ${fmt(PK.hi * 100, 0)} % des Kurses liegen, also zwischen ${fmt(PK.lo * x.price, 2)} € und ${fmt(PK.hi * x.price, 2)} €.` : null;
+const pkHalt = x => M.halt ? 'Der Handel ist ausgesetzt.' : isHalted(x) ? `${x.name} ist gerade vom Handel ausgesetzt – Pakete sind erst danach wieder möglich.` : null;
 const accOf = uid => { const k = String(uid); for (const B of ENV.accounts()) if (String(B.uid) === k) return B; return null; };
 const pkFind = id => (M.ma.pk || []).find(o => o.id === String(id));
 function pkDrop(o, why, by) {
@@ -360,7 +363,7 @@ export function pkOffer(A, b) {
   if (!B || B === A || String(B.uid) === String(A.uid)) return 'Gegenpartei nicht gefunden.';
   const S = side === 'buy' ? B : A, Bu = side === 'buy' ? A : B;
   const qty = Number(b.qty), px = Number(b.px); if (!(qty > 0) || !isFinite(qty)) return 'Ungültige Stückzahl.'; if (!(px > 0) || !isFinite(px)) return 'Ungültiger Preis.';
-  if (px < PK.lo * x.price || px > PK.hi * x.price) return `Der Paketpreis muss zwischen ${fmt(PK.lo * x.price, 2)} € und ${fmt(PK.hi * x.price, 2)} € liegen.`;
+  const bad = pkHalt(x) || pkBand(x, px); if (bad) return bad;
   const lk = ENV.bidLock(S, x.id); if (lk) return S === A ? lk : `${S.name} hat selbst ein Übernahmeangebot für ${x.name} laufen und kann bis zum Ergebnis nicht verkaufen.`;
   const p = S.pos[x.id], have = p ? p.qty - reservedUnits(S, x.id) : 0;
   if (qty > have + 1e-9) return side === 'buy' ? `${S.name} hält nur ${fmtQty(x, Math.max(0, have))} frei verfügbar.` : `Du hast nur ${fmtQty(x, Math.max(0, have))} frei verfügbar.`;
@@ -379,7 +382,7 @@ export function pkCounter(A, b) {
   const o = pkFind(b.pid); if (!o) return 'Angebot nicht mehr verfügbar.';
   if (String(o.turn) !== String(A.uid)) return 'Du bist nicht am Zug – warte auf die Antwort der Gegenseite.';
   const x = M.inst[o.iid], px = Number(b.px); if (!(px > 0) || !isFinite(px)) return 'Ungültiger Preis.';
-  if (px < PK.lo * x.price || px > PK.hi * x.price) return `Der Paketpreis muss zwischen ${fmt(PK.lo * x.price, 2)} € und ${fmt(PK.hi * x.price, 2)} € liegen.`;
+  const bad = pkHalt(x) || pkBand(x, px); if (bad) return bad;
   if (o.n >= PK.rounds) return `Nach ${PK.rounds} Runden ist Schluss – annehmen oder ablehnen.`;
   const other = String(o.b) === String(A.uid) ? o.s : o.b, B = accOf(other); if (!B) { pkDrop(o, 'Die Gegenseite existiert nicht mehr.'); return 'Die Gegenseite existiert nicht mehr.'; }
   if (String(o.b) === String(A.uid) && o.qty * px * (1 + PK.fee) > availCash(A) + 1e-6) return `Finanzierung reicht nicht: ${fmtE(o.qty * px * (1 + PK.fee), 0)} nötig.`;
@@ -397,6 +400,7 @@ export function pkAccept(A, b) {
   const o = pkFind(b.pid); if (!o) return 'Angebot nicht mehr verfügbar.';
   if (String(o.turn) !== String(A.uid)) return 'Du bist nicht am Zug – warte auf die Antwort der Gegenseite.';
   const x = M.inst[o.iid]; if (!listed(x)) { pkDrop(o, 'Die Aktie ist nicht mehr an der Börse.'); return 'Die Aktie ist nicht mehr an der Börse.'; }
+  const off = pkHalt(x); if (off) return off; const bw = pkBand(x, o.px); if (bw) return `Der Kurs hat sich seit dem Angebot zu stark bewegt. ${bw} Mach ein Gegenangebot.`;
   const S = accOf(o.s), Bu = accOf(o.b); if (!S || !Bu) { pkDrop(o, 'Die Gegenseite existiert nicht mehr.'); return 'Die Gegenseite existiert nicht mehr.'; }
   const lk = ENV.bidLock(S, x.id); if (lk) return S === A ? lk : `${S.name} hat selbst ein Übernahmeangebot für ${x.name} laufen und kann bis zum Ergebnis nicht verkaufen.`;
   const p = S.pos[x.id], have = p && !(p.lock > M.t) ? p.qty - reservedUnits(S, x.id) : 0;

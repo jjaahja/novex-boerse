@@ -195,7 +195,7 @@ async function applyTickInner(m) {
     if (ex) {
       for (const key of ['do', 'pc', 'hi', 'lo', 'halt', 'why', 'eps', 'fin', 'comp', 'ts', 'dirty', 'acc', 'mdur', 'ytm', 'tri', 'spr', 'idio', 'matured', 'ci', 'nav', 'prem', 'ff']) if (key in ex) x[key] = ex[key];
       if (ex.tn) { x.ts = ex.tn.concat(x.ts || []).slice(0, 8); }
-      if ('lq' in ex) x.liq = ex.lq;
+      if ('lq' in ex) { x.liq = ex.lq; x.os = ex.os || 0; x.oq = ex.oq || 0; x.nz = ex.nz || 0; }
       if (ex.k0) { putCandle(x.c1, ex.k0, 900); feedHour(x, ex.k0); }
       if (ex.cd) putCandle(x.cD, ex.cd, 400);
     }

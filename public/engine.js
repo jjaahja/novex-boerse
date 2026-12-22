@@ -125,6 +125,19 @@ export function bookP(x) {
   if (x.cls === 'cmd') return { s: x.sprd, k: x.vol / Math.sqrt(TDY) * IMPACT_Y, D: x.adv * x.liq };
   return { s: x.sprd, k: x.sigD * IMPACT_Y, D: x.adv * x.liq };
 }
+/* Bleibende Kurswirkung hängt am Netto-Handel der letzten Zeit (nz, in Tagesumsätzen, Halbwertszeit ein Handelstag), nicht an der Zahl der Orders:
+   Zehn kleine Käufe bewegen den Kurs so weit wie ein großer, und wer alles wieder verkauft, bringt ihn dorthin zurück, wo er war. */
+const nzMove = (x, dir, Q, p) => { const z0 = x.nz || 0, z1 = z0 + dir * Q / (p.D / (x.liq || 1)), h = z => Math.sign(z) * p.k * Math.sqrt(Math.abs(z)); return dir * Math.min(AMAX, Math.abs(h(z1) - h(z0))); };
+/* Kursdruck bei Rohstoffen und Coins: Handel verschiebt den Kurs höchstens um OV.cy bzw. OV.cmd (log) von seinem Wert ohne diesen Druck.
+   Je weiter der Kurs schon verschoben ist, desto weniger bewirkt weiterer Druck in dieselbe Richtung; Gegendruck wirkt voll.
+   os = langsamer Teil (steckt in x.f, Halbwertszeit OV.days Handelstage), oq = schneller Teil (steckt in x.tr). Gekauft werden darf unbegrenzt. */
+export const OV = { cy: 0.5, cmd: 0.3, days: 3 };
+function ovStep(x, d) {
+  const C = x.cy ? OV.cy : OV.cmd, s = Math.sign(d), D = clamp((x.os || 0) + (x.oq || 0), -C, C) * s; let r = Math.abs(d), y = D;
+  if (y < 0) { const k = Math.min(r, -y); y += k; r -= k; }
+  if (r > 0) y = C - (C - y) * Math.exp(-r / C);
+  return s * (y - D);
+}
 export function members(x) {
   let tot = 0; const arr = x.comp.map(c => { const m = I(c.id), v = c.c * bpx(m); tot += v; return { m, v }; });
   return arr.map(a => ({ m: a.m, w: tot > 0 ? a.v / tot : 0 }));
@@ -142,7 +155,7 @@ export function avgRatio(x, dir, Q) {
 }
 export function permRatio(x, dir, Q) {
   if (x.matured) return 1;
-  if (isBook(x)) { const p = bookP(x); return Math.exp(dir * (PERM + TRANS) * Math.min(AMAX, p.k * Math.sqrt(Q / p.D))); }
+  if (isBook(x)) { const d = (PERM + TRANS) * nzMove(x, dir, Q, bookP(x)); return Math.exp(x.cls === 'cmd' ? ovStep(x, d) : d); }
   let s = 0; for (const { m, w } of members(x)) s += w * permRatio(m, dir, Q * w); return s;
 }
 export function maxQ(x) {
@@ -165,13 +178,17 @@ export function applyTrade(x, dir, Q, user) {
   if (!(Q > 0) || x.matured) return;
   const before = x.price, vw = before * avgRatio(x, dir, Q);
   if (isBook(x)) {
-    const p = bookP(x), a = Math.min(AMAX, p.k * Math.sqrt(Q / p.D)), extreme = before * Math.exp(dir * (p.s + a));
-    if (x.cls === 'stock' || x.cls === 'cmd') { x.f *= Math.exp(dir * PERM * a); x.tr += dir * TRANS * a; x.price = x.f * Math.exp(x.tr); }
+    const p = bookP(x), a = Math.min(AMAX, p.k * Math.sqrt(Q / p.D)), extreme = before * Math.exp(dir * (p.s + a)), mv = nzMove(x, dir, Q, p);
+    x.nz = (x.nz || 0) + dir * Q / (p.D / (x.liq || 1));
+    if (x.cls === 'cmd') {
+      const d = ovStep(x, (PERM + TRANS) * mv), q = d * TRANS / (PERM + TRANS); x.os = (x.os || 0) + d - q; x.oq = (x.oq || 0) + q;
+      x.f *= Math.exp(d - q); x.tr += q; x.price = x.f * Math.exp(x.tr);
+    } else if (x.cls === 'stock') { x.f *= Math.exp(PERM * mv); x.tr += TRANS * mv; x.price = x.f * Math.exp(x.tr); }
     else if (x.cls === 'fx') {
-      const lg = dir * (PERM + TRANS) * a;
+      const lg = (PERM + TRANS) * mv;
       if (x.base === 'USD') M.U[x.quote] *= Math.exp(-lg); else if (x.quote === 'USD') M.U[x.base] *= Math.exp(lg); else { M.U[x.base] *= Math.exp(lg / 2); M.U[x.quote] *= Math.exp(-lg / 2); }
       for (const f of byCls('fx')) f.price = M.U[f.base] / M.U[f.quote];
-    } else { const y = solveYield(x, x.price * Math.exp(dir * (PERM + TRANS) * a)); x.idio += y - x.ytm; reprice(x); }
+    } else { const y = solveYield(x, x.price * Math.exp((PERM + TRANS) * mv)); x.idio += y - x.ytm; reprice(x); }
     x.liq = Math.max(0.25, x.liq / (1 + 0.6 * Q / p.D));
     const units = x.cls === 'fx' || x.cls === 'cmd' ? Q / (before * q2e(x)) : Q / unitVal({ cls: x.cls, price: before });
     x.dv += units; x.dt += Q;
@@ -405,7 +422,8 @@ function step(dtMs) {
   if (Math.random() < dm / (SESSION * 6)) rm += macroNews(sec);
   const sret = {}, mod = minuteOfDay(M.t) - OPEN_MIN;
   const ushape = 0.55 + 0.9 * (Math.exp(-mod / 35) + Math.exp(-(SESSION - mod) / 35));
-  const td = Math.pow(TD_BASE, dm), lq = 1 - Math.pow(0.96, dm);
+  const td = Math.pow(TD_BASE, dm), lq = 1 - Math.pow(0.96, dm), nzd = Math.pow(0.5, dm / SESSION);
+  for (const x of all()) if (x.nz) x.nz = Math.abs(x.nz) < 1e-7 ? 0 : x.nz * nzd; // Netto-Handel verblasst
   for (const x of byCls('stock')) {
     let r = x.beta * rm + sec[x.sector] + x.idv * VS * vm * sq * heavy() - 0.5 * x.var * vm * vm * dy;
     if (Math.random() < dm / (SESSION * 30)) r += companyNews(x);
@@ -416,6 +434,7 @@ function step(dtMs) {
   for (const x of byCls('cmd')) {
     let r = x.beta * rm + csec[x.sector] + x.idv * VSC * vm * sq * heavy() - 0.5 * x.var * vm * vm * dy;
     if (Math.random() < dm / (SESSION * 20)) r += cmdNews(x);
+    if (x.os || x.oq) { const o = Math.abs(x.os) < 1e-6 ? 0 : x.os * Math.pow(0.5, dm / (OV.days * SESSION)); r += o - x.os; x.os = o; x.oq = Math.abs(x.oq) < 1e-6 ? 0 : x.oq * td; } // Kursdruck aus Käufen und Verkäufen baut sich ab
     x.f *= Math.exp(r); x.tr *= td; x.liq += (1 - x.liq) * lq; x.price = x.f * Math.exp(x.tr);
   }
   const e = 0.05 * vm * sq * gauss();
@@ -500,7 +519,7 @@ function openDay() {
   const days = Math.max(1, Math.round((dayStart(M.t) - M.lastClose) / DAY));
   const on = Math.sqrt(0.25 * days / TDY), vm = Math.exp(M.lv), rm = SIG_M * VS * vm * on * heavy();
   for (const x of byCls('stock')) { let r = x.beta * rm + Math.sqrt(Math.pow(SIG_S, 2) + x.idv * x.idv) * VS * vm * on * heavy() - 0.5 * x.var * vm * vm * on * on; if (Math.random() < 0.03 * Math.min(days, 5)) r += companyNews(x); x.f *= Math.exp(r); x.tr = 0; x.liq = 1; x.price = x.f; }
-  for (const x of byCls('cmd')) { let r = x.beta * rm + Math.sqrt(SIG_C * SIG_C + x.idv * x.idv) * VSC * vm * on * heavy() - 0.5 * x.var * vm * vm * on * on; if (Math.random() < 0.03 * Math.min(days, 5)) r += cmdNews(x); x.f *= Math.exp(r); x.tr = 0; x.liq = 1; x.price = x.f; }
+  for (const x of byCls('cmd')) { let r = x.beta * rm + Math.sqrt(SIG_C * SIG_C + x.idv * x.idv) * VSC * vm * on * heavy() - 0.5 * x.var * vm * vm * on * on; if (Math.random() < 0.03 * Math.min(days, 5)) r += cmdNews(x); x.f *= Math.exp(r); x.tr = 0; x.oq = 0; x.liq = 1; x.price = x.f; }
   const e = 0.05 * on * gauss();
   M.U.EUR *= Math.exp(e + 0.04 * on * gauss()); M.U.GBP *= Math.exp(e + 0.05 * on * gauss()); M.U.CHF *= Math.exp(e + 0.04 * on * gauss());
   M.U.JPY *= Math.exp(0.09 * on * gauss()); M.U.AUD *= Math.exp(0.08 * on * gauss() + 0.4 * rm);

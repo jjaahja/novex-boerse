@@ -1,10 +1,12 @@
 # NOVEX – Fehlerplan (Stand 22.12.2026, Build 2026-12-20.4)
 
-Behoben wird nach Freigabe, Schritt für Schritt. ✅ = behoben. **Schritt 1 ist umgesetzt (Build 2026-12-22.1).**
+Behoben wird nach Freigabe, Schritt für Schritt. ✅ = behoben. **Schritt 1 (Build 2026-12-22.1) und Schritt 2 samt Preisband für Pakete (Build 2026-12-22.2) sind umgesetzt.**
 
 Abweichungen in Schritt 1: Auktionen von Aktienpaketen haben ein Preisband (80–120 %), aber keine 35-%-Grenze, weil sie wie Paketkäufe gelten. Der Bieter muss Hebelprodukte und Leerverkäufe auf das Ziel vor dem Angebot schließen. Nach einem eigenen Rating ist die Aktie 24 Stunden für neue Positionen gesperrt.
 
-Bekannte Restlücken: Ein befreundetes Konto kann weiterhin in den Kurssprung eines Übernahmeangebots verkaufen. Paketverkäufe unter Spielern erlauben noch das 0,3- bis 5-Fache des Kurses (2.4).
+Bekannte Restlücken: Ein befreundetes Konto kann weiterhin in den Kurssprung eines Übernahmeangebots verkaufen. Wer viel Erdgas verkauft und mit Hebel auf die Erholung wettet, gewann im Test im Schnitt 7 %, verlor aber in 40 % der Fälle; das bleibt als Manipulation mit Risiko.
+
+Umsetzung Schritt 2: Käufe bleiben unbegrenzt. Handel verschiebt Coins höchstens um +65/−39 % und Rohstoffe um +35/−26 %, der Druck halbiert sich in 3 Handelstagen. ETFs und Anleihen haben keine eigene Obergrenze.
 
 **Nachweis:** 🔬 = im Test mit dem echten Spielcode nachgestellt · 👁 = in der laufenden Oberfläche gesehen · 📖 = nur im Code gelesen
 **Priorität:** P1 = zerstört das Spielgleichgewicht · P2 = deutlicher Fehler · P3 = Politur
@@ -29,9 +31,10 @@ Bekannte Restlücken: Ein befreundetes Konto kann weiterhin in den Kurssprung ei
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
 | 2.1 ✅ | P1 | **35-%-Grenze gilt je Konto, nicht je Konzern.** Spieler plus 3 Holdings hielten nach 40 Tagen 100 % einer Aktie, Kurs ×4,7. `engine.js:751–771` | 🔬 | Tageslimit streichen. 35 % an der Börse bleiben, zählen aber für Spieler und Holdings zusammen; darüber per Paket oder Übernahme |
-| 2.2 | P2 | **Rohstoffe, Krypto, ETFs und Anleihen haben keine Grenze.** In 20 Minuten ließen sich je 5 Bio. € kaufen: Dogefant +23.500 %, Cardion +17.500 %, Gold +2,7 %. `engine.js:763` | 🔬 | Kein Kauflimit. Bremse ist der Preis: Je größer der Kauf, desto teurer; Kursausschläge auf ein glaubwürdiges Maß begrenzen, übertriebene Kurse laufen langsam zurück |
+| 2.2 ✅ | P2 | **Rohstoffe, Krypto, ETFs und Anleihen haben keine Grenze.** In 20 Minuten ließen sich je 5 Bio. € kaufen: Dogefant +23.500 %, Cardion +17.500 %, Gold +2,7 %. `engine.js:763` | 🔬 | Kein Kauflimit. Bremse ist der Preis: Je größer der Kauf, desto teurer; Kursausschläge auf ein glaubwürdiges Maß begrenzen, übertriebene Kurse laufen langsam zurück |
 | 2.3 ✅ | P1 | **Auktionen umgehen Grenze und Überweisungslimit.** 35 % einer Aktie gingen für 100 € an ein anderes Konto, das danach 70 % hielt. `auction.js:32`, `:56` | 🔬 | Preisband 80–120 %, Positionsgrenze beim Zuschlag, Handelsstopp beachten |
-| 2.4 | P2 | Paketverkäufe erlauben das 0,3- bis 5-Fache des Kurses und prüfen keinen Handelsstopp. `ma.js:338`, `:384` | 📖 | Gleiches Preisband, Stopp prüfen |
+| 2.4 ✅ | P2 | Paketverkäufe erlauben das 0,3- bis 5-Fache des Kurses und prüfen keinen Handelsstopp. `ma.js:338`, `:384` | 📖 | Gleiches Preisband, Stopp prüfen |
+| 2.8 ✅ | P1 | **Gestückelte Käufe brachten sicheren Gewinn** (beim Testen gefunden). In 40 Teilen kaufen, auf einmal verkaufen: bis +18 %, bei Aktien bis +7 %. | 🔬 | Die Kurswirkung hängt am Netto-Handel der letzten Zeit statt an der Zahl der Orders |
 | 2.5 | – | Block-Desk ignoriert das Tageslimit. `broker.js` | 📖 | Entfällt, weil das Tageslimit gestrichen wird |
 | 2.6 | P2 | Übernahme voll auf Wertpapierkredit möglich; im Test stand das Konto danach bei −11,4 Mrd. €. | 🔬 | Übernahmen auf Kredit bleiben; Kredit in eine Akquisitionsfinanzierung umwandeln, damit das Konto nicht sofort überzogen ist |
 | 2.7 | P2 | Kartellamt prüft nur Markt- und Sektoranteil, nicht den Anteil an einem Unternehmen. `regulator.js` | 📖 | Meldeschwellen und Auflagen je Unternehmen |

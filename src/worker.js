@@ -231,8 +231,8 @@ export class Exchange extends DurableObject {
       if (k && k[0] !== kb) ex.k = k;
       if (k && c.k[id] !== undefined && c.k[id] !== k[0] && x.c1.length > 1) ex.k0 = x.c1[x.c1.length - 2]; // gerade abgeschlossene Minute
       if (k) c.k[id] = k[0];
-      const slow = [x.do, x.pc, x.hi, x.lo, Math.round(x.liq * 100), x.why ? x.why.t : 0, x.eps, x.cD.length ? x.cD[x.cD.length - 1][0] : 0, x.halt || 0].join('|');
-      if (c.s[id] !== slow) { c.s[id] = slow; Object.assign(ex, { do: x.do, pc: x.pc, hi: x.hi, lo: x.lo, lq: x.liq, why: x.why, eps: x.eps, cd: x.cD[x.cD.length - 1], halt: x.halt || 0 }); }
+      const slow = [x.do, x.pc, x.hi, x.lo, Math.round(x.liq * 100), Math.round(((x.os || 0) + (x.oq || 0)) * 100), +(x.nz || 0).toPrecision(2), x.why ? x.why.t : 0, x.eps, x.cD.length ? x.cD[x.cD.length - 1][0] : 0, x.halt || 0].join('|');
+      if (c.s[id] !== slow) { c.s[id] = slow; Object.assign(ex, { do: x.do, pc: x.pc, hi: x.hi, lo: x.lo, lq: x.liq, os: x.os, oq: x.oq, nz: x.nz, why: x.why, eps: x.eps, cd: x.cD[x.cD.length - 1], halt: x.halt || 0 }); }
       // Umsätze: nur die seit dem letzten Takt neuen (meist einer)
       const lastT = c.ts[id] || 0, nt = []; for (const t of x.ts) { if (t[0] <= lastT || nt.length >= 4) break; nt.push(t); } if (x.ts.length) c.ts[id] = x.ts[0][0];
       if (nt.length) ex.tn = nt;
