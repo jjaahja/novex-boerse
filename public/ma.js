@@ -157,6 +157,13 @@ function takeTendered(A, x, P, tend) {
   if (q0 > 0) { const p = A.pos[x.id] || (A.pos[x.id] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + q0).toFixed(6); p.cost += c0; A.cash -= c0; }
   return c0;
 }
+// Was der Kauf ins Minus zieht, wird ein Akquisitionskredit (Leitzins + LBO_SPREAD): Das Konto ist nicht überzogen, es droht kein sofortiger Margin Call.
+// Nur bei vollständiger Übernahme: Bleibt die Aktie notiert, dient sie weiter als Sicherheit für den Wertpapierkredit
+function acqDebt(A, x, spent) {
+  const amt = r2(Math.min(-A.cash, spent)); if (!(amt >= 1)) return 0;
+  A.loans.push({ id: A.seq++, amt, spread: LBO_SPREAD, rating: 'Akquisition', t0: M.t, col: 1 }); A.cash += amt; book(A, 'loan', amt, `Akquisitionskredit ${x.name}`);
+  ENV.note(A, `${fmtE(amt, 0)} des Kaufpreises für ${x.name} laufen als Akquisitionskredit (Leitzins + ${fmt(LBO_SPREAD * 100, 1)} %). Tilgen kannst du jederzeit unter Konto → Kredit.`, '', 'money'); return amt;
+}
 // Erfolgreiches Angebot: Streubesitz abfinden, angediente Aktien übernehmen. Ohne verbliebene Mitspieler → Delisting, sonst bleibt die Aktie notiert.
 function settleBid(A, x, b, accts, accept, tend, float, holdout) {
   const P = b.P; x.f = P; x.tr = 0; x.price = P;
@@ -165,7 +172,7 @@ function settleBid(A, x, b, accts, accept, tend, float, holdout) {
   if (holdout < 1) {
     // Den Teil des LBO, der auf die angedienten Aktien entfällt, trägt ebenfalls das Unternehmen; die Beraterkosten darauf zahlt der Bieter
     const fee = r2(0.01 * paid); if (fee > 0) { A.cash -= fee; ENV.fee(fee); book(A, 'fee', -fee, `Übernahmeberatung ${x.name}`); A.pos[x.id].cost += fee; }
-    complete(A, x, b, accts, accept, false, tend.length ? (tend.reduce((s, t) => s + t.q, 0) / x.shares) : 0); return;
+    complete(A, x, Object.assign(b, { paid: paid + fee }), accts, accept, false, tend.length ? (tend.reduce((s, t) => s + t.q, 0) / x.shares) : 0); return;
   }
   // Mitspieler halten weiter Aktien: Der Bieter kauft den Streubesitz und beherrscht das Unternehmen, die Aktie bleibt an der Börse
   const cost = r2(float * P), fee = r2(0.01 * (cost + paid));
@@ -211,6 +218,7 @@ function complete(A, x, b, accts, accept, direct, tendS) {
   delete A.pos[x.id]; delete M.ma.ctrl[x.id]; for (const o of M.ma.pk.filter(o => o.iid === x.id)) pkDrop(o, 'Das Unternehmen wurde von der Börse genommen.');
   A.cash -= r2(cost + fee - b.lbo); ENV.fee(fee);
   book(A, 'fee', -fee, `Übernahmeberatung ${x.name}`); book(A, 'ma', -r2(cost - b.lbo), `Kauf ${x.name} (Eigenanteil)`);
+  acqDebt(A, x, cost + fee - b.lbo + (b.paid || 0));
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: 'Übernahme', q: rem, px: P, amt: r2(cost), fee, pnl: null });
   removeFromBaskets(x.id); // Index, ETFs und Fonds bereinigen, ohne Sprung im Kurs
   if (M.sec.pre) delete M.sec.pre[x.id];

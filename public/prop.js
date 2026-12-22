@@ -17,11 +17,11 @@ export const PROP = [
   { id: 'resort', name: 'Ferienresort Costa Taleria', kind: 'Ferien', reg: 'Südküste', p0: 3000000, supply: 100, y: 0.068, dur: 7, cyc: 1.4, vol: 0.18, unit: 'Bungalowpark', desc: 'Ferienanlage an der Südküste. Höchster Ertrag, aber auch die größten Schwankungen.' }
 ];
 export const PROP_POL = {
-  low: { name: 'Sozial', mult: 0.8, occ: 0.99, desc: 'Niedrige Mieten, volle Auslastung (99 %). Sicher, aber weniger Ertrag.' },
-  fair: { name: 'Marktüblich', mult: 1, occ: 0.94, desc: 'Ortsübliche Mieten, 94 % Auslastung.' },
-  high: { name: 'Hochpreisig', mult: 1.25, occ: 0.86, desc: 'Spitzenmieten, aber nur 86 % Auslastung und gelegentlich Leerstand.' }
+  low: { name: 'Sozial', mult: 0.8, occ: 0.99, up: 0.4, vac: 0, desc: 'Niedrige Mieten, volle Auslastung (99 %), 60 % weniger Instandhaltung. Sicher, bei ertragsschwachen Objekten fast so gut wie marktüblich.' },
+  fair: { name: 'Marktüblich', mult: 1, occ: 0.94, up: 1, vac: 0, desc: 'Ortsübliche Mieten, 94 % Auslastung.' },
+  high: { name: 'Hochpreisig', mult: 1.25, occ: 0.83, up: 1, vac: 0.003, desc: 'Spitzenmieten, 83 % Auslastung und zeitweise 30 Tage Leerstand ohne Miete – in schwacher Konjunktur öfter.' }
 };
-export const PROP_COST = { buy: 0.065, sell: 0.025, quick: 0.03, quickDays: 7, tax: 0.002, upkeep: 0.008, ltv: 0.5, impact: 0.25, maxShare: 0.4, minPx: 0.35 };
+export const PROP_COST = { buy: 0.065, sell: 0.025, quick: 0.03, quickDays: 7, tax: 0.002, upkeep: 0.008, ltv: 0.5, impact: 0.25, maxShare: 0.4, minPx: 0.35, vacDays: 30 };
 const NEUTRAL_LZ = 0.025;
 const POSN3 = n => `${n}: Leerstand sinkt, Mieten steigen`, NEGN3 = n => `${n}: Mieterwechsel und Sanierungsstau drücken den Wert`;
 export const propDef = id => PROP.find(p => p.id === id);
@@ -43,7 +43,11 @@ function fair(d) {
 }
 export const propMonth = (id, n = 21) => { const h = M.prop && M.prop.o[id] ? M.prop.o[id].h : []; return h.length > n ? h[h.length - 1] / h[h.length - 1 - n] - 1 : h.length > 1 ? h[h.length - 1] / h[0] - 1 : 0; };
 export const propRent = (d, pol) => { const P = PROP_POL[pol || 'fair'] || PROP_POL.fair; return d.y * P.mult * P.occ; }; // Bruttomietrendite p. a. nach Politik
-export const propNet = (d, pol) => propRent(d, pol) - PROP_COST.upkeep - PROP_COST.tax; // Nettorendite p. a.
+// Leerstand: Wahrscheinlichkeit je Tag (Hochpreisig), abhängig von der Konjunktur; danach vacDays Tage ohne Miete
+export const vacRate = (d, pol) => (PROP_POL[pol || 'fair'] || PROP_POL.fair).vac * clamp(1 - 0.35 * d.cyc * (mac().gdp - 1.5), 0.3, 3);
+const vacShare = (d, pol) => { const k = vacRate(d, pol) * PROP_COST.vacDays; return k / (1 + k); }; // erwarteter Zeitanteil ohne Miete
+export const propUp = pol => PROP_COST.upkeep * (PROP_POL[pol || 'fair'] || PROP_POL.fair).up;
+export const propNet = (d, pol) => propRent(d, pol) * (1 - vacShare(d, pol)) - propUp(pol) - PROP_COST.tax; // erwartete Nettorendite p. a.
 
 hook('open', days => {
   const P = M.prop; if (!P) return; const today = dayStart(M.t); if (P.day === today) return; P.day = today;
@@ -60,7 +64,8 @@ hook('open', days => {
   for (const A of ENV.accounts()) {
     if (A.kind === 'hold' || !A.prop) continue; let net = 0, tax = 0, any = false;
     for (const id in A.prop) { const e = A.prop[id], d = propDef(id); if (!d || !(e.q > 0)) continue; any = true;
-      const v = e.q * propPx(id), rent = v * propRent(d, e.pol) * dt / 365, cost = v * PROP_COST.upkeep * dt / 365, t = v * PROP_COST.tax * dt / 365;
+      if (!(e.vac > M.t) && Math.random() < 1 - Math.pow(1 - vacRate(d, e.pol), dt)) { e.vac = M.t + PROP_COST.vacDays * DAY; ENV.note(A, `Leerstand: Mieter ziehen aus „${d.name}“ aus. ${PROP_COST.vacDays} Tage lang kommt dort keine Miete.`, 'dn', 'money'); }
+      const v = e.q * propPx(id), rent = e.vac > M.t ? 0 : v * propRent(d, e.pol) * dt / 365, cost = v * propUp(e.pol) * dt / 365, t = v * PROP_COST.tax * dt / 365;
       net += rent - cost - t; tax += t; e.inc = r2((e.inc || 0) + rent - cost - t); }
     if (!any) continue; net = r2(net); A.cash += net; A.realized += net; book(A, 'rent', net, 'Mieten abzüglich Instandhaltung und Grundsteuer'); if (tax > 0) ENV.collect(tax);
     A.pr = { t: M.t, d: net }; ENV.dirty(A);

@@ -26,12 +26,14 @@ export function wtaxYear(cash, med, mult = 1) {
   }
   return t * mult;
 }
+// Bemessungsgrundlage: freies Guthaben, Festgeld und die eigene Einlage in der Gildenkasse
+export const wtaxBase = A => Math.max(0, A.cash) + (A.deps || []).reduce((s, d) => s + d.amt, 0) + (ENV.gdVal ? ENV.gdVal(A) : 0);
 export const wtaxMult = () => (M.pol && M.pol.tax > 0 ? M.pol.tax / WTAX.base : 1);
 export const wtaxMed = () => (M.wt && M.wt.med > 0 ? M.wt.med : WTAX.floor);
 export const wtaxFree = () => wtaxMed() * WTAX.brackets[0][0];
 // Anzeige: Freibetrag, Satz der obersten betroffenen Stufe, Steuer p. a. und je Tag, aufgelaufener Betrag
 export function wtaxInfo(A) {
-  const med = wtaxMed(), mult = wtaxMult(), cash = Math.max(0, A.cash), year = wtaxYear(cash, med, mult);
+  const med = wtaxMed(), mult = wtaxMult(), cash = wtaxBase(A), year = wtaxYear(cash, med, mult);
   let rate = 0; for (const [m, r] of WTAX.brackets) if (cash > m * med) rate = r * mult;
   return { med, free: wtaxFree(), cash, year, day: year / 365, rate, acc: A.wt ? A.wt.acc || 0 : 0, over: Math.max(0, cash - wtaxFree()) };
 }
@@ -47,14 +49,14 @@ hook('open', days => {
   for (const A of ENV.accounts()) {
     if (!A.agg) continue;
     const wt = A.wt || (A.wt = { acc: 0, w: M.week });
-    if (A.cash > 0) wt.acc += wtaxYear(A.cash, W.med, mult) * d / 365;
+    const base = wtaxBase(A); if (base > 0) wt.acc += wtaxYear(base, W.med, mult) * d / 365;
     if (wt.w !== M.week) { // neue Woche: fällige Steuer abbuchen
       wt.w = M.week;
       const due = r2(Math.min(wt.acc, Math.max(0, A.cash) * WTAX.maxShare));
       if (due >= WTAX.minPay) {
-        A.cash -= due; wt.acc = r2(Math.max(0, wt.acc - due)); book(A, 'tax', -due, 'Vermögenssteuer auf das Verrechnungskonto');
+        A.cash -= due; wt.acc = r2(Math.max(0, wt.acc - due)); book(A, 'tax', -due, 'Vermögenssteuer auf Guthaben');
         if (ENV.collect) ENV.collect(due); W.tot = r2((W.tot || 0) + due);
-        ENV.note(A, `Vermögenssteuer: −${fmtE(due, 0)} auf das freie Verrechnungskonto (Freibetrag ${fmtE(W.med * WTAX.brackets[0][0], 0)}). Geld arbeiten zu lassen lohnt sich.`, 'dn', 'money');
+        ENV.note(A, `Vermögenssteuer: −${fmtE(due, 0)} auf Verrechnungskonto, Festgeld und Gildeneinlage (Freibetrag ${fmtE(W.med * WTAX.brackets[0][0], 0)}). Geld arbeiten zu lassen lohnt sich.`, 'dn', 'money');
       } else if (!(wt.acc > 0)) wt.acc = 0;
       ENV.dirty(A);
     }

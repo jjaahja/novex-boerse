@@ -679,7 +679,9 @@ export function lombardValue(A) {
   let v = 0; for (const id in A.pos) { const x = M.inst[id]; if (x) v += posValue(id, A.pos[id]) * ltvOf(x); }
   return v + fxValue(A) * LTV_FX + depValue(A) * LTV_DEP + (ENV.ventLV ? ENV.ventLV(A) : 0) + (ENV.propLV ? ENV.propLV(A) : 0); // Startup: 0–20 % je Phase; Immobilien: 50 % (prop.js)
 }
-export const creditLimit = A => (A.credit ? lombardValue(A) : 0);
+// Aus dem Wertpapierkredit umgewandelte Übernahmekredite (col, ma.js) belegen ihre Sicherheiten weiter, sonst ließe sich dasselbe Depot mehrfach beleihen
+export const lienOf = A => (A.loans || []).reduce((s, l) => s + (l.col ? l.amt : 0), 0);
+export const creditLimit = A => (A.credit ? Math.max(0, lombardValue(A) - lienOf(A)) : 0);
 export const creditRate = A => (M.lz === undefined ? M.r : M.lz) + ((TIERS[A.tierMax || 0] || TIERS[0]).margin ?? 0.03) + (A.kind === 'hold' ? HOLD_CREDIT_ADD : 0); // Holdings: Aufschlag
 // Eigene Unternehmen: Eigenkapitalwert = operativer Gewinn × Bewertungsmultiple − Schulden (nie negativ)
 export const coEbit = co => co.rev * co.m;
@@ -740,10 +742,11 @@ export function totals(A) {
   if (A.co) for (const c of A.co) if (c.k === 'r') { const x = M.inst[c.x]; if (x) sec += Math.max(0, x.price - c.S) * c.q; } // Bezugsrechte (corp.js)
   for (const p of A.derivs) der += derivValue(p);
   for (const o of A.orders) if (o.type === 'fund' && isOpen(o) && o.side === 'buy') pend += o.amount;
-  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0, ext = ENV.extVal ? ENV.extVal(A) : 0, prop = ENV.propVal ? ENV.propVal(A) : 0; // hold: Anteile an Holdings (holding.js)
+  const lux = luxValue(A), fxv = fxValue(A), dep = depValue(A), pe = peValue(A), loans = loanTotal(A), pl = ENV.plTotal ? ENV.plTotal(A) : 0, lomb = Math.max(0, -A.cash), vent = ENV.ventVal ? ENV.ventVal(A) : 0, bank = ENV.bankVal ? ENV.bankVal(A) : 0, hold = ENV.holdVal ? ENV.holdVal(A) : 0, ext = ENV.extVal ? ENV.extVal(A) : 0, prop = ENV.propVal ? ENV.propVal(A) : 0, gd = ENV.gdVal ? ENV.gdVal(A) : 0; // gd: eigene Einlage in der Gildenkasse (guild.js)
+  // hold: Anteile an Holdings (holding.js)
   const shv = A.shorts ? shortValue(A) : 0; // Leerverkäufe: Rückgabepflicht zum aktuellen Kurs (Verbindlichkeit)
   const cashAll = A.cash + fxv + dep + pend; // Verrechnungskonto, Fremdwährung, Festgeld, unterwegs
-  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop, vent, bank, hold, ext, prop, liquid: A.cash + sec + der + pend + fxv + dep - shv + ext, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop - loans - pl - shv }; // ext: Zusatzwerte aus ENV.extVal (strat.js: Optionsstrategien, cmdx.js: Futures)
+  return { cash: A.cash, fxv, dep, sec, der, pend, lux, pe, loans, lomb, invested: sec + der, cashAll, pl, debt: lomb + loans + pl, gross: Math.max(0, A.cash) + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop + gd, vent, bank, hold, ext, prop, gd, liquid: A.cash + sec + der + pend + fxv + dep - shv + ext, shv, total: A.cash + sec + der + pend + lux + fxv + dep + pe + vent + bank + hold + ext + prop + gd - loans - pl - shv }; // ext: Zusatzwerte aus ENV.extVal (strat.js: Optionsstrategien, cmdx.js: Futures)
 }
 // Aktien und ETFs auch in Bruchstücken (4 Nachkommastellen), Anleihen in 1.000-€-Schritten
 export function roundQty(x, q) { if (!(q > 0)) return 0; if (x.cls === 'bond') return Math.floor(q / 1000 + 1e-6) * 1000; if (x.cls === 'fund') return Math.floor(q * 1e6 + 1e-6) / 1e6; return Math.floor(q * 1e4 + 1e-6) / 1e4; }
@@ -843,7 +846,7 @@ function fillOrder(A, o) {
   let pnl = 0;
   if (sh) pnl = shortBook(A, x, o.side, e) || 0;
   else if (dir > 0) { A.cash -= e.total; const p = A.pos[o.iid] || (A.pos[o.iid] = { qty: 0, cost: 0, t0: M.t }); p.qty = +(p.qty + e.q).toFixed(6); p.cost += e.total; }
-  else { const p = A.pos[o.iid], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[o.iid]; }
+  else { const p = A.pos[o.iid], c = p.cost * e.q / p.qty; pnl = e.total - c; A.cash += e.total; p.qty = +(p.qty - e.q).toFixed(6); p.cost -= c; p.rz = r2((p.rz || 0) + pnl); A.realized += pnl; book(A, 'pnl', pnl, x.name); if (p.qty <= 1e-9) delete A.pos[o.iid]; }
   ENV.fee(e.fee); book(A, 'fee', -e.fee, x.name);
   o.avg = (o.avg * o.filled + e.px * e.q) / (o.filled + e.q); o.filled += e.q; o.status = o.filled >= o.qty ? 'ausgeführt' : 'teilausgeführt';
   logHist(A, { t: M.t, id: x.id, nm: x.name, side: SIDE_LBL[o.side], q: e.q, px: e.px, amt: e.amount, fee: e.fee, pnl: o.side === 'sell' || o.side === 'cover' ? pnl : null, spr: e.spr, imp: e.imp });

@@ -5,7 +5,7 @@
 // Alles Teure läuft nur auf dem Server und höchstens täglich; der Browser liest nur die Zusammenfassung M.ds.
 import { M, hook, ENV, clamp, fmt, fmtE, fmtBig, fDate, r2, DAY, book, addNews, totals } from './engine.js';
 import { CASH_RATE_CAP } from './data.js';
-import { issuer, ratingOf } from './issuers.js';
+import { issuer, ratingOf, ISS_NOTICE } from './issuers.js';
 import { rates, cet1Ratio, lzNow, bankRating, BANK } from './bank.js';
 
 export const DEP = {
@@ -59,7 +59,7 @@ function medianNow() {
 }
 export function refreshDir() {
   const D = ds(), lz = lzNow(), bk = {};
-  for (const id in DEP.npc) { const i = issuer(id); if (!i) continue; const rt = ratingOf(i.cet1)[0], bad = rt === 'CCC'; bk[id] = { nm: i.nm, npc: 1, rt, cr: Math.max(0, lz + DEP.npc[id].dr), c: D.nc[id] || 0, r: i.cet1, rep: 60, run: bad ? 1 : 0, gt: bad ? 1 : 0 }; }
+  for (const id in DEP.npc) { const i = issuer(id); if (!i) continue; const rt = ratingOf(i.cet1)[0], bad = rt === 'CCC', gate = bad && (!i.ccc || M.t - i.ccc >= ISS_NOTICE); bk[id] = { nm: i.nm, npc: 1, rt, cr: Math.max(0, lz + DEP.npc[id].dr), c: D.nc[id] || 0, r: i.cet1, rep: 60, run: bad ? 1 : 0, gt: gate ? 1 : 0, gu: bad && !gate ? i.ccc + ISS_NOTICE : 0 }; }
   for (const A of ENV.accounts()) if (player(A) && live(A)) { const k = A.bk, gt = k.run && (k.gate || 0) > M.t ? 1 : 0;
     bk['u' + A.uid] = { nm: k.nm, own: A.uid, owner: A.name, rt: bankRating(k)[0], cr: rates(k).dep, c: k.cust || 0, n: k.cn || 0, r: cet1Ratio(k), rep: Math.round(k.rep), run: k.run ? 1 : 0, gt, lic: Object.keys(k.lic || {}).length }; }
   D.bk = bk; return D;
@@ -104,7 +104,7 @@ export function hbSet(A, b) {
   if (e.own === A.uid) return 'Deine eigene Bank kann nicht deine Hausbank sein: Einlagen beim eigenen Institut wären nicht abgesichert (Interessenkonflikt).';
   if (e.gt || e.run) return `${e.nm} steht unter Aufsicht (Bank Run oder Rating CCC) – dorthin ist kein Wechsel möglich.`;
   const cur = D.bk[X.hb]; if (cur && cur.gt) return `Auszahlungsstopp bei ${cur.nm}: Ein Wechsel ist gesperrt, bis die Lage sich beruhigt hat.`;
-  if (X.hbC && M.t - (X.hbT || 0) < DEP.wait) return `Nächster Wechsel frühestens am ${fDate(X.hbT + DEP.wait, true)} (Wartezeit 7 Tage).`;
+  if (X.hbC && !(cur && cur.gu) && M.t - (X.hbT || 0) < DEP.wait) return `Nächster Wechsel frühestens am ${fDate(X.hbT + DEP.wait, true)} (Wartezeit 7 Tage).`;
   X.hb = id; X.hbT = M.t; X.hbC = 1;
   ENV.note(A, `${b.who === 'v' ? `Startup „${X.name}“` : 'Dein Verrechnungskonto'}: Hausbank ist jetzt ${e.nm} (Rating ${e.rt}, Einlagenzins ${fmt(e.cr * 100, 2)} %).`, 'up', 'info'); ENV.dirty(A); return null;
 }
@@ -175,7 +175,7 @@ export function sweep(days) {
   D.fund = r2(D.fund + lvyP + lvyNpc); D.levy = r2((D.levy || 0) + lvyP + lvyNpc);
   // 4. KI-Banken: Warnung bei Rating-Verschlechterung
   D.w = D.w || {}; for (const id in DEP.npc) { const i = issuer(id); if (!i) continue; const rt = ratingOf(i.cet1)[0], bad = rt === 'B' || rt === 'CCC';
-    if (bad && D.w[id] !== rt) { D.w[id] = rt; for (const c of custList(id)) { ENV.note(c.A, `Warnung: Deine Hausbank ${i.nm} wurde auf ${rt} herabgestuft${rt === 'CCC' ? ' – Auszahlungsstopp für nicht gesicherte Beträge' : ''}. Einlagen bis ${fmtE(D.lim, 0)} sind durch den Fonds gesichert.`, 'dn', 'risk'); ENV.dirty(c.A); } }
+    if (bad && D.w[id] !== rt) { D.w[id] = rt; for (const c of custList(id)) { ENV.note(c.A, `Warnung: Deine Hausbank ${i.nm} wurde auf ${rt} herabgestuft${rt === 'CCC' ? ' und kann pleitegehen. Wechsle innerhalb von 3 Tagen, danach gilt ein Auszahlungsstopp' : ''}. Gesichert sind ${fmtE(D.lim, 0)}${balOf(c) > D.lim ? `, ${fmtE(balOf(c) - D.lim, 0)} von dir (${c.v ? 'Startup' : 'Verrechnungskonto'}) sind es nicht` : ''}. Wechseln: Konto → Hausbank.`, 'dn', 'risk'); ENV.dirty(c.A); } }
     else if (!bad) delete D.w[id]; }
   refreshDir(); ENV.dirty && 0;
 }

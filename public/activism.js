@@ -10,7 +10,7 @@ import { shareOf } from './ma.js';
 import { watchOf } from './watch.js';
 import { MP_ACTS, mpPub, mpSec, byName, byUid, isPlayer, mx, charge, scaled, can, logTo } from './mp.js';
 
-export const ACT = { minShare: 0.01, days: 5, costPct: 0.002, costFloor: 250000, costCap: 2e7, join: 50000, joinMin: 0.002, max: 4, cool: 21 * DAY, kinds: { div: 'Höhere Ausschüttung', reorg: 'Neuaufstellung' }, pillMinus: 0.15 };
+export const ACT = { minShare: 0.01, days: 5, costPct: 0.005, costFloor: 250000, costCap: 2e8, jump: 0.005, join: 50000, joinMin: 0.002, max: 4, cool: 21 * DAY, kinds: { div: 'Höhere Ausschüttung', reorg: 'Neuaufstellung' }, pillMinus: 0.15 };
 export const SPY = { intel: { nm: 'Einblick', pct: 0.001, floor: 150000, p: 0.8, caught: 0.2 }, poach: { nm: 'Abwerben', pct: 0.004, floor: 600000, p: 0.6, caught: 0.4 }, perLvP: 0.18, perLvC: 0.12, failFine: 1, failScore: 20, cool: DAY, perTarget: 2, week: 7 * DAY, keep: 8,
   lv: [250000, 600000, 1500000, 4000000], lvMax: 4 };
 const AC = () => { const m = mpPub(); if (!m.ac) m.ac = {}; const a = m.ac; if (!a.seq) a.seq = 1; if (!a.camps) a.camps = []; if (!a.cd) a.cd = {}; if (!a.log) a.log = []; return a; };
@@ -32,8 +32,8 @@ function start(A, b) {
   const w = ENV.srv ? (mpSec().wx || (mpSec().wx = {})) : null; if (w) (w[x.id] = w[x.id] || []).push(String(A.uid)); // Aufsicht: Initiator ist ausgenommen
   const c = { n: D.seq++, id: x.id, by: A.uid, bn: A.name, k, t0: M.t, t1: M.t + ACT.days * DAY, sup: [], p0: x.price };
   D.camps.push(c); logTo(D.log, `${A.name} gegen ${x.name}: ${ACT.kinds[k]}`);
-  x.f *= Math.exp(0.015); x.price = x.f * Math.exp(x.tr || 0); setWhy(x, `+1,5 % nach Aktivisten-Einstieg von ${A.name}`, 0.015); recomputeDerived();
-  addNews(`Aktivist ${A.name} fordert bei ${x.name}: ${ACT.kinds[k]}`, 1, [x.id], { cat: 'ma', eff: 0.015, sub: `${A.name} hält ${fmt(shareOf(A, x) * 100, 1)} % und startet eine Kampagne. Weitere Aktionäre können sich anschließen. Die Hauptversammlung entscheidet in ${ACT.days} Tagen.` });
+  x.f *= Math.exp(ACT.jump); x.price = x.f * Math.exp(x.tr || 0); setWhy(x, `+${fmt(ACT.jump * 100, 1)} % nach Aktivisten-Einstieg von ${A.name}`, ACT.jump); recomputeDerived();
+  addNews(`Aktivist ${A.name} fordert bei ${x.name}: ${ACT.kinds[k]}`, 1, [x.id], { cat: 'ma', eff: ACT.jump, sub: `${A.name} hält ${fmt(shareOf(A, x) * 100, 1)} % und startet eine Kampagne. Weitere Aktionäre können sich anschließen. Die Hauptversammlung entscheidet in ${ACT.days} Tagen.` });
   for (const h of holdersOf(x, A)) if (h.B && !h.bank) note(h.B, `${A.name} startet eine Aktivisten-Kampagne bei ${x.name} (${ACT.kinds[k]}). Du kannst dich unter „Machtspiele → Aktivisten“ anschließen.`, 'up');
   note(A, `Kampagne gegen ${x.name} gestartet (Kosten ${fmtE(cost, 0)}). Entscheidung am ${new Date(c.t1).toISOString().slice(8, 10)}.${new Date(c.t1).toISOString().slice(5, 7)}.`, 'up'); return null;
 }
@@ -48,7 +48,7 @@ hook('open', () => {
   for (const c of [...D.camps]) {
     if (M.t < c.t1) continue; D.camps.splice(D.camps.indexOf(c), 1); const x = I(c.id), A = byUid(c.by); D.cd[c.id] = M.t + ACT.cool; if (!listed(x)) continue;
     const small = A ? shareOf(A, x) < ACT.minShare : true, p = small ? 0 : campChance(c, x), ok = !small && Math.random() < p;
-    const j = ok ? (c.k === 'reorg' ? 0.04 + Math.abs(gauss()) * 0.03 : 0.025 + Math.abs(gauss()) * 0.015) : -(c.k === 'reorg' ? 0.05 : 0.03) - Math.abs(gauss()) * 0.01;
+    const j = ok ? (c.k === 'reorg' ? 0.04 + Math.abs(gauss()) * 0.03 : 0.025 + Math.abs(gauss()) * 0.015) : -(c.k === 'reorg' ? 0.08 : 0.045) - Math.abs(gauss()) * 0.01;
     x.f *= Math.exp(j); x.price = x.f * Math.exp(x.tr || 0); setWhy(x, `${j > 0 ? '+' : ''}${fmt(j * 100, 1)} % nach Hauptversammlung`, j);
     if (ok && c.k === 'div') x.gov = { pay: 'div', by: c.bn, t: M.t }; recomputeDerived();
     addNews(ok ? `Hauptversammlung ${x.name}: Aktivist ${c.bn} setzt sich durch` : `Hauptversammlung ${x.name}: Aktivist ${c.bn} scheitert`, ok ? 1 : -1, [x.id], { cat: 'company', eff: j, sub: small ? 'Der Aktivist hatte seinen Anteil zu weit abgebaut.' : `Gemeinsamer Anteil ${fmt(campShare(c, x) * 100, 1)} % mit ${c.sup.length} Mitstreitern (Chance ${fmt(p * 100, 0)} %). ${ok ? (c.k === 'div' ? 'Die Dividende wird erhöht.' : 'Der Konzern wird neu aufgestellt.') : 'Die Mehrheit stimmt dagegen.'}` });

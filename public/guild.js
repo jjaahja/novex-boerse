@@ -3,9 +3,9 @@
 // Einladungen funktionieren wie bei den Holdings (A.ginv beim Eingeladenen, G.inv bei der Gilde).
 // Öffentlich: M.mp.gd = { seq, list: [Gilde] }. Gilde = { id, nm, tg, tx, t, cash, gp, gs, sp, pts, lead, mem: [{u, nm, r, c, t}], inv: [{u, nm, by, t}],
 //   wk, wg: [{k, tg, v, done}], wp: { tr, dep, sp0 }, log: [[t, Text]] }. Rollen: 'L' Leiter, 'O' Offizier, 'M' Mitglied.
-// Das Gilden-Konto wird nie bewertet: Einzahlungen sind neutrale Flüsse, Auszahlungen über den eigenen Anteil hinaus laufen
+// Die eigene Einlage zählt zum Vermögen des Mitglieds: Einzahlungen sind neutrale Flüsse, Auszahlungen über den eigenen Anteil hinaus laufen
 // durch das Überweisungslimit (5 % des Vermögens je Tag, 1 % Gebühr) – die Kasse ist kein Weg, Geld an Mitspieler zu verschieben.
-import { M, ENV, hook, weekStart, dayStart, DAY, r2, fmt, fmtE, totals } from './engine.js';
+import { M, ENV, hook, weekStart, dayStart, DAY, r2, fmt, fmtE, totals, extFlow } from './engine.js';
 import { seasonOf, spOf, XFER } from './season.js';
 import { MP_ACTS, mpPub, byName, byUid, isPlayer, neutral, charge, scaled, can, free, xfDay, logTo } from './mp.js';
 
@@ -30,14 +30,24 @@ function refreshPts(g) {
 }
 const spSum = g => { let s = 0; for (const m of g.mem) { const A = byUid(m.u); if (A) s += spOf(A).p; } return s; };
 
+/* ---------- Eigener Anteil an der Kasse ---------- */
+// Die Einlage zählt zum Vermögen (m.v = 1). Reicht die Kasse nicht für alle Einlagen, zählt der anteilige Betrag.
+const shareVal = (g, m) => { const c = Math.max(0, m.c); if (!(c > 0)) return 0; const sum = g.mem.reduce((s, k) => s + Math.max(0, k.c), 0); return g.cash >= sum ? c : g.cash * c / sum; };
+ENV.gdVal = A => { if (!A || !A.gd) return 0; const g = guildOf(A), m = g && memberOf(g, A.uid); return m && m.v ? shareVal(g, m) : 0; };
+// Änderungen an der Kasse sind keine Rendite: Der geänderte Anteil jedes Mitglieds zählt als neutraler Fluss. fn darf keine Konten buchen.
+function flow(g, fn) {
+  const L = g.mem.map(m => [m, byUid(m.u), m.v ? shareVal(g, m) : 0]); fn();
+  for (const [m, B, v0] of L) { m.v = 1; const d = shareVal(g, m) - v0; if (B && Math.abs(d) > 0.005) { if (B.week) B.week.flow += d; extFlow(B, d); ENV.dirty(B); } }
+}
+
 /* ---------- Wochenziele ---------- */
 function newGoals(g) {
   const n = g.mem.length; let W = 0; for (const m of g.mem) { const A = byUid(m.u); if (A) W += Math.max(0, totals(A).total); }
   g.wk = weekStart(M.t); g.wp = { tr: 0, dep: 0, sp0: spSum(g) };
   g.wg = [{ k: 'tr', tg: Math.max(12, GUILD.tr * n), v: 0, done: 0 }, { k: 'dep', tg: r2(Math.max(GUILD.dep * n, GUILD.depPct * W)), v: 0, done: 0 }, { k: 'sp', tg: Math.max(2, n), v: 0, done: 0 }];
 }
-export const GOAL_TXT = { tr: 'Gemeinsam Wertpapier-Orders ausführen', dep: 'Gemeinsam in die Gildenkasse einzahlen', sp: 'Gemeinsam Saisonpunkte sammeln' };
-function goalProgress(g) { const p = g.wp; for (const q of g.wg) q.v = q.k === 'tr' ? p.tr : q.k === 'dep' ? p.dep : Math.max(0, spSum(g) - p.sp0); }
+export const GOAL_TXT = { tr: 'Gemeinsam Wertpapier-Orders ausführen', dep: 'Gemeinsam in die Gildenkasse einzahlen (Entnahmen zählen dagegen)', sp: 'Gemeinsam Saisonpunkte sammeln' };
+function goalProgress(g) { const p = g.wp; for (const q of g.wg) q.v = q.k === 'tr' ? p.tr : q.k === 'dep' ? Math.max(0, p.dep) : Math.max(0, spSum(g) - p.sp0); }
 function checkGoals(g) {
   goalProgress(g); let all = true;
   for (const q of g.wg) {
@@ -51,6 +61,7 @@ function checkGoals(g) {
 hook('open', () => {
   const D = M.mp && M.mp.gd; if (!D || !D.list.length) return;
   for (const g of D.list) {
+    if (g.mem.some(m => !m.v)) flow(g, () => { }); // Altstand: Einlage ab jetzt zum Vermögen zählen
     if (g.wk !== weekStart(M.t)) { g.allDone = 0; newGoals(g); }
     refreshPts(g); checkGoals(g);
     g.inv = g.inv.filter(invOk);
@@ -71,7 +82,7 @@ function foundGuild(A, b) {
   const D = GD(); if (D.list.some(g => g.nm.toLowerCase() === nm.toLowerCase() || g.tg === tg)) return 'Name oder Kürzel sind schon vergeben.';
   const fee = scaled(A, GUILD.foundPct, GUILD.found, GUILD.found * 8); if (!can(A, fee)) return `Die Gründung kostet ${fmtE(fee, 0)} (Verwaltung, Register).`;
   charge(A, fee, 'fee', `Gildengründung ${nm}`);
-  const g = { id: D.seq++, nm, tg, tx: '', t: M.t, cash: 0, gp: 0, gs: seasonOf(M.t), sp: 0, pts: 0, lead: A.uid, mem: [{ u: A.uid, nm: A.name, r: 'L', c: 0, t: M.t }], inv: [], log: [], allDone: 0 };
+  const g = { id: D.seq++, nm, tg, tx: '', t: M.t, cash: 0, gp: 0, gs: seasonOf(M.t), sp: 0, pts: 0, lead: A.uid, mem: [{ u: A.uid, nm: A.name, r: 'L', c: 0, v: 1, t: M.t }], inv: [], log: [], allDone: 0 };
   newGoals(g); logTo(g.log, `${A.name} gründet die Gilde`, GUILD.log); D.list.push(g); A.gd = g.id; A.ginv = []; refreshPts(g); checkGoals(g);
   note(A, `Gilde „${nm}“ [${tg}] gegründet (Gebühr ${fmtE(fee, 0)}). Lade Mitspieler ein und setze gemeinsam die Wochenziele um.`, 'tier'); return null;
 }
@@ -95,7 +106,7 @@ function join(A, b) {
   const g = guildById(b.g), i = g && g.inv.find(k => k.u === A.uid);
   if (!g || !invOk(i)) { A.ginv = (A.ginv || []).filter(k => k.g !== Number(b.g)); ENV.dirty(A); return 'Diese Einladung gilt nicht mehr.'; }
   if (g.mem.length >= GUILD.max) return 'Die Gilde ist voll.';
-  g.inv = g.inv.filter(k => k.u !== A.uid); g.mem.push({ u: A.uid, nm: A.name, r: 'M', c: 0, t: M.t }); A.gd = g.id; A.ginv = [];
+  g.inv = g.inv.filter(k => k.u !== A.uid); g.mem.push({ u: A.uid, nm: A.name, r: 'M', c: 0, v: 1, t: M.t }); A.gd = g.id; A.ginv = [];
   logTo(g.log, `${A.name} tritt bei`, GUILD.log); gnote(g, `${A.name} ist der Gilde „${g.nm}“ beigetreten.`, A.uid, 'up'); g.wp.sp0 += spOf(A).p; refreshPts(g);
   note(A, `Willkommen in der Gilde „${g.nm}“ [${g.tg}]!`, 'tier'); return null;
 }
@@ -105,7 +116,7 @@ function join(A, b) {
 function refund(g, m) {
   const c = Math.max(0, m.c), sum = g.mem.reduce((s, k) => s + Math.max(0, k.c), 0), X = sum > 0 ? r2(Math.min(g.cash, g.cash >= sum ? c : g.cash * c / sum)) : 0, B = byUid(m.u);
   if (!B || !(X > 0.005)) return 0;
-  g.cash = r2(g.cash - X); m.c = 0; neutral(B, X, 'guild', `Gildenkasse ${g.nm}: Einlage zurück`); logTo(g.log, `${m.nm} erhält die Einlage zurück (${fmtE(X, 0)})`, GUILD.log); return X;
+  flow(g, () => { g.cash = r2(g.cash - X); m.c = 0; }); g.wp.dep = r2(g.wp.dep - X); neutral(B, X, 'guild', `Gildenkasse ${g.nm}: Einlage zurück`); logTo(g.log, `${m.nm} erhält die Einlage zurück (${fmtE(X, 0)})`, GUILD.log); return X;
 }
 function removeMember(g, u) {
   g.mem = g.mem.filter(m => String(m.u) !== String(u)); const B = byUid(u); if (B) { B.gd = 0; ENV.dirty(B); }
@@ -134,7 +145,7 @@ function setText(A, b) { const g = guildOf(A); if (!g || !isOff(g, A)) return 'N
 function disband(A) {
   const g = guildOf(A); if (!g || !isLead(g, A)) return 'Nur der Leiter löst die Gilde auf.';
   // Kasse nach Einzahlungen an die Mitglieder zurück (Rest gleichmäßig); neutrale Flüsse
-  const pos = g.mem.map(m => Math.max(0, m.c)), sum = pos.reduce((s, v) => s + v, 0); let cash = g.cash;
+  const pos = g.mem.map(m => Math.max(0, m.c)), sum = pos.reduce((s, v) => s + v, 0), cash = g.cash; flow(g, () => { g.cash = 0; for (const m of g.mem) m.c = 0; });
   g.mem.forEach((m, i) => { const sh = sum > 0 ? (cash >= sum ? pos[i] + (cash - sum) / g.mem.length : pos[i] * cash / sum) : cash / g.mem.length, B = byUid(m.u); if (B && sh > 0.005) { neutral(B, r2(sh), 'guild', `Gildenkasse ${g.nm}: Auflösung`); ENV.note(B, `Die Gilde „${g.nm}“ wurde aufgelöst. Dein Anteil an der Kasse: ${fmtE(sh, 0)}.`, '', 'info'); } if (B) { B.gd = 0; ENV.dirty(B); } });
   for (const i of g.inv) { const B = byUid(i.u); if (B) { B.ginv = (B.ginv || []).filter(k => k.g !== g.id); ENV.dirty(B); } }
   const D = GD(); D.list = D.list.filter(k => k !== g); return null;
@@ -144,7 +155,7 @@ function disband(A) {
 function deposit(A, b) {
   const g = guildOf(A); if (!g) return 'Du bist in keiner Gilde.'; const amt = r2(Number(b.amt));
   if (!(amt >= GUILD.minDep)) return `Mindestens ${fmtE(GUILD.minDep, 0)}.`; if (!can(A, amt)) return 'Nicht genug freies Guthaben.';
-  neutral(A, -amt, 'guild', `Einzahlung Gildenkasse ${g.nm}`); g.cash = r2(g.cash + amt); const m = memberOf(g, A.uid); m.c = r2(m.c + amt); g.wp.dep = r2(g.wp.dep + amt);
+  neutral(A, -amt, 'guild', `Einzahlung Gildenkasse ${g.nm}`); const m = memberOf(g, A.uid); flow(g, () => { g.cash = r2(g.cash + amt); m.c = r2(m.c + amt); }); g.wp.dep = r2(g.wp.dep + amt);
   logTo(g.log, `${A.name} zahlt ${fmtE(amt, 0)} ein`, GUILD.log); checkGoals(g); ENV.dirty(A); return null;
 }
 // Auszahlungslimit: Mitglieder bis zu ihrem eigenen Guthaben, Offiziere zusätzlich 10 % der Kasse je Tag, der Leiter alles.
@@ -162,7 +173,7 @@ function withdraw(A, b) {
   const L = wdLimit(g, A); if (amt > L.max + 1e-6) return `Du darfst höchstens ${fmtE(L.max, 0)} entnehmen (dein Guthaben ${fmtE(L.own, 0)}${m.r === 'M' ? '' : `, dazu ${fmtE(L.ext, 0)} Fremdgeld`}).`;
   const own = Math.min(amt, L.own), ext = r2(amt - own), fee = r2(ext * XFER.fee);
   if (ext > 0) { const f = xfDay(A); f.sum = r2(f.sum + ext); f.n++; if (m.r === 'O') { const d = dayStart(M.t); g.od = g.od && g.od.d === d ? g.od : { d, s: 0 }; g.od.s = r2(g.od.s + ext); } }
-  g.cash = r2(g.cash - amt); m.c = r2(m.c - own); neutral(A, r2(amt - fee), 'guild', `Entnahme Gildenkasse ${g.nm}`); if (fee > 0 && ENV.collect) ENV.collect(fee);
+  flow(g, () => { g.cash = r2(g.cash - amt); m.c = r2(m.c - own); }); g.wp.dep = r2(g.wp.dep - own); neutral(A, r2(amt - fee), 'guild', `Entnahme Gildenkasse ${g.nm}`); if (fee > 0 && ENV.collect) ENV.collect(fee);
   logTo(g.log, `${A.name} entnimmt ${fmtE(amt, 0)}${ext > 0 ? ` (davon ${fmtE(ext, 0)} Fremdgeld)` : ''}`, GUILD.log); ENV.dirty(A); return null;
 }
 

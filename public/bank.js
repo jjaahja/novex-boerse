@@ -33,7 +33,7 @@ export const RANKS = [
   { nm: 'Regionalbank', a: 5e9, rep: 45, desk: 0, etf: 0 },
   { nm: 'Privatbank', a: 2.5e10, rep: 55, desk: 1, etf: 1 },
   { nm: 'Großbank', a: 1.5e11, rep: 60, desk: 2, etf: 1 },
-  { nm: 'Systembank', a: 1e10, rep: 70, desk: 4, etf: 2 }
+  { nm: 'Systembank', a: 1e12, rep: 70, desk: 4, etf: 2 }
 ];
 export const rankIdx = b => { let i = 0; for (let j = 0; j < RANKS.length; j++) if (assets(b) >= RANKS[j].a && b.rep >= RANKS[j].rep) i = j; return i; };
 export const rankOf = b => RANKS[rankIdx(b)];
@@ -57,7 +57,7 @@ export function pdNow() { const m = M.mac || { gdp: 1.5, unemp: 5 }, k = 1 + 0.4
 export const ownPl = b => (b && b.pln || []).reduce((s, e) => s + (e.own ? (e.amt || 0) : 0), 0);
 export const coreCap = b => Math.max(0, b.cet1 - ownPl(b));
 export function roe(b) { const L = b.pnl || [], c = coreCap(b); if (!(c > 0)) return 0; if (!L.length) return 0.08; return L.reduce((s, x) => s + x, 0) / L.length * 52 / c; } // ohne Historie: marktübliche 8 %
-export const pbOf = b => clamp(1 + 6 * (roe(b) - 0.08) + (b.rep - 50) / 120, 0.3, 2.8); // KBV 1 bei 8 % Eigenkapitalrendite
+export const pbOf = b => clamp(1 + 6 * (roe(b) - 0.08) + (b.rep - 50) / 120, 0.3, b.pbx || 2.8); // KBV 1 bei 8 % Eigenkapitalrendite; Deckel 2,0 für neu gegründete Banken (pbx), ältere behalten 2,8
 export const bankValue = b => { if (!b || !(b.cet1 > 0)) return 0; const c = coreCap(b); return c * pbOf(b) + (b.cet1 - c); };
 ENV.bankVal = A => A && A.bk && !A.bk.dead ? bankValue(A.bk) : 0;
 export const bankRating = b => ratingOf(cet1Ratio(b) * 0.9);
@@ -75,7 +75,7 @@ export function foundBank(A, b) {
   A.cash -= amt; book(A, 'venture', -amt, `Gründung ${nm}`);
   // Startbilanz: Eigenkapital als Zentralbankgeld, erste Einlagen und Kredite aus dem Kundenstamm
   const dep = amt * 3, ig = amt * 2.2, hy = amt * 0.6, gov = dep * 0.25;
-  A.bk = { nm, t0: M.t, cet1: amt, dep, repo: 0, bnd: 0, bc: 0.04, gov, dur: BANK.dur, ig, hy, mrg: 0, cbRes: 0, set: { dr: 0.002, ls: 0.025, risk: 0.25, bq: 0.25 }, rep: 50, lz: lzNow(), wk: { k: weekStart(M.t), p: 0 }, pnl: [], run: 0, cpl: 0, days: 0, lastP: 0, sd: dayStart(M.t), sl: clamp(Math.floor((minuteOfDay(M.t) - OPEN_MIN) / 60), 0, BK_SLICES), hp: [] };
+  A.bk = { nm, t0: M.t, pbx: 2, cet1: amt, dep, repo: 0, bnd: 0, bc: 0.04, gov, dur: BANK.dur, ig, hy, mrg: 0, cbRes: 0, set: { dr: 0.002, ls: 0.025, risk: 0.25, bq: 0.25 }, rep: 50, lz: lzNow(), wk: { k: weekStart(M.t), p: 0 }, pnl: [], run: 0, cpl: 0, days: 0, lastP: 0, sd: dayStart(M.t), sl: clamp(Math.floor((minuteOfDay(M.t) - OPEN_MIN) / 60), 0, BK_SLICES), hp: [] };
   A.bk.cbRes = liabs(A.bk) - (A.bk.gov + A.bk.ig + A.bk.hy + A.bk.mrg);
   ENV.note(A, `${nm} ist gegründet – Banklizenz erteilt. Kernkapital ${fmtE(amt, 0)}, CET1-Quote ${fmt(cet1Ratio(A.bk) * 100, 1)} %.`, 'tier', 'info');
   addNews(`Neue Bank am Markt: ${nm}`, 1, [], { cat: 'company', sub: `Gründer ${A.name} startet mit ${fmtBig(amt)} € Kernkapital.` });
@@ -296,7 +296,7 @@ hook('open', () => {
 
 
 /* ================= Etappe 4: Investment Banking (Emissionen), Prime Brokerage, Vermögensverwaltung, Derivate-Desk ================= */
-export const IB = { every: [28, 42], window: 5, maxDeals: 3, npcFee: [0.025, 0.04], fee: [0.02, 0.05], primeShare: 0.25 };
+export const IB = { every: [28, 42], window: 5, maxDeals: 3, npcFee: [0.025, 0.04], fee: [0.02, 0.05], quota: 2, primeShare: 0.25 };
 const PRE = ['Aurora', 'Helix', 'Quanta', 'Vireo', 'Solace', 'Nexum', 'Arcadia', 'Lumen', 'Kestrel', 'Polaris', 'Corvid', 'Altair'];
 const SUF = { tech: 'Cloud', semi: 'Chips', auto: 'Mobility', fin: 'Pay', health: 'Bio', energy: 'Power', util: 'Grid', ind: 'Systems', cons: 'Brands', tel: 'Connect', chem: 'Materials', retail: 'Commerce' };
 const NPC_BANKS = () => Object.keys(ISSUERS).map(k => ({ id: 'npc:' + k, nm: ISSUERS[k].nm, rep: 55 + (k === 'ncm' ? 10 : k === 'nqb' ? -5 : 0) }));
@@ -339,7 +339,7 @@ function closeDeal(d) {
       addNews(`${x.name} platziert Kapitalerhöhung: ${fill < 1 ? 'nur teilweise' : 'vollständig'} gezeichnet`, -1, [x.id], { cat: 'ma', sub: `Platzierung durch ${win.nm}, Volumen ${fmtBig(d.raise * fill)} €.` }); }
   }
   if (win.b[0] === 'u') { const A = [...ENV.accounts()].find(q => 'u' + q.uid === win.b); const k = A && A.bk; if (k && !k.dead) {
-    const quota = Math.min(1, k.cet1 * 5 / d.raise), fee = win.fee * d.raise * fill * quota, unsold = d.raise * (1 - fill) * quota, loss = unsold * 0.08; k.cet1 += fee - loss; k.cbRes += fee - loss; k.wk.p += fee - loss; k.rep = clamp(k.rep + (fill >= 1 ? 5 : -8), 0, 100); k.ibInc = (k.ibInc || 0) + fee;
+    const quota = Math.min(1, k.cet1 * IB.quota / d.raise), fee = win.fee * d.raise * fill * quota, unsold = d.raise * (1 - fill) * quota, loss = unsold * 0.08; k.cet1 += fee - loss; k.cbRes += fee - loss; k.wk.p += fee - loss; k.rep = clamp(k.rep + (fill >= 1 ? 5 : -8), 0, 100); k.ibInc = (k.ibInc || 0) + fee;
     (k.mand = k.mand || []).push({ id: d.x, nm: d.nm, t: M.t, fee: r2(fee), ok: fill >= 1 ? 1 : 0 }); k.mandN = (k.mandN || 0) + 1; if (k.mand.length > 10) k.mand.shift();
     ENV.note(A, `${k.nm} führt ${d.kind === 'ipo' ? 'den Börsengang' : 'die Kapitalerhöhung'} von ${d.nm} (Konsortialquote ${fmt(quota * 100, quota < 0.01 ? 2 : 1)} %): Gebühr ${fmtE(fee, 0)}${fill < 1 ? `, Restbestand verlustreich übernommen (−${fmtE(loss, 0)})` : ''}.`, fill >= 1 ? 'tier' : 'dn', 'info'); ENV.dirty(A); } }
   else for (const q of d.bids) { const A = [...ENV.accounts()].find(z => 'u' + z.uid === q.b); if (A) ENV.note(A, `Mandat ${d.nm} ging an ${win.nm}.`, '', 'info'); }
@@ -347,7 +347,7 @@ function closeDeal(d) {
 // Börsengang eines Spieler-Startups: Die angesehenste Spielerbank (nicht die eigene) übernimmt das Mandat, die eigene nur mit Compliance-Vermerk
 ENV.ipoMandate = (A, id, nm, raise) => {
   const banks = [...ENV.accounts()].filter(q => q.bk && !q.bk.dead); if (!banks.length) return 0;
-  const B = banks.filter(q => q !== A).sort((a, b) => b.bk.rep - a.bk.rep)[0] || A, k = B.bk, fee = r2(raise * 0.03 * Math.min(1, k.cet1 * 5 / raise));
+  const B = banks.filter(q => q !== A).sort((a, b) => b.bk.rep - a.bk.rep)[0] || A, k = B.bk, fee = r2(raise * 0.03 * Math.min(1, k.cet1 * IB.quota / raise));
   k.cet1 += fee; k.cbRes += fee; k.wk.p += fee; k.ibInc = (k.ibInc || 0) + fee; (k.mand = k.mand || []).push({ id, nm, t: M.t, fee, ok: 1 }); k.mandN = (k.mandN || 0) + 1; if (k.mand.length > 10) k.mand.shift();
   if (B === A) k.cpl = clamp((k.cpl || 0) + 15, 0, 150);
   ENV.note(B, `${k.nm} begleitet den Börsengang von ${nm}: Emissionsgebühr ${fmtE(fee, 0)}.`, 'tier', 'info'); ENV.dirty(B); return fee;

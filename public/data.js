@@ -240,10 +240,10 @@ export const ACH = [
   { id: 'streak', name: 'Treue', desc: 'Hole den Tagesbonus 7 Tage in Folge ab.', reward: 150000 },
   { id: 'drip', name: 'Zinseszins-Maschine', desc: 'Lass eine Dividende automatisch wieder anlegen.', reward: 50000 },
   { id: 'plan', name: 'Dranbleiben', desc: 'Lass Sparpläne insgesamt 5-mal ausführen.', reward: 100000 },
-  { id: 'passive100', name: 'Passives Einkommen', desc: 'Kassiere insgesamt 10.000 € Dividenden, Zinsen und Kupons.', reward: 100000 },
+  { id: 'passive100', name: 'Passives Einkommen', desc: 'Kassiere insgesamt 1 Mio. € Dividenden, Zinsen und Kupons.', reward: 100000 },
   { id: 'league', name: 'Wochensieger', desc: 'Gewinne die Wochenliga.', reward: 500000 },
   { id: 'crisis', name: 'Krisen-Gewinner', desc: 'Beende eine komplette Rezession mit Portfolio im Plus.', reward: 500000 },
-  { id: 'tenbagger', name: '10-Bagger', desc: 'Halte eine Position, die das Zehnfache ihres Einstands wert ist (ab 10.000 € Einsatz).', reward: 1000000 },
+  { id: 'tenbagger', name: '10-Bagger', desc: 'Halte eine Position, die das Zehnfache ihres Einstands wert ist (ab 1 Mio. € Einsatz).', reward: 1000000 },
   { id: 'owner', name: 'Großaktionär', desc: 'Besitze 1 % eines Unternehmens.', reward: 500000 },
   { id: 'million', name: 'Hundertmillionär', desc: 'Erreiche 100 Mio. € Gesamtvermögen.', reward: 1000000 },
   { id: 'takeover', name: 'Übernahme-Profi', desc: 'Übernimm ein komplettes Unternehmen und nimm es von der Börse.', reward: 5000000 },
@@ -524,7 +524,7 @@ export const PE_STRATS = {
   price: { name: 'Preise erhöhen', desc: 'Marge +3 Punkte, Wachstum −2 Punkte. Bei schlechtem Konsumklima springen Kunden stärker ab.' },
   special: { name: 'Sonderdividende ausschütten', desc: 'Das Unternehmen nimmt Kredit bis 3,5 × EBIT auf und schüttet das Geld an dich aus – zum Beispiel, um deine eigenen Kredite zu tilgen.' }
 };
-export const DEPOSIT_PREMIUM = { 3: 0.002, 6: 0.004, 12: 0.006 }; // Aufschlag aufs Festgeld über dem Leitzins
+export const DEPOSIT_PREMIUM = { 3: 0.001, 6: 0.0015, 12: 0.002 }; // Aufschlag aufs Festgeld über dem Leitzins – immer unter dem günstigsten Wertpapierkredit (Leitzins + 0,3 %)
 export const CASH_RATE_CAP = 10000000; // Guthabenzinsen bis zu diesem Betrag (10 Mio. €)
 
 /* ---------- Marktphasen ---------- */

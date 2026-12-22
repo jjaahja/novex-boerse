@@ -1,5 +1,5 @@
 // NOVEX Börse – Kredite: Wertpapierkredit (Lombard) mit Live-Monitor und Margin Call, Unternehmenskredit nach Bonität.
-import { M, hook, ENV, I, CCYS, ccyEur, totals, book, executeMarket, roundQty, posValue, isTradable, lombardValue, ltvOf, availCash, creditRate, applyTrade, avgRatio, fmtE, fmt, r2, MIN, YR, LTV_FX, LTV_DEP, coEbit, shortLock, shortMR, isHalted } from './engine.js';
+import { M, hook, ENV, I, CCYS, ccyEur, totals, book, executeMarket, roundQty, posValue, isTradable, lombardValue, ltvOf, availCash, creditRate, applyTrade, avgRatio, fmtE, fmt, r2, MIN, YR, LTV_FX, LTV_DEP, coEbit, shortLock, shortMR, isHalted, lienOf } from './engine.js';
 // Effektive Schuld: Kredit plus die Sicherheitssperre offener Leerverkäufe (Erlös + Marge), abzüglich Guthaben
 export const effDebt = A => (A.shorts ? shortLock(A) : 0) - A.cash;
 import { TIERS } from './data.js';
@@ -17,7 +17,7 @@ export function creditInfo(A) {
   // Puffer: um wie viel % darf der beliehene Bestand fallen, bevor der Kredit den Beleihungswert übersteigt?
   const buffer = debt > 0 && lv > 0 ? Math.max(0, 1 - debt / lv) : 1;
   const status = !(debt > 0) ? 'none' : use >= MC_AT ? 'call' : use >= 0.9 ? 'critical' : use >= MC_WARN ? 'warn' : 'ok';
-  return { lv, debt, lock, use, buffer, bufferEur: Math.max(0, lv - debt), rate: creditRate(A), status, mc: A.mc, on: !!A.credit, avail: A.credit ? Math.max(0, lv - debt) : 0 };
+  return { lv, debt, lock, use, buffer, bufferEur: Math.max(0, lv - debt), rate: creditRate(A), status, mc: A.mc, on: !!A.credit, avail: A.credit ? Math.max(0, lv - lienOf(A) - debt) : 0 };
 }
 // Zeilen für die Tabelle: Wert, Quote, Beleihungswert je Position
 export function collateralRows(A) {

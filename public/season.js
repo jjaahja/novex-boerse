@@ -23,7 +23,7 @@ export function challenges() {
   if (M.ch && M.ch.k === M.week) return M.ch;
   const tilt = (M.rp && M.rp.tilt) || {}, secs = Object.keys(SECTORS).filter(k => tilt[k] !== undefined).sort((a, b) => tilt[b] - tilt[a]);
   const reg = M.reg ? M.reg.k : 'side', h = hash(M.week), list = [];
-  list.push({ id: 'beat', t: 'beat', v: 0.01, txt: 'Schlage den WELTIX diese Woche um mindestens 1 Prozentpunkt', pz: CHAL.pz[1] });
+  list.push({ id: 'beat', t: 'beat', v: 0.01, txt: 'Schlage den WELTIX diese Woche um mindestens 1 Prozentpunkt (im Schnitt mindestens 50 % deines Geldes investiert)', pz: CHAL.pz[1] });
   const sec = secs.length ? secs[h % Math.min(2, secs.length)] : Object.keys(SECTORS)[h % Object.keys(SECTORS).length];
   list.push({ id: 'sec', t: 'sec', s: sec, v: 0.15, txt: `Halte mindestens 15 % deines Vermögens in ${SECTORS[sec]}${tilt[sec] > 0 ? ` – profitiert in der Phase „${(REGIMES[reg] || {}).name || reg}“` : ''}`, pz: CHAL.pz[0] });
   const pol = (M.events || []).find(e => e.kind === 'policy' && !e.done && e.ids && e.ids.length && e.t > M.t);
@@ -35,7 +35,7 @@ export function challenges() {
 // Fortschritt 0…1 (1 = geschafft) – nur Feldzugriffe, eine Schleife über die Positionen
 export function chalProgress(A, c, T) {
   const tot = T || totals(A).total; if (!(tot > 0)) return 0;
-  if (c.t === 'beat') { const s = A.chs; if (!s || !(s.u0 > 0) || !(s.i0 > 0)) return 0; const r = unitNav(A, tot) / s.u0 - 1, ix = M.inst.WELTIX ? M.inst.WELTIX.price / s.i0 - 1 : 0; return clamp((r - ix) / c.v, 0, 1); }
+  if (c.t === 'beat') { const s = A.chs; if (!s || !(s.u0 > 0) || !(s.i0 > 0)) return 0; const r = unitNav(A, tot) / s.u0 - 1, ix = M.inst.WELTIX ? M.inst.WELTIX.price / s.i0 - 1 : 0; return beatIn(s) < 0.5 ? clamp((r - ix) / c.v, 0, 0.99) : clamp((r - ix) / c.v, 0, 1); }
   if (c.t === 'sec') { let v = 0; for (const id in A.pos) { const x = I(id); if (x && x.cls === 'stock' && x.sector === c.s) v += posValue(id, A.pos[id]); } return clamp(v / tot / c.v, 0, 1); }
   if (c.t === 'pol') return c.ids.some(id => A.pos[id] && A.pos[id].qty > 0) ? 1 : 0;
   if (c.t === 'def') { let v = 0; for (const id in A.pos) { const x = I(id); if (x && x.cls === 'bond') v += posValue(id, A.pos[id]); } for (const d of A.deps || []) v += d.amt; return clamp(v / tot / c.v, 0, 1); }
@@ -43,9 +43,12 @@ export function chalProgress(A, c, T) {
     if (!all) return 0; const ok = st.filter(v => v > all * 0.02).length; return Math.max(...st) / all > 0.25 ? Math.min(0.99, ok / c.v) : clamp(ok / c.v, 0, 1); }
   return 0;
 }
+// Anteil des frei anlegbaren Geldes, der seit Wochenbeginn im Schnitt investiert war
+const beatIn = s => s.n > 0 ? s.iv / s.n : 0;
 function chalMark(A, T) {
   const C = challenges(); let s = A.chs;
   if (!s || s.k !== C.k) { s = A.chs = { k: C.k, u0: +unitNav(A, T).toFixed(4), i0: M.inst.WELTIX ? M.inst.WELTIX.price : 0, d: [] }; ENV.dirty(A); }
+  { const t = totals(A), all = t.invested + t.pend + Math.max(0, t.cash) + t.dep + t.fxv; s.n = (s.n || 0) + 1; s.iv = +((s.iv || 0) + (all > 0 ? (t.invested + t.pend) / all : 0)).toFixed(4); }
   for (const c of C.list) {
     if (s.d.includes(c.id) || chalProgress(A, c, T) < 1) continue;
     s.d.push(c.id); const amt = r2((A.start || 1000000) * c.pz);

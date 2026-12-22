@@ -164,6 +164,7 @@ function hype() { // Pulse-Calls der letzten Tage je Aktie
 // Richtung des Hypes: überwiegen Bullish- oder Bearish-Calls?
 function pulseBias(id) { const P = M.pulse; let b = 0; if (!P || !P.byId) return 0; for (const n of P.ids || []) { const p = P.byId[n]; if (p && p.id === id && p.s && p.t > M.t - DXCFG.hyperDays * DAY) b += p.s; } return Math.sign(b); }
 export const hypeList = () => Object.entries(hype()).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => e[0]).filter(id => I(id) && I(id).cls === 'stock');
+export const ISS_NOTICE = 3 * DAY; // so lange nach der Herabstufung auf CCC ist eine KI-Bank noch frei zugänglich
 function newProduct(iss, u) {
   const X = dx(), k = pick(iss.kinds), S = u.price, t0 = dayStart(M.t), exp = t0 + pick(HORIZON) * DAY + FUND_CUT * MIN, r = ratioFor(u);
   const p = { id: 'D' + X.seq++, iss: iss.id, und: u.id, kind: k, r, t: M.t };
@@ -179,7 +180,8 @@ hook('open', () => {
   const X = dx(), m = M.mac || { gdp: 1.5, unemp: 5 };
   // Kernkapital der NPC-Banken folgt der Konjunktur (Rezession → Ausfälle → schlechteres Rating)
   for (const k in X.iss) { const i = X.iss[k]; if (i.own) continue; i.cet1 = clamp(i.cet1 + 0.05 * (i.base - i.cet1) + 0.002 * (m.gdp - 1.5) - 0.0015 * (m.unemp - 5) + 0.002 * (Math.random() - 0.5), 0.04, 0.25);
-    if (ratingOf(i.cet1)[0] === 'CCC' && Math.random() < 0.03) defaultIssuer(i); }
+    if (ratingOf(i.cet1)[0] !== 'CCC') delete i.ccc; else if (!i.ccc) i.ccc = M.t; // Vorlaufzeit: frühestens nach ISS_NOTICE Pleite möglich, bis dahin können Kunden wechseln (deposit.js)
+    else if (M.t - i.ccc >= ISS_NOTICE && Math.random() < 0.03) defaultIssuer(i); }
   // Gamma: tägliches Nachsichern auf das aktuelle Kunden-Delta (aggregiert je Basiswert)
   const net = {}; for (const A of ENV.accounts()) for (const p of A.derivs) if (p.iss && p.kind !== 'fac') { const u = I(p.und); if (u) net[p.und] = (net[p.und] || 0) + deltaOf(p, u.price) * p.n * u.price * q2e(u); }
   for (const id in net) { const u = I(id), d = net[id] - (X.hd[id] || 0); if (u && Math.abs(d) > 100) { applyTrade(u, Math.sign(d), Math.min(Math.abs(d), maxQ(u) * DXCFG.gammaCap), false); } X.hd[id] = net[id]; }
@@ -199,7 +201,7 @@ function refill() {
     while (have < DXCFG.perIss && X.prod.length < cap && guard++ < 40) { const u = hot.length && Math.random() < 0.35 ? pick(hot) : Math.random() < 0.15 && I('WELTIX') ? I('WELTIX') : pick(pool); if (!u) break; X.prod.push(newProduct(i, u)); have++; } }
 }
 // Emittent fällt aus: Haircut auf alle seine Zertifikate, danach Rettung mit frischem Kapital
-function defaultIssuer(i) {
+function defaultIssuer(i) { delete i.ccc;
   const hc = 0.6; let n = 0;
   for (const A of ENV.accounts()) for (const p of A.derivs) if (p.iss === i.id) { p.hc = clamp((p.hc || 0) + hc * (1 - (p.hc || 0)), 0, 0.95); n++; ENV.note(A, `Emittent ${i.nm} ist ausgefallen: ${productName(p)} verliert ${Math.round(hc * 100)} % seines Werts (Emittentenrisiko).`, 'dn', 'risk'); ENV.dirty(A); }
   if (ENV.npcBankFail) ENV.npcBankFail(i); // Kundeneinlagen und Einlagensicherung (deposit.js)

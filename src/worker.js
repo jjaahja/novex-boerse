@@ -740,8 +740,10 @@ export class Exchange extends DurableObject {
       const { name, pw, invite } = b;
       if (typeof name !== 'string' || !/^[A-Za-z0-9_-]{3,20}$/.test(name)) return json({ error: 'Name: 3–20 Zeichen, nur Buchstaben, Ziffern, _ und -.' }, 400);
       if (typeof pw !== 'string' || pw.length < 8 || pw.length > 200) return json({ error: 'Passwort: mindestens 8 Zeichen.' }, 400);
-      if (typeof invite !== 'string' || !(await safeEq(norm(invite), code))) return json({ error: 'Der Einladungscode stimmt nicht.' }, 403);
-      const cfg = this.cfg();
+      if (typeof invite !== 'string' || !(await safeEq(norm(invite), code) || (this.env.ADMIN_CODE && await safeEq(norm(invite), norm(this.env.ADMIN_CODE))))) return json({ error: 'Der Einladungscode stimmt nicht.' }, 403);
+      // Der Name aus ADMIN_USER bekommt die Admin-Konsole: Nur das allererste Konto oder wer das Secret ADMIN_CODE als Einladungscode eingibt, darf ihn nehmen
+      const cfg = this.cfg(), adm = norm(this.env.ADMIN_USER), ac = norm(this.env.ADMIN_CODE);
+      if (adm && norm(name) === adm && (ac ? !(await safeEq(norm(invite), ac)) : this.accts.size > 0)) return json({ error: 'Dieser Name ist für den Betreiber reserviert.' }, 403);
       if (this.accts.size >= cfg.maxUsers) return json({ error: `Die Börse ist voll (${cfg.maxUsers} Spieler).` }, 403);
       if (this.sql.exec('SELECT id FROM users WHERE name = ?', name).toArray().length) return json({ error: 'Dieser Name ist schon vergeben.' }, 409);
       const salt = hex(crypto.getRandomValues(new Uint8Array(16))), hash = await pbkdf2(pw, salt);
@@ -756,12 +758,16 @@ export class Exchange extends DurableObject {
     }
     if (path === '/api/login') {
       const name = typeof b.name === 'string' ? b.name.slice(0, 40) : '', pw = typeof b.pw === 'string' ? b.pw.slice(0, 200) : '';
-      const key = name.toLowerCase(), f = this.fails.get(key);
-      if (f && f.n >= 8 && Date.now() - f.t < 10 * 60000) return json({ error: 'Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.' }, 429);
+      // Sperre je Name und Verbindung: Fremde Fehlversuche sperren den Besitzer nicht aus. Zusätzlich je Verbindung (alle Namen) und,
+      // bei sehr vielen Versuchen auf einen Namen, für alle Verbindungen, die selbst schon einmal falsch lagen.
+      const ip = req.headers.get('CF-Connecting-IP') || '-', key = name.toLowerCase() + '|' + ip, kIp = '|' + ip, kNm = name.toLowerCase() + '|', now = Date.now(), WIN = 10 * 60000;
+      if (this.fails.size > 5000) for (const [k, v] of this.fails) if (now - v.t >= WIN) this.fails.delete(k);
+      const cnt = k => { const e = this.fails.get(k); return e && now - e.t < WIN ? e.n : 0; };
+      if (cnt(key) >= 8 || cnt(kIp) >= 40 || (cnt(kNm) >= 100 && cnt(key) >= 1)) return json({ error: 'Zu viele Fehlversuche. Bitte in 10 Minuten erneut versuchen.' }, 429);
       const row = this.sql.exec('SELECT id, hash, salt FROM users WHERE name = ?', name).toArray()[0];
       const h = await pbkdf2(pw, row ? row.salt : '00'.repeat(16));
       if (!row || !eqStr(h, row.hash) || !this.accts.has(row.id)) {
-        const g = f && Date.now() - f.t < 10 * 60000 ? f : { n: 0, t: Date.now() }; g.n++; this.fails.set(key, g);
+        for (const k of [key, kIp, kNm]) { const n = cnt(k); this.fails.set(k, { n: n + 1, t: n ? this.fails.get(k).t : now }); }
         return json({ error: 'Name oder Passwort ist falsch.' }, 401);
       }
       this.fails.delete(key);

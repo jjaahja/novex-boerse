@@ -6,10 +6,12 @@ const RT = { AAA: 'up', AA: 'up', A: 'up', BBB: '', BB: 'amb', B: 'dn', CCC: 'dn
 export const dir = () => (E.M.ds && E.M.ds.bk) || {};
 export const hbName = id => (dir()[id] || { nm: id }).nm;
 const pct = (v, d = 2) => fmt(v * 100, d) + ' %';
-function waitInfo(X) { const w = X.hbC && X.hbT ? X.hbT + 7 * DAYMS : 0; return w > E.M.t ? w : 0; }
+function waitInfo(X) { if ((dir()[X.hb] || {}).gu) return 0; // Bank vor der Pleite: Wechsel sofort möglich
+  const w = X.hbC && X.hbT ? X.hbT + 7 * DAYMS : 0; return w > E.M.t ? w : 0; }
 function warnHTML(A) {
   const out = []; for (const [X, nm] of [[A, 'Verrechnungskonto'], [A.venture && A.venture.status !== 'failed' ? A.venture : null, 'Startup']]) { if (!X) continue; const g = dir()[X.hb]; if (!g) continue;
     if (g.gt) out.push(`<div class="alert"><div class="t"><b>Auszahlungsstopp bei ${esc(g.nm)}</b>${nm}: Guthaben über der Sicherungsgrenze (${fmtE(E.M.ds.lim, 0)}) ist gesperrt, ein Bankwechsel ist nicht möglich. Gesicherte Einlagen bleiben verfügbar.</div></div>`);
+    else if (g.gu) out.push(`<div class="alert"><div class="t"><b>${esc(g.nm)} droht die Pleite (Rating CCC)</b>${nm}: Wechsle bis ${fDate(g.gu, true)} die Bank. Danach ist Guthaben über ${fmtE(E.M.ds.lim, 0)} gesperrt und bei einer Pleite teilweise verloren.</div></div>`);
     else if (g.rt === 'B') out.push(`<div class="alert amb"><div class="t"><b>${esc(g.nm)} hat nur Rating B</b>Die Bank ist anfällig. Erwäge einen Wechsel (Wartezeit 7 Tage).</div></div>`); }
   return out.join('');
 }

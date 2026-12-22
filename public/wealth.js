@@ -83,10 +83,10 @@ hook('mark', (A, T) => {
   const has = k => A.ach && A.ach[k];
   for (const id in A.pos) {
     const x = I(id), p = A.pos[id];
-    if (!has('tenbagger') && p.cost >= 10000 && posValue(id, p) >= 10 * p.cost) ENV.event(A, 'tenbagger', { id });
+    if (!has('tenbagger') && p.cost >= 1e6 && posValue(id, p) >= 10 * p.cost) ENV.event(A, 'tenbagger', { id });
     if (!has('owner') && x.cls === 'stock' && p.qty / x.shares >= 0.01) ENV.event(A, 'owner', { id });
   }
-  if (!has('passive100') && (A.agg.div || 0) + (A.agg.int || 0) + (A.agg.cpn || 0) >= 10000) ENV.event(A, 'passive100');
+  if (!has('passive100') && (A.agg.div || 0) + (A.agg.int || 0) + (A.agg.cpn || 0) >= 1e6) ENV.event(A, 'passive100');
 });
 
 /* ---------- Aktionen ---------- */
@@ -147,32 +147,38 @@ function riskOf(x) {
     for (const c of x.comp) { const m = I(c.id); const ww = c.c; const val = ww * (m.cls === 'bond' ? m.tri : m.cls === 'cmd' ? m.price * ccyEur('USD') : m.price); w += val; const r = m.cls === 'cmd' ? { beta: m.beta, vol: m.vol } : riskOf(m); b += val * r.beta; v += val * r.vol; if (m.cls === 'cmd') cmd += val; if (m.cls === 'bond') bond += val; }
     return { beta: w ? b / w : 1, vol: w ? v / w * 0.75 : 0.15, ccy: cmd / w > 0.5 ? 'USD' : 'EUR', sector: cmd / w > 0.5 ? 'cmd' : bond / w > 0.5 ? 'bond' : 'mixed' };
   }
+  if (x.cls === 'cmd') return { beta: x.beta, vol: x.vol, ccy: 'USD', sector: x.cy ? 'crypto' : 'cmd' };
   return { beta: 1, vol: 0.2, ccy: 'EUR', sector: 'mixed' };
 }
+const SIDE = [['vent', 1.2, 0.7], ['bank', 1.1, 0.35], ['hold', 1, 0.3], ['pe', 1, 0.35], ['prop', 0.2, 0.1], ['ext', 0.5, 0.5], ['lux', 0, 0.05], ['fxv', 0, 0.08]];
 export function analyze(A) {
-  const T = totals(A), total = Math.max(T.gross, 1e-9), rows = [];
+  const T = totals(A), total = Math.max(T.gross, 1e-9), rows = []; // Anteile und Risiko am Gesamtvermögen vor Schulden
   for (const id in A.pos) { const x = I(id); if (!x) continue; rows.push({ id, x, v: posValue(id, A.pos[id]), ...riskOf(x) }); }
   let lev = 0; for (const p of A.derivs) { const u = I(p.und), v = derivValue(p), L = derivLev(p); lev += isFinite(L) ? v * L : 0; rows.push({ id: p.pid, x: u, v, beta: (u.cls === 'stock' ? u.beta : u.cls === 'index' ? 1 : 0.2) * (isFinite(L) ? L : 1), vol: (u.vol || u.volA || 0.2) * (isFinite(L) ? L : 1), ccy: u.cls === 'fx' || u.cls === 'cmd' ? 'USD' : 'EUR', sector: 'lever', lev: true }); }
   const sec = rows.filter(r => !r.lev), secTot = sec.reduce((s, r) => s + r.v, 0);
   const wSec = sec.map(r => r.v / Math.max(secTot, 1e-9)), effN = wSec.length ? 1 / wSec.reduce((s, w) => s + w * w, 0) : 0;
   const top = sec.slice().sort((a, b) => b.v - a.v)[0];
   let beta = 0, idio = 0; for (const r of rows) { const w = r.v / total; beta += w * r.beta; idio += Math.pow(w * Math.sqrt(Math.max(0, r.vol * r.vol - Math.pow(r.beta * SIG_MKT, 2))), 2); }
+  // Vermögen außerhalb des Depots: grobe Risikowerte [Beta, Schwankung p. a.]
+  for (const [k, b, v] of SIDE) { const w = Math.max(0, T[k] || 0) / total; if (!(w > 0)) continue; beta += w * b; idio += Math.pow(w, 2) * Math.max(0, v * v - Math.pow(b * SIG_MKT, 2)); }
+  const lever = T.total > 0 ? Math.min(10, total / T.total) : 1; beta *= lever; idio *= lever * lever; // Kredite vergrößern die Schwankung des Nettovermögens
   const vol = Math.sqrt(Math.pow(beta * SIG_MKT, 2) + idio);
   const group = (key, label) => { const m = {}; for (const r of rows) { const k = key(r); m[k] = (m[k] || 0) + r.v; } return Object.entries(m).map(([k, v]) => ({ k, label: label(k), v, w: v / total })).sort((a, b) => b.v - a.v); };
-  const CLASS = { stock: 'Aktien', etf: 'ETFs & ETCs', fund: 'Fonds', bond: 'Anleihen', lever: 'Hebelprodukte' };
-  const alloc = group(r => r.lev ? 'lever' : r.x.cls, k => CLASS[k] || k);
+  const CLASS = { stock: 'Aktien', etf: 'ETFs & ETCs', fund: 'Fonds', bond: 'Anleihen', cmd: 'Rohstoffe', crypto: 'Krypto', fx: 'Devisen', lever: 'Hebelprodukte' };
+  const alloc = group(r => r.lev ? 'lever' : r.x.cy ? 'crypto' : r.x.cls, k => CLASS[k] || k);
   if (T.cash > 0) alloc.push({ k: 'cash', label: 'Verrechnungskonto', v: T.cash, w: T.cash / total });
   if (T.dep > 0) alloc.push({ k: 'dep', label: 'Festgeld', v: T.dep, w: T.dep / total });
   if (T.fxv > 0) alloc.push({ k: 'fx', label: 'Fremdwährung', v: T.fxv, w: T.fxv / total });
   if (T.lux > 0) alloc.push({ k: 'lux', label: 'Luxusgüter', v: T.lux, w: T.lux / total });
   if (T.pe > 0) alloc.push({ k: 'pe', label: 'Eigene Unternehmen', v: T.pe, w: T.pe / total });
+  for (const [k, l] of [['vent', 'Startup'], ['bank', 'Bank'], ['hold', 'Holdings'], ['prop', 'Immobilien & Teams'], ['gd', 'Gildenkasse'], ['ext', 'Strategien & Futures'], ['pend', 'Fondsorders']]) if (T[k] > 0) alloc.push({ k, label: l, v: T[k], w: T[k] / total });
   alloc.sort((a, b) => b.v - a.v);
   const ccy = group(r => r.ccy, k => k); const eurCash = Math.max(0, T.cash) + T.dep; if (eurCash > 0) { const e = ccy.find(c => c.k === 'EUR'); if (e) { e.v += eurCash; e.w = e.v / total; } else ccy.push({ k: 'EUR', label: 'EUR', v: eurCash, w: eurCash / total }); }
   for (const c of CCYS) if (A.fxc[c] > 0) { const v = A.fxc[c] * ccyEur(c), e = ccy.find(z => z.k === c); if (e) { e.v += v; e.w = e.v / total; } else ccy.push({ k: c, label: c, v, w: v / total }); }
   const verdicts = [];
   if (!sec.length) verdicts.push('Noch kein Depot: Dein Geld liegt auf dem Verrechnungskonto und bekommt Zinsen, aber keine Rendite vom Markt.');
   else {
-    const invW = rows.reduce((a, r) => a + r.v, 0) / total, posTxt = effN < 1.5 ? 'einer einzigen Position' : `etwa ${fmt(effN, 0)} Positionen`;
+    const invW = (rows.reduce((a, r) => a + r.v, 0) + T.vent + T.bank + T.hold + T.pe + T.prop + T.ext) / total, posTxt = effN < 1.5 ? 'einer einzigen Position' : `etwa ${fmt(effN, 0)} Positionen`;
     if (invW < 0.2) verdicts.push(`Erst ${fmt(invW * 100, 0)} % deines Vermögens sind investiert – der Rest liegt sicher, aber renditearm auf dem Konto.`);
     verdicts.push(effN < 3 ? `Klumpenrisiko: Dein Depot hängt an ${posTxt}. Fällt eine davon, spürst du es stark.` : effN < 8 ? `Mittlere Streuung: wie etwa ${fmt(effN, 0)} gleich große Positionen.` : `Breit gestreut: wie etwa ${fmt(effN, 0)} gleich große Positionen. Einzelne Ausreißer fallen kaum ins Gewicht.`);
     if (top && top.v / total > 0.25) verdicts.push(`${top.x.name} macht ${fmt(top.v / total * 100, 0)} % deines Vermögens aus.`);
