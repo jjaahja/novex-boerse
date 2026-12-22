@@ -1,5 +1,5 @@
 // Meine Unternehmen: übernommene Firmen führen (Strategien, Quartale, Sonderdividende, Börsengang) und Übernahmeziele finden
-import { S, E, esc, sc, pctS, signE, act, actions, inputs, changes, $, myHolds, parseNum } from '../store.js';
+import { S, E, mny, esc, sc, pctS, signE, act, actions, inputs, changes, $, myHolds, parseNum } from '../store.js';
 import { info } from '../glossary.js';
 import { openReview, refreshReview } from './order.js';
 import { av } from '../parts.js';
@@ -45,9 +45,9 @@ function coHTML(co, H) {
   const q = co.q.slice(-6);
   return `<section class="sec" style="border-top:0;padding-top:0">
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">${av({ cls: 'stock', id: co.id, name: co.name })}<div style="min-width:0"><h2 style="margin:0">${esc(co.name)}</h2><span class="small fg2">${SECTORS[co.sector]} · ${H ? `gehört ${esc(H.name)}` : 'dein Unternehmen'} seit ${fDate(co.t0)}</span></div></div>
-    <div class="figs"><div><span class="label">Eigenkapitalwert</span><b>${fmtE(val, 0)}</b><span class="small ${sc(g)}">${signE(g, 0)} ggü. Einsatz</span></div>
-      <div><span class="label">Schulden (LBO) ${info('lbo')}</span><b>${fmtE(co.debt, 0)}</b><span class="small"><span class="pill ${levTone}">${isFinite(lev) ? fmt(lev, 1) + ' × EBIT' : 'kein Gewinn'}</span></span></div>
-      <div><span class="label">EBIT pro Jahr ${info('ebit')}</span><b>${fmtE(ebit, 0)}</b><span class="small fg2">Marge ${fmt(co.m * 100, 1)} %</span></div>
+    <div class="figs"><div><span class="label">Eigenkapitalwert</span><b>${mny(val, 0)}</b><span class="small ${sc(g)}">${signE(g, 0)} ggü. Einsatz</span></div>
+      <div><span class="label">Schulden (LBO) ${info('lbo')}</span><b>${mny(co.debt, 0)}</b><span class="small"><span class="pill ${levTone}">${isFinite(lev) ? fmt(lev, 1) + ' × EBIT' : 'kein Gewinn'}</span></span></div>
+      <div><span class="label">EBIT pro Jahr ${info('ebit')}</span><b>${mny(ebit, 0)}</b><span class="small fg2">Marge ${fmt(co.m * 100, 1)} %</span></div>
       <div><span class="label">Bewertung ${info('evmult')}</span><b>${fmt(co.mult, 1)} × EBIT</b><span class="small fg2">Umsatz ${fmtBig(co.rev)} € / Jahr</span></div></div>
     <div class="lines" style="margin-top:10px"><div><span>Nächster Quartalsabschluss</span><b>${fDate(co.next, true)}</b></div><div><span>Laufende Strategie</span><b>${st ? esc(st.name) + ` (Quartal ${co.st.q + 1})` : 'keine'}</b></div><div><span>Zins auf die Schulden</span><b>${fmt(co.rate * 100, 2)} %</b></div><div><span>Firmenkasse</span><b>${fmtE(co.cash || 0, 0)}</b></div></div>
     ${q.length ? `<div class="tbl" style="margin-top:12px"><table><thead><tr><th>Quartal</th><th>Umsatz</th><th>EBIT</th><th>Ausschüttung</th><th>Schulden</th><th>Wert</th></tr></thead><tbody>${q.slice().reverse().map(r => `<tr><td>${esc(r.q)}</td><td>${fmtBig(r.rev)} €</td><td class="${sc(r.ebit)}">${fmtBig(r.ebit)} €</td><td>${fmtBig(r.div)} €</td><td>${fmtBig(r.debt)} €</td><td>${fmtBig(r.val)} €</td></tr>`).join('')}</tbody></table></div>` : '<p class="note" style="margin-top:10px">Das erste Quartal unter deiner Führung läuft noch.</p>'}

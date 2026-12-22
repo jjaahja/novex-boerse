@@ -1,6 +1,6 @@
 // Detailansicht einer Hebelposition (Turbo, Faktor, Optionsschein, CFD): Wert, Rendite, Hebel, Knock-out-Abstand
 // und ein Chart vom Kaufzeitpunkt bis jetzt – wahlweise als eigener Positionswert oder als Kurs des Basiswerts.
-import { S, E, esc, sc, pctS, signE, act, actions, $ } from '../store.js';
+import { S, E, mny, esc, sc, pctS, signE, act, actions, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
 import { av, sinceBars, newsItem, whyText } from '../parts.js';
@@ -62,9 +62,9 @@ export function update(pid) {
   const koDist = p.kind === 'ko' ? p.dir * (u.price - p.K) / u.price : null;
   const mc = p.kind === 'cfd' ? E.cfdEquity(p) / p.margin : null;
   $('#dp-me').innerHTML = `<section class="mypos"><div class="figs">
-      <div><span class="label">Verkaufswert jetzt ${info('exitval')}</span><b>${fmtE(v)}</b><span class="small fg2">${p.kind === 'cfd' ? 'Eigenkapital der Position' : fmt(p.n, 0) + ' Stück'}${vm - v >= 0.5 ? ` · ${fmtE(vm, 0)} zum Mittelkurs` : ''}</span></div>
-      <div><span class="label">Rendite ${info('unreal')}</span><b class="${sc(g)}">${signE(g)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
-      <div><span class="label">Einsatz</span><b>${fmtE(p.cost)}</b><span class="small fg2">gekauft ${fDate(p.t)} ${fTime(p.t)}</span></div>
+      <div><span class="label">Verkaufswert jetzt ${info('exitval')}</span><b>${mny(v)}</b><span class="small fg2">${p.kind === 'cfd' ? 'Eigenkapital der Position' : fmt(p.n, 0) + ' Stück'}${vm - v >= 0.5 ? ` · ${fmtE(vm, 0)} zum Mittelkurs` : ''}</span></div>
+      <div><span class="label">Rendite ${info('unreal')}</span><b class="${sc(g)}">${mny(g, 2, true)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
+      <div><span class="label">Einsatz</span><b>${mny(p.cost)}</b><span class="small fg2">gekauft ${fDate(p.t)} ${fTime(p.t)}</span></div>
       <div><span class="label">Hebel aktuell ${info('lever')}</span><b>${isFinite(lev) && lev > 0 ? fmt(lev, 1) + '×' : '–'}</b><span class="small fg2">${p.kind === 'disc' || p.kind === 'bonus' ? 'Seitwärts – Rendite bei stabilen Kursen' : p.kind === 'opt' ? (p.cp === 'C' ? 'Call – setzt auf steigende Kurse' : 'Put – setzt auf fallende Kurse') : p.dir > 0 ? 'Long – setzt auf steigende Kurse' : 'Short – setzt auf fallende Kurse'}</span></div></div>
     <div class="lines" style="margin-top:8px">
       ${vm - v >= Math.max(0.5, 0.01 * vm) ? `<div><span>Kosten beim Schließen ${info('exitval')}</span><b class="dn">−${fmtE(vm - v)} <small class="fg2">(${fmt((vm - v) / Math.max(1e-9, vm) * 100, 1)} % – Spanne und Kursbewegung des Basiswerts)</small></b></div>` : ''}

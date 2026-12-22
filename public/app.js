@@ -114,10 +114,17 @@ function updateTopbar() {
   const box = $('#topbar'); if (box && box.dataset.h !== h) { box.dataset.h = h; box.innerHTML = h; }
 }
 actions.annhide = () => { S.annHide = S.ann && S.ann.t; update(); };
+let meOpen = false;
+const meMenu = (on, focus) => { if (meOpen === on) return; meOpen = on; updateStatus(); const el = on ? $('#memenu button') : $('#status .me'); if (focus && el) el.focus(); };
+actions.memenu = (el, ev) => meMenu(!meOpen, ev && ev.detail === 0); // per Tastatur geöffnet: Fokus ins Menü
+document.addEventListener('click', ev => { if (meOpen && !ev.target.closest('.mewrap')) meMenu(false); else if (meOpen && ev.target.closest('#memenu [data-go]')) setTimeout(() => meMenu(false)); });
+document.addEventListener('keydown', ev => { if (!meOpen) return; const L = [...document.querySelectorAll('#memenu button')], i = L.indexOf(document.activeElement);
+  if (ev.key === 'Escape') meMenu(false, true); else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); const n = L[(i + (ev.key === 'ArrowDown' ? 1 : -1) + L.length) % L.length]; if (n) n.focus(); } });
 function updateStatus() {
   const M = E.M, now = berlinNow(), open = M.isOpen;
   const st = open ? `<span title="Börse offen"><span class="dot on"></span><span class="stl">Börse offen</span></span>` : `<span title="Geschlossen"><span class="dot"></span><span class="stl">Geschlossen</span><span class="hide-m stl"> · ab ${dayStart(nextOpenFrom(M.t)) === dayStart(now) ? '' : fDate(nextOpenFrom(M.t), true).slice(0, 2) + ' '}08:00</span></span>`;
-  $('#status').innerHTML = `${st}<span class="clk">${fTime(now)}</span><span class="clk" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span><button class="kbtn" data-a="pal" aria-label="Suchen und Befehle (Strg+K)" title="Suchen und Befehle (Strg+K)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><kbd class="hide-m">Strg K</kbd></button>${Notify.bellHTML()}<button class="me" data-a="logout" title="Abmelden">${esc(S.ME.name)} · Abmelden</button>`;
+  const h = `${st.replace('title="Börse offen"', `title="Börse offen · ${fTime(now)}"`)}<span class="clk">${fTime(now)}</span><span class="conn" title="Verbindung">${S.wsOk ? '' : S.paused === 'tabs' ? 'in anderem Tab aktiv' : 'offline'}</span><button class="kbtn" data-a="pal" aria-label="Suchen und Befehle (Strg+K)" title="Suchen und Befehle (Strg+K)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><kbd class="hide-m">Strg K</kbd></button>${Notify.bellHTML()}<div class="mewrap"><button class="me" data-a="memenu" aria-haspopup="true" aria-expanded="${meOpen}" aria-controls="memenu" aria-label="Konto-Menü von ${esc(S.ME.name)}"><span class="me-n">${esc(S.ME.name)}</span><span class="me-i" aria-hidden="true">${esc(S.ME.name.slice(0, 2).toUpperCase())}</span></button>${meOpen ? `<div class="ng-menu me-menu" id="memenu" role="menu"><p class="small fg2">Angemeldet als <b>${esc(S.ME.name)}</b></p><button role="menuitem" data-go="konto">Konto</button><button role="menuitem" data-go="fortschritt">Fortschritt & Einstellungen</button><button role="menuitem" data-a="logout" class="dn">Abmelden</button></div>` : ''}</div>`;
+  const box = $('#status'); if (S.stH !== h || !box.firstChild) { S.stH = h; box.innerHTML = h; } // nur bei Änderung neu bauen, sonst verliert der Knopf den Fokus
 }
 
 /* ---------- Daten & Live-Verbindung ---------- */
@@ -242,7 +249,7 @@ function showAuth() {
   });
 }
 actions.authmode = el => { S.UI.authMode = el.dataset.v; showAuth(); };
-actions.logout = async () => { await post('/api/logout', {}); S.UI.authMode = 'login'; Order.close(); showAuth(); };
+actions.logout = async () => { meOpen = false; await post('/api/logout', {}); S.UI.authMode = 'login'; Order.close(); showAuth(); };
 
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', ev => {

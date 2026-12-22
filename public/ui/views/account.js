@@ -1,5 +1,5 @@
 // Konto: Verrechnungskonto, Zinsen, Festgeld, Kredit, Währungen, Sparpläne, Geldfluss, Orders
-import { S, E, esc, sc, pctS, signE, parseNum, act, actions, inputs, changes, $ } from '../store.js';
+import { S, E, mny, esc, sc, pctS, signE, parseNum, act, actions, inputs, changes, $ } from '../store.js';
 import { info } from '../glossary.js';
 import { openReview } from './order.js';
 import { hbHTML, hbUpdate, hbName } from './hausbank.js';
@@ -55,14 +55,14 @@ function body(t) {
 }
 export function update() {
   const A = S.A, T = totals(A), lz = E.M.lz, lim = creditLimit(A), tier = TIERS[A.tier || 0];
-  $('#a-figs').innerHTML = `<div><span class="label">Verfügbar ${info('cash')}</span><b class="${A.cash < 0 ? 'dn' : ''}">${fmtE(availCash(A, undefined, true))}</b><span class="small fg2">Kontostand ${fmtE(A.cash)}</span></div>
+  $('#a-figs').innerHTML = `<div><span class="label">Verfügbar ${info('cash')}</span><b class="${A.cash < 0 ? 'dn' : ''}">${mny(availCash(A, undefined, true))}</b><span class="small fg2">Kontostand ${fmtE(A.cash)}</span></div>
     <div><span class="label">Zinssatz ${info('leitzins')}</span><b>${fmt(lz * 100, 2)} %</b><span class="small fg2">bis ${fmtE(CASH_RATE_CAP, 0)}</span></div>
-    <div><span class="label">Festgeld</span><b>${fmtE(T.dep)}</b><span class="small fg2">${A.deps.length} Anlage${A.deps.length === 1 ? '' : 'n'}</span></div>
-    <div><span class="label">Fremdwährung</span><b>${fmtE(T.fxv)}</b><span class="small fg2">in Euro bewertet</span></div>`;
+    <div><span class="label">Festgeld</span><b>${mny(T.dep)}</b><span class="small fg2">${A.deps.length} Anlage${A.deps.length === 1 ? '' : 'n'}</span></div>
+    <div><span class="label">Fremdwährung</span><b>${mny(T.fxv)}</b><span class="small fg2">in Euro bewertet</span></div>`;
   const t = S.UI.acct;
   if (t === 'cash') {
     $('#a-int').innerHTML = `<div><span>Guthabenzins (${esc(hbName(A.hb))})</span><b>${fmt(E.cashRateOf(A, lz) * 100, 2)} % p. a.</b></div><div><span>Diesen Monat aufgelaufen</span><b>${fmtE(A.intAcc + CCYS.reduce((s, c) => s + A.fxAcc[c], 0))}</b></div><div><span>Gutschrift</span><b>am ersten Handelstag des Monats</b></div><div><span>Bisher erhalten</span><b>${fmtE(A.agg.int || 0)}</b></div>${wtaxRows(A)}`;
-    $('#a-deps').innerHTML = A.deps.length ? A.deps.map(d => `<div class="r noav" style="cursor:default"><span><span class="nm" style="display:block">${fmtE(d.amt)} · ${d.months} Monate</span><span class="sub" style="display:block">${fmt(d.rate * 100, 2)} % p. a. · fällig ${fDate(d.end)}</span></span><span></span><span class="val"><b>+${fmtE(d.amt * d.rate * (d.end - d.start) / E.YR)}</b><small class="fg2">Zinsen bei Fälligkeit</small></span></div>`).join('') : '<p class="empty">Noch kein Festgeld. Sicherer Hafen, wenn die Märkte wackeln.</p>';
+    $('#a-deps').innerHTML = A.deps.length ? A.deps.map(d => `<div class="r noav" style="cursor:default"><span><span class="nm" style="display:block">${E.fmtMoney(d.amt, 2, 1e6)} · ${d.months} Monate</span><span class="sub" style="display:block">${fmt(d.rate * 100, 2)} % p. a. · fällig ${fDate(d.end)}</span></span><span></span><span class="val"><b>+${fmtE(d.amt * d.rate * (d.end - d.start) / E.YR)}</b><small class="fg2">Zinsen bei Fälligkeit</small></span></div>`).join('') : '<p class="empty">Noch kein Festgeld. Sicherer Hafen, wenn die Märkte wackeln.</p>';
     depPrev();
     hbUpdate();
     const used = Math.max(0, -A.cash), lv = lombardValue(A);
@@ -136,8 +136,8 @@ function creditView(A, T) {
   $('#cr-alert').innerHTML = A.mc ? `<div class="alert" role="alert" style="margin-bottom:18px"><div class="t"><b>Margin Call – noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden</b>Dein Kredit liegt ${fmtE(A.mc.need)} über dem Beleihungswert. Verkaufe Positionen, tausche Fremdwährung oder löse Festgeld auf. Danach verkauft die Bank selbst – zuerst Werte mit niedriger Beleihungsquote.</div><button class="btn sm" data-go="home">Positionen ansehen</button></div>`
     : c.status === 'critical' || c.status === 'warn' ? `<div class="alert amb" style="margin-bottom:18px"><div class="t"><b>Dein Kredit ist ${c.status === 'critical' ? 'fast' : 'stark'} ausgelastet</b>Schon ein Kursrückgang von ${pct(c.buffer)} löst einen Margin Call aus.</div></div>` : '';
   const w = Math.min(100, (c.use || 0) * 100);
-  $('#cr-mon').innerHTML = `<div class="figs"><div><span class="label">Beleihungswert ${info('lv')}</span><b>${fmtE(c.lv)}</b><span class="small fg2">maximaler Kredit</span></div>
-      <div><span class="label">Genutzter Kredit</span><b>${fmtE(c.debt)}</b><span class="small fg2">${A.credit ? `frei ${fmtE(c.avail)}` : 'Kredit ausgeschaltet'}</span></div>
+  $('#cr-mon').innerHTML = `<div class="figs"><div><span class="label">Beleihungswert ${info('lv')}</span><b>${mny(c.lv)}</b><span class="small fg2">maximaler Kredit</span></div>
+      <div><span class="label">Genutzter Kredit</span><b>${mny(c.debt)}</b><span class="small fg2">${A.credit ? `frei ${fmtE(c.avail)}` : 'Kredit ausgeschaltet'}</span></div>
       <div><span class="label">Auslastung ${info('ltvuse')}</span><b class="${c.debt > 0 ? (tone === 'ok' ? '' : tone === 'warn' ? 'amb' : 'dn') : ''}">${c.debt > 0 ? (isFinite(c.use) ? pct(c.use) : '> 100 %') : '0 %'}</b><span class="small"><span class="pill ${c.debt > 0 ? tone : 'n'}">${{ none: 'kein Kredit', ok: 'entspannt', warn: 'erhöht', critical: 'kritisch', call: 'Margin Call' }[c.status]}</span></span></div>
       <div><span class="label">Zinssatz ${info('creditrate')}</span><b>${fmt(c.rate * 100, 2)} %</b><span class="small fg2">Leitzins + ${fmt((c.rate - E.M.lz) * 100, 1)} %</span></div></div>
     <div style="margin:16px 0 6px"><div class="meter big"><i class="${tone}" style="width:${w.toFixed(1)}%"></i><span class="mark" style="left:75%"></span><span class="mark" style="left:calc(100% - 2px)"></span></div>

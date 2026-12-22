@@ -24,10 +24,14 @@
 .ng-menu .pcnt{position:static;margin:0}
 .ng-menu .badge{position:static;width:7px;height:7px;flex:none}
 .ng:last-child .ng-menu,.ng:nth-last-child(2) .ng-menu{left:auto;right:0}
-@media (max-width:1500px){.status .stl{display:none}.status{gap:10px}.hdr-in{gap:18px}}
-@media (max-width:1320px){.status .clk{display:none}.ng-btn{padding:8px 10px;font-size:13.5px}.hdr-in{gap:14px}.me{max-width:140px}}
-@media (max-width:980px){.ng-btn{padding:8px 8px}.me{max-width:120px}}
+/* Der Inhalt ist höchstens 1180 px breit – die Kopfzeile ist deshalb auch auf großen Bildschirmen kompakt */
+@media (min-width:761px){.status .stl,.status .clk,.status .kbtn kbd{display:none}.status{gap:8px}.hdr-in{gap:14px}.ng-btn{padding:8px 10px;font-size:13.5px}.me{max-width:140px}}
+@media (max-width:1000px){.ng-btn{padding:8px 6px;font-size:12.5px;gap:4px}.ng-btn .chev,.ng-btn[data-sys]::after{display:none}.tabs{gap:0}.hdr-in{gap:8px}.status{gap:4px}}
+@media (min-width:761px) and (max-width:880px){.logo{display:none}}
 @media (max-width:760px){.tabs{display:none}}
+.mewrap{position:relative}.me-i{display:none}.me-menu{display:block;left:auto;right:0;min-width:220px}.me-menu p{margin:6px 12px 8px}.me-menu button{min-height:42px;font-size:14px;font-weight:500}
+@media (max-width:1000px){.me-n{display:none}.me-i{display:inline}}
+@media (max-width:560px){.status{gap:4px}.status .me{width:40px;height:40px;padding:0;border-radius:50%;text-align:center}.status .bell,.status .kbtn{width:40px;height:40px;justify-content:center}.status .kbtn{border-color:transparent}}
 .pro .ng-btn.on,.pro .ng-btn.on[data-sys]{background:var(--pro);color:var(--profg)}
 
 /* ===== Hub „Mehr“ (mobil) ===== */
@@ -160,3 +164,28 @@ canvas.chart:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 /* Zahlenfelder: Lesart der Eingabe („= 1.000.000 (1 Mio.)“) */
 .numhint{font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;margin-top:-2px}
 .numhint.bad{color:var(--dn)}
+
+/* ===== Beträge in Kurzform ===== */
+.mny{cursor:help;position:relative;z-index:1} /* über der vergrößerten Trefferfläche des Info-Knopfs */
+/* Zeilen: Der Name behält immer Platz, lange Beträge brechen eher um */
+.r .val{min-width:0;max-width:56vw}
+@media (max-width:560px){.r .val{max-width:46vw}.r .val small{white-space:normal;display:block}
+  .rq{gap:6px}.rq .r{grid-template-columns:34px minmax(128px,1fr) auto;gap:10px}.rq .av{width:34px;height:34px;font-size:11px}.rq .r .val small{max-width:16ch;margin-left:auto}}
+
+/* ===== Tippflächen: am Touch-Gerät mindestens 40 px hoch ===== */
+@media (hover:none),(max-width:760px){
+  main .btn.sm,main .seg button,main .ranges button:not(.i),main .chips button,main .vchips button,main button.tag,main .pvb,main .pfb,main .pfb.sm,main .ptog,main .pav,main .x,main .x.sm,main .qa{min-height:40px}
+  main .x,main .x.sm,main .qa,main .pvb,main .pav{min-width:40px}
+  main button.tag,main .chips button{display:inline-flex;align-items:center;justify-content:center}
+  /* kleine Text- und Info-Knöpfe: unsichtbar vergrößerte Trefferfläche, das Layout bleibt gleich */
+  main .link,main .i,main .toggle{position:relative}
+  main .vopt .i,main .vspr .i{position:absolute}
+  main .link::before,main .toggle::before{content:"";position:absolute;inset:-10px 0}
+  main .link.small::before{inset:-5px 0}
+  main .i::before{content:"";position:absolute;inset:-12px -8px}
+}
+
+/* Karten sehen überall gleich aus: Rahmen statt hartem Schatten (vorher nur im Spielbereich) */
+:root[data-zone="game"] #p-tier .hero,:root[data-zone="game"] .ach-head,:root[data-zone="game"] .item,.celebrate{border:1px solid var(--line2);box-shadow:none}
+:root[data-zone="game"] main .btn:not(.ghost),:root[data-zone="game"] main .btn:not(.ghost):active:not(:disabled){border:0;box-shadow:none;transform:none}
+:root[data-zone="game"] .achip.on{border-width:1px;box-shadow:none}

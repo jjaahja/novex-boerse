@@ -26,7 +26,7 @@ export function hbHTML() {
   const wA = waitInfo(A), U = S.UI.hb || (S.UI.hb = { who: 'a' }), X = U.who === 'v' && v ? v : A;
   return `${warnHTML(A)}<div class="lines"><div><span>Hausbank Verrechnungskonto</span><b>${esc(hbName(A.hb))}${g ? ` · ${g.rt}` : ''}</b></div>${v ? `<div><span>Hausbank Startup „${esc(v.name)}“</span><b>${esc(hbName(v.hb))}</b></div>` : ''}
     <div><span>Einlagenzins deiner Bank</span><b>${g ? pct(g.cr) : '–'} p. a.</b></div><div><span>Einlagensicherung je Kunde</span><b>${fmtE(D.lim, 0)}</b></div>
-    <div><span>Sicherungsfonds</span><b>${E.fmtBig(Math.max(0, D.fund))} € <span class="small fg2">(Ziel ${E.fmtBig(D.cov * 0.02)} €)</span></b></div>
+    <div><span>Sicherungsfonds</span><b>${E.fmtBig(Math.max(0, D.fund))} € <span class="small fg2">(${D.cov * 0.02 >= 1 ? `Ziel ${E.fmtBig(D.cov * 0.02)} €` : 'noch keine Einlagen zu sichern'})</span></b></div>
     <div><span>Dein Guthaben über der Grenze</span><b class="${A.cash > D.lim ? 'amb' : ''}">${A.cash > D.lim ? fmtE(A.cash - D.lim, 0) + ' ungesichert' : 'vollständig gesichert'}</b></div></div>
     ${!A.hbC ? '<p class="note"><b>Wähle deine Hausbank:</b> Dein Guthaben liegt dort als Einlage. Bis zur ersten Wahl nutzt du die Standardbank und kannst frei wechseln.</p>' : wA ? `<p class="note">Nächster Wechsel frühestens am ${fDate(wA, true)}.</p>` : ''}
     ${v ? `<div class="seg" style="margin:10px 0"><button data-a="hbwho" data-v="a" class="${X === A ? 'on' : ''}">Verrechnungskonto</button><button data-a="hbwho" data-v="v" class="${X === v ? 'on' : ''}">Startup</button></div>` : ''}

@@ -49,7 +49,7 @@ actions.adtab = el => { AD.tab = el.dataset.v; if (AD.tab === 'mo' && !AD.mon) l
 function plHTML() {
   const U = (AD.users || []).filter(u => !AD.q || u.name.toLowerCase().includes(AD.q.toLowerCase()));
   const list = AD.users ? `<div class="adm-list">${U.map(u => `<button class="adm-u ${AD.sel === u.name ? 'on' : ''}" data-a="adsel" data-v="${esc(u.name)}"><span><b>${esc(u.name)}</b>${u.online ? ' <span class="dot on"></span>' : ''}${u.banned ? ' <span class="tag dn">gesperrt</span>' : ''}<small>${u.venture ? 'Startup · ' : ''}${u.bank && !u.bank.dead ? 'Bank · ' : ''}${u.pos} Pos.</small></span><b class="num">${fmtE(u.total, 0)}</b></button>`).join('') || '<p class="note">Keine Treffer.</p>'}</div>` : '<p class="note">Lade …</p>';
-  return `<div class="adm-grid"><aside class="stack"><input class="inp" id="ad-q" placeholder="Spieler suchen …" value="${esc(AD.q)}"><div class="small fg2">${(AD.users || []).length} Spieler</div>${list}</aside><div class="stack" style="gap:18px">${AD.sel ? detailHTML() : '<p class="empty">Spieler links auswählen.</p>'}</div></div>`;
+  return `<div class="adm-grid"><aside class="stack"><input class="inp" id="ad-q" aria-label="Spieler suchen …" placeholder="Spieler suchen …" value="${esc(AD.q)}"><div class="small fg2">${(AD.users || []).length} Spieler</div>${list}</aside><div class="stack" style="gap:18px">${AD.sel ? detailHTML() : '<p class="empty">Spieler links auswählen.</p>'}</div></div>`;
 }
 inputs['ad-q'] = el => { AD.q = el.value; const pos = el.selectionStart; bump(); const n = $('#ad-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
 actions.adsel = async el => { AD.sel = el.dataset.v; AD.acct = null; AD.info = null; AD.stress = null; AD.tq = ''; bump(); await loadAcct(); bump(); };
@@ -60,9 +60,9 @@ function detailHTML() {
   return `<section class="sec" style="border-top:0;padding-top:0"><h2>${esc(i.name)} ${i.banned ? '<span class="tag dn">gesperrt</span>' : ''}</h2>
     <div class="lines"><div><span>Nettovermögen</span><b>${E.fmtMoney(i.total, 0, 1e10)}</b></div><div><span>Bargeld</span><b>${E.fmtMoney(i.cash, 2, 1e10)}</b></div><div><span>Positionen / Hebel</span><b>${i.pos} / ${i.derivs}</b></div><div><span>Registriert</span><b>${dt(i.created)}</b></div><div><span>Letzte Anmeldung</span><b>${dt(i.last)}</b></div><div><span>Online</span><b>${i.online ? i.online + ' Tab(s)' : 'nein'}</b></div></div>
     <div class="adm-acts">
-      <span class="adm-f"><input class="inp" id="ad-amt" placeholder="Betrag, z. B. 10k, 3 Mrd, 5e12 oder -500"><button class="btn sm" data-a="admoney">Gutschreiben / Abziehen</button></span>
+      <span class="adm-f"><input class="inp" id="ad-amt" aria-label="Betrag" placeholder="Betrag, z. B. 10k, 3 Mrd, 5e12 oder -500"><button class="btn sm" data-a="admoney">Gutschreiben / Abziehen</button></span>
       <span class="adm-f" role="group" aria-label="Schnellwahl Betrag"><button class="btn sm ghost" data-a="adq" data-v="1e6">+1 Mio.</button><button class="btn sm ghost" data-a="adq" data-v="1e9">+1 Mrd.</button><button class="btn sm ghost" data-a="adq" data-v="1e12">+1 Bio.</button><button class="btn sm ghost" data-a="adq" data-v="max">Max</button><span class="small fg2" id="ad-prev" aria-live="polite"></span></span>
-      <span class="adm-f"><input class="inp" id="ad-pw" type="text" placeholder="Neues Passwort (mind. 8)" autocomplete="off"><button class="btn sm ghost" data-a="adpw">Passwort setzen</button></span>
+      <span class="adm-f"><input class="inp" id="ad-pw" aria-label="Neues Passwort " type="text" placeholder="Neues Passwort (mind. 8)" autocomplete="off"><button class="btn sm ghost" data-a="adpw">Passwort setzen</button></span>
       <span class="adm-f"><button class="btn sm ghost" data-a="adspy" ${A ? '' : 'disabled'}>Als Spieler ansehen</button>${me ? '' : `<button class="btn sm ghost" data-a="adban">${i.banned ? 'Entsperren' : 'Sperren'}</button><button class="btn sm ghost" data-a="adreset">Zurücksetzen</button><button class="btn sm ghost dn" data-a="addel">Löschen</button>`}</span>
     </div></section>
     ${A && A.venture ? ventHTML(A.venture) : ''}${A && A.bk ? bankHTML(A.bk) : ''}${A ? treeHTML(A) : ''}`;
@@ -133,7 +133,7 @@ function node(v, path, key, depth) {
   return `<div class="adm-leaf"><span>${esc(key)}</span>${ctl}</div>`;
 }
 function treeHTML(A) {
-  return `<section class="sec"><h2>Alle Daten</h2><div class="adm-acts"><input class="inp" id="ad-tq" placeholder="Feld suchen, z. B. pmf, cash, MVDA …" value="${esc(AD.tq)}"><span class="adm-f"><input class="inp" id="ad-pid" placeholder="Wertpapier, z. B. MVDA" style="max-width:150px"><input class="inp" id="ad-pq" placeholder="Stück" style="max-width:100px"><button class="btn sm ghost" data-a="adpos">Position setzen</button></span></div>
+  return `<section class="sec"><h2>Alle Daten</h2><div class="adm-acts"><input class="inp" id="ad-tq" aria-label="Feld suchen" placeholder="Feld suchen, z. B. pmf, cash, MVDA …" value="${esc(AD.tq)}"><span class="adm-f"><input class="inp" id="ad-pid" aria-label="Wertpapier" placeholder="Wertpapier, z. B. MVDA" style="max-width:150px"><input class="inp" id="ad-pq" placeholder="Stück" style="max-width:100px"><button class="btn sm ghost" data-a="adpos">Position setzen</button></span></div>
     <p class="small fg2">Werte direkt ändern und mit Enter oder Verlassen des Felds speichern. Listen (Verlauf, Buchungen) sind nur lesbar.</p>
     <div class="adm-tree">${Object.keys(A).map(k => node(A[k], '', k, 0)).join('')}</div></section>`;
 }

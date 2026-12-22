@@ -709,7 +709,7 @@ export const lendLeft = x => Math.max(0, lendPool(x) - lentQ(x));
 export const shortNeed = (x, amt) => amt * (shortMR(x) + SHORT.im); // freies Guthaben für einen neuen Leerverkauf (Anfangsmarge)
 export function shortable(A, x) {
   if (!x || !(x.cls === 'stock' || x.cls === 'etf') || x.matured || x.delisted) return 'Leerverkäufe gibt es nur für Aktien und ETFs.';
-  if ((A.lic || 0) < SHORT.lic) return 'Leerverkäufe brauchen die Derivate-Lizenz (Konto → Lizenzen).';
+  if ((A.lic || 0) < SHORT.lic) return needLic(() => true, 'Leerverkäufe', SHORT.lic);
   if (x.player && x.player === A.uid) return 'Leerverkauf des eigenen Unternehmens ist nicht erlaubt (Insider).';
   if (A.pos[x.id] && A.pos[x.id].qty > 0) return 'Du hältst diese Aktie – verkaufe zuerst deinen Bestand.';
   if (!(lendLeft(x) > 0)) return 'Keine Leihe verfügbar: Der Leihpool für diesen Wert ist ausgeschöpft.';
@@ -834,9 +834,9 @@ function fillOrder(A, o) {
     if (e.q > have) { e = estimateExchange(x, 'cover', roundQty(x, have) || have, lim, A); if (e.q <= 0) return 0; }
   } else if (o.side === 'buy') {
     const room = fillRoom(A, x); if (room <= 0) { const oth = othersHeld(A, x) >= 1; o.status = 'gestrichen'; const cap = groupQty(A, x) >= posCapQty(x) - 1; o.note = cap ? `Positionsobergrenze ${fmt(MKT.posCap * 100, 0)} % erreicht` : oth ? 'keine freien Aktien mehr – der Rest liegt bei Mitspielern' : '100 % erreicht – dir gehört das ganze Unternehmen'; ENV.note(A, cap ? `Order ${x.name} gestrichen: ${roomWhy(A, x, 0)}` : oth ? `Order ${x.name} gestrichen: Es sind keine freien Aktien mehr an der Börse – der Rest gehört Mitspielern. Verhandle ein Paket oder gib ein Übernahmeangebot ab.` : `Order ${x.name} gestrichen: Dir gehören bereits alle Aktien. Übernehmen kannst du in der Detailansicht.`, ''); ENV.dirty(A); return 0; }
-    if (e.q > room) { e = estimateExchange(x, 'buy', room, lim, A); if (e.q <= 0) return 0; }
+    o.lim = 0; if (e.q > room) { o.lim = 1; e = estimateExchange(x, 'buy', room, lim, A); if (e.q <= 0) return 0; }
     const av = availCash(A, o.id);
-    if (e.total > av) { const q = maxBuyQty(x, av, lim, A); if (q <= 0) { o.status = 'gestrichen'; o.note = 'mangels Deckung gestrichen'; ENV.note(A, `Order ${x.name} mangels Deckung gestrichen`, 'dn'); ENV.dirty(A); return 0; } e = estimateExchange(x, 'buy', q, lim, A); }
+    if (e.total > av) { o.lim = 2; const q = maxBuyQty(x, av, lim, A); if (q <= 0) { o.status = 'gestrichen'; o.note = 'mangels Deckung gestrichen'; ENV.note(A, `Order ${x.name} mangels Deckung gestrichen`, 'dn'); ENV.dirty(A); return 0; } e = estimateExchange(x, 'buy', q, lim, A); }
   } else {
     const p = A.pos[o.iid], have = p ? p.qty - reservedUnits(A, o.iid, o.id) : 0;
     if (have < e.q) { if (have <= 0) { o.status = 'gestrichen'; o.note = 'kein Bestand'; ENV.dirty(A); return 0; } e = estimateExchange(x, 'sell', roundQty(x, have), lim, A); if (e.q <= 0) return 0; }
@@ -899,7 +899,7 @@ export function placeOrder(A, s) {
   A.orders.unshift(o); if (A.orders.length > 200) A.orders.length = 200;
   if (o.type === 'market') {
     fillOrder(A, o);
-    if (isOpen(o)) { o.status = o.filled > 0 ? 'ausgeführt' : 'gestrichen'; o.note = 'Restmenge gestrichen (Markttiefe bzw. Guthaben reichte nicht)'; if (o.filled > 0) o.qty = o.filled; ENV.note(A, 'Restmenge gestrichen – Orderbuch bzw. Guthaben reichte nicht', 'dn'); }
+    if (isOpen(o)) { o.status = o.filled > 0 ? 'ausgeführt' : 'gestrichen'; const why = o.lim === 2 ? 'dein Guthaben reichte nicht' : o.lim === 1 ? 'mehr Aktien darfst du nicht halten oder sind nicht frei' : 'im Orderbuch lag gerade nicht mehr'; o.note = `Restmenge gestrichen (${why})`; if (o.filled > 0) o.qty = o.filled; ENV.note(A, `${x.name}: Restmenge gestrichen – ${why}`, 'dn'); }
   } else if (o.type === 'limit') { if (M.isOpen) fillOrder(A, o); if (isOpen(o)) ENV.note(A, `Limit-Order ${x.name} liegt im Orderbuch`, ''); }
   else ENV.note(A, `Stop-Order ${x.name} angelegt (Auslösung bei ${fmtPx(x, o.stop)})`, '');
   ENV.dirty(A); return null;
@@ -1084,6 +1084,8 @@ export function estDeriv(d) {
   const Q = d.margin * d.cfdLev, units = Q / (S * fx), Se = S * avgRatio(u, d.dir, Q);
   return { Q, units, Se, liq: Se - d.dir * 0.5 * d.margin / (units * fx), move: permRatio(u, d.dir, Q) - 1, tooBig: Q > maxQ(u) };
 }
+// Einheitlicher Hinweis: welche Lizenz fehlt und wo es sie gibt
+export const needLic = (ok, what, from = 0) => { const l = LIC.slice(from).find(ok) || LIC[LIC.length - 1]; return `Dafür brauchst du die „${l.name}“ (${what}). Du bekommst sie unter Fortschritt → Lizenzen.`; };
 export function openDeriv(A, d) {
   if (M.halt) return HALT_MSG;
   if (A.halt > M.t) return `Handelsstopp der Finanzaufsicht bis ${new Date(A.halt).toISOString().slice(8, 10)}.${new Date(A.halt).toISOString().slice(5, 7)}. (${A.haltWhy || 'Insider-Verdacht'}).`;
@@ -1098,20 +1100,20 @@ export function openDeriv(A, d) {
   if (d.iss && DX.openSpec && (d.kind === 'ko' || d.kind === 'opt' || d.kind === 'fac')) { // Hebel auf Anfrage bei einer gewählten Bank
     if (d.kind !== 'opt' && d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
     let spec;
-    if (d.kind === 'ko') { if (!okNum(d.lev, 500) || d.lev < 2) return 'Ungültiger Hebel.'; if (d.lev > L.ko) return `Hebel ${d.lev} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.ko}).`; spec = koSpec(d.und, d.dir, d.lev); }
+    if (d.kind === 'ko') { if (!okNum(d.lev, 500) || d.lev < 2) return 'Ungültiger Hebel.'; if (d.lev > L.ko) return needLic(l => l.ko >= d.lev, `Hebel ${d.lev}`); spec = koSpec(d.und, d.dir, d.lev); }
     else if (d.kind === 'opt') {
-      if (!L.opt) return 'Optionsscheine brauchen die Derivate-Lizenz (Bank → Lizenzen).'; if (d.cp !== 'C' && d.cp !== 'P') return 'Call oder Put wählen.'; if (!EXPIRIES[d.exp]) return 'Ungültige Laufzeit.';
+      if (!L.opt) return needLic(l => l.opt, 'Optionsscheine'); if (d.cp !== 'C' && d.cp !== 'P') return 'Call oder Put wählen.'; if (!EXPIRIES[d.exp]) return 'Ungültige Laufzeit.';
       if (!okNum(d.K) || !strikeList(u).some(k => Math.abs(k / d.K - 1) < 0.2)) return 'Bitte einen gültigen Basispreis wählen.'; spec = optSpec(d.und, d.cp, d.K, d.exp); }
-    else { if (!FACTORS.includes(d.fac)) return 'Ungültiger Faktor.'; if (d.fac > (L.fac || 3)) return `Faktor ${d.fac} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.fac || 3}).`; spec = { kind: 'fac', und: u.id, dir: d.dir, F: d.fac }; }
+    else { if (!FACTORS.includes(d.fac)) return 'Ungültiger Faktor.'; if (d.fac > (L.fac || 3)) return needLic(l => (l.fac || 3) >= d.fac, `Faktor ${d.fac}`); spec = { kind: 'fac', und: u.id, dir: d.dir, F: d.fac }; }
     if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
     const e = DX.openSpec(A, spec, d, L, av); if (e) return e; M.dxDirty = 1; ENV.event(A, 'deriv', { cls: u.cls }); ENV.dirty(A); return null;
   }
   if (d.kind === 'ko' || d.kind === 'opt') {
     if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
     if (d.budget > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;
-    if (d.kind === 'ko') { if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.'; if (!okNum(d.lev, 500) || d.lev < 2) return 'Ungültiger Hebel.'; if (d.lev > L.ko) return `Hebel ${d.lev} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.ko}).`; }
+    if (d.kind === 'ko') { if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.'; if (!okNum(d.lev, 500) || d.lev < 2) return 'Ungültiger Hebel.'; if (d.lev > L.ko) return needLic(l => l.ko >= d.lev, `Hebel ${d.lev}`); }
     else {
-      if (!L.opt) return 'Optionsscheine brauchen die Derivate-Lizenz (Bank → Lizenzen).';
+      if (!L.opt) return needLic(l => l.opt, 'Optionsscheine');
       if (d.cp !== 'C' && d.cp !== 'P') return 'Call oder Put wählen.';
       if (!EXPIRIES[d.exp]) return 'Ungültige Laufzeit.';
       if (!okNum(d.K) || !strikeList(u).some(k => Math.abs(k / d.K - 1) < 0.2)) return 'Bitte einen gültigen Basispreis wählen.';
@@ -1128,7 +1130,7 @@ export function openDeriv(A, d) {
   } else if (d.kind === 'fac') {
     if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
     if (!FACTORS.includes(d.fac)) return 'Ungültiger Faktor.';
-    if (d.fac > (L.fac || 3)) return `Faktor ${d.fac} braucht eine höhere Lizenz (deine: ${L.name}, max. ${L.fac || 3}).`;
+    if (d.fac > (L.fac || 3)) return needLic(l => (l.fac || 3) >= d.fac, `Faktor ${d.fac}`);
     if (!okNum(d.budget)) return 'Bitte einen Anlagebetrag eingeben.';
     if (d.budget > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;
     const e = estDeriv(d); if (e.n < 1) return `Ein Faktor-Zertifikat kostet ${fmtE(FAC_PX * (1 + FAC_SPR))}.`;
@@ -1144,7 +1146,7 @@ export function openDeriv(A, d) {
     if (d.dir !== 1 && d.dir !== -1) return 'Ungültige Richtung.';
     if (!okNum(d.margin)) return 'Bitte eine Margin eingeben.';
     if (!okNum(d.cfdLev, 200) || d.cfdLev < 1) return 'Ungültiger Hebel.';
-    if (d.cfdLev > L.cfd) return `Hebel 1:${d.cfdLev} braucht eine höhere Lizenz (deine: ${L.name}, max. 1:${L.cfd}).`;
+    if (d.cfdLev > L.cfd) return needLic(l => l.cfd >= d.cfdLev, `Hebel 1:${d.cfdLev}`);
     if (d.margin > av + 1e-6) return `Nicht genug Guthaben (verfügbar ${fmtE(av)}).`;
     const sl = okNum(d.sl) ? d.sl : 0, tp = okNum(d.tp) ? d.tp : 0;
     if (sl && (d.dir > 0 ? sl >= u.price : sl <= u.price)) return d.dir > 0 ? 'Stop-Loss muss unter dem Kurs liegen.' : 'Stop-Loss muss über dem Kurs liegen.';

@@ -1,5 +1,5 @@
 // Detailansicht: Kurs, Begründung, Chart, Handeln, Position, Kennzahlen mit Erklärungen, Quartalszahlen, Nachrichten, Profi-Bereich
-import { S, E, esc, sc, pctS, signE, act, actions, inputs, $, toast, parseNum } from '../store.js';
+import { S, E, esc, sc, pctS, signE, mny, act, actions, inputs, $, toast, parseNum } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart, drawBars } from '../chart.js';
 import { av, subOf, whyText, newsItem, row, CLS, isEtc, sinceBars } from '../parts.js';
@@ -178,9 +178,9 @@ function meHTML(x) {
   const buyIn = x.cls === 'bond' ? p.cost / p.qty * 100 - x.acc : p.cost / p.qty, vsBuy = x.price / buyIn - 1;
   const old = p.t0 && p.t0 < dayStart(E.M.t), today = old && x.pc > 0 ? v - v * x.pc / x.price : null, inc = p.inc || 0;
   return `<section class="mypos" aria-label="Deine Position"><div class="figs">
-      <div><span class="label">Deine Position</span><b>${fmtE(v)}</b><span class="small fg2">${fmtQty(x, p.qty)}</span></div>
-      <div><span class="label">Rendite gesamt ${info('unreal')}</span><b class="${sc(g)}">${signE(g)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
-      <div><span class="label">Heute ${info('today')}</span><b class="${today === null ? '' : sc(today)}">${today === null ? '–' : signE(today)}</b><span class="small ${today === null ? 'fg2' : sc(today)}">${today === null ? 'heute gekauft' : pctS(chg(x))}</span></div>
+      <div><span class="label">Deine Position</span><b>${mny(v)}</b><span class="small fg2">${fmtQty(x, p.qty)}</span></div>
+      <div><span class="label">Rendite gesamt ${info('unreal')}</span><b class="${sc(g)}">${mny(g, 2, true)}</b><span class="small ${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</span></div>
+      <div><span class="label">Heute ${info('today')}</span><b class="${today === null ? '' : sc(today)}">${today === null ? '–' : mny(today, 2, true)}</b><span class="small ${today === null ? 'fg2' : sc(today)}">${today === null ? 'heute gekauft' : pctS(chg(x))}</span></div>
       <div><span class="label">Gewichtung ${info('weight')}</span><b>${fmt(w * 100, 1)} %</b><span class="small fg2">deines Depots</span></div></div>
     <div class="lines" style="margin-top:8px">
       <div><span>Einstand Ø ${info('avgcost')} → aktueller Kurs</span><b>${fmtPx(x, buyIn)} → ${fmtPx(x, x.price)} <span class="${sc(vsBuy)}">(${pctS(vsBuy, 1)})</span></b></div>

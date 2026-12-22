@@ -110,7 +110,7 @@ export function update() {
   }).join('') : '<p class="empty">Keine offenen Hebelpositionen.</p>';
 }
 export function rebuild() { const f = $('#dv-form'); if (!f) return; const fixed = S.UI.route.startsWith("i-") ? S.UI.route.slice(2) : null; f.innerHTML = form(fixed); update(); }
-actions.dvkind = el => { readDv(); const L = LIC[S.A.lic || 0]; if (el.dataset.v === 'opt' && !L.opt) { S.toast('Optionsscheine brauchen die Derivate-Lizenz (unter Fortschritt).', 'dn'); return; } S.UI.dv.kind = el.dataset.v; rebuild(); };
+actions.dvkind = el => { readDv(); const L = LIC[S.A.lic || 0]; if (el.dataset.v === 'opt' && !L.opt) { S.toast(E.needLic(l => l.opt, 'Optionsscheine'), 'dn'); return; } S.UI.dv.kind = el.dataset.v; rebuild(); };
 actions.dviss = el => { readDv(); const d = S.UI.dv; d.iss = d.iss || {}; d.iss[d.kind] = el.dataset.v; updateEst(); };
 actions.dvdir = el => { readDv(); S.UI.dv.dir = +el.dataset.v; rebuild(); };
 actions.dvcp = el => { readDv(); S.UI.dv.cp = el.dataset.v; rebuild(); };

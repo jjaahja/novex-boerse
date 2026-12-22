@@ -10,6 +10,13 @@ function prep(cv) {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); return { g, W, H };
 }
+// Achsenwerte: Kurzform mit so vielen Nachkommastellen, dass benachbarte Hilfslinien verschieden aussehen
+const UNITS = [[1e18, 'Trio.'], [1e15, 'Brd.'], [1e12, 'Bio.'], [1e9, 'Mrd.'], [1e6, 'Mio.']];
+const axFmt = (st, top, dd, unit) => {
+  const u = UNITS.find(k => top >= k[0]); if (!u) return v => fmt(v, dd) + unit;
+  const q = st / u[0]; let n = 0; while (n < 6 && Math.abs(Math.round(q * 10 ** n) / 10 ** n - q) > q * 0.01) n++;
+  return v => `${fmt(v / u[0], n)} ${u[1]}${unit}`;
+};
 function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 3.5 ? 2.5 : f < 7.5 ? 5 : 10) * p; }
 
 // bars: [t, o, h, l, c, v]; o: { candle, cmp: [[t, v]], digits, daily, ref, pct, fmtV,
@@ -36,12 +43,12 @@ export function drawChart(cv, bars, o = {}) {
   if (!cmp && !o.pct) { const smp = v => o.fmtV ? o.fmtV(lg ? Math.exp(v) : v) : fmt(lg ? Math.exp(v) : v, o.digits === undefined ? 2 : o.digits); padR = Math.min(W * 0.3, Math.max(58, Math.max(g.measureText(smp(hi)).width, g.measureText(smp(lo)).width) + 14)); pw = W - padR; } // Beschriftung am rechten Rand nie abschneiden (große Zahlen)
   const sp = pw / Math.max(n - 1, 1), X = i => n === 1 ? pw / 2 : i * sp, Y = v => padT + (hi - v) / (hi - lo) * ph;
   // dezente Hilfslinien
-  const st = niceStep((hi - lo) / 3), dd = cmp || o.pct ? 1 : Math.max(0, Math.min(5, -Math.floor(Math.log10(st)) + 1));
+  const st = niceStep((hi - lo) / 3), dd = cmp || o.pct ? 1 : Math.max(0, Math.min(5, -Math.floor(Math.log10(st)) + 1)), ax = axFmt(st, Math.max(Math.abs(hi), Math.abs(lo)), dd, '');
   g.strokeStyle = C.line; g.lineWidth = 1; g.fillStyle = C.mute; g.textBaseline = 'middle';
   if (lg) { const e0 = Math.floor(Math.log10(Math.exp(lo))) - 1, e1 = Math.ceil(Math.log10(Math.exp(hi))) + 1, ticks = [];
     for (let e = e0; e <= e1; e++) for (const m of [1, 2, 5]) { const val = m * Math.pow(10, e), t = Math.log(val); if (t >= lo && t <= hi) ticks.push(val); }
     const every = ticks.length > 6 ? 2 : 1; ticks.forEach((val, k) => { if (k % every) return; const y = Math.round(Y(Math.log(val))) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(o.fmtV ? o.fmtV(val) : fmt(val, 0), pw + 8, y); }); }
-  else for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : (Math.abs(v) >= 1e6 ? E.fmtBig(v) : fmt(v, dd)), pw + 8, y); }
+  else for (let v = Math.ceil(lo / st) * st; v <= hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(cmp || o.pct ? (v > 0 ? '+' : '') + fmt(v * 100, dd) + ' %' : ax(v), pw + 8, y); }
   const last = bars[n - 1][4], ref = o.ref !== undefined ? o.ref : bars[0][1] || base, col = last >= ref ? C.up : C.dn;
   if (o.candle && !cmp) {
     const bw = Math.max(1, Math.min(9, sp * 0.65));
@@ -195,7 +202,7 @@ export function drawStack(cv, rows, names, o = {}) {
   const padR = Math.min(W * 0.3, Math.max(58, g.measureText(o.fmtV ? o.fmtV(hi) : fmt(hi, 0)).width + 14)), pw = W - padR;
   const X = t => (t1 > t0 ? (t - t0) / (t1 - t0) : 0) * pw, Y = v => padT + (1 - v / hi) / 1 * ph;
   g.strokeStyle = C.line; g.fillStyle = C.mute; g.textBaseline = 'middle';
-  const st = niceStep(hi / 3); for (let v = st; v < hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(o.fmtV ? o.fmtV(v) : fmt(v, 0), pw + 8, y); }
+  const st = niceStep(hi / 3), ax = hi >= 1e6 ? axFmt(st, hi, 0, ' €') : o.fmtV || (v => fmt(v, 0)); for (let v = st; v < hi; v += st) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(pw, y); g.stroke(); g.fillText(ax(v), pw + 8, y); }
   const nS = rows[0].length - 1, acc = rows.map(() => 0);
   for (let k = 0; k < nS; k++) {
     const lower = acc.slice(); rows.forEach((r, i) => { acc[i] += r[k + 1]; });

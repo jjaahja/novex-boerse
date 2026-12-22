@@ -29,6 +29,12 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const sc = n => n > 1e-9 ? 'up' : n < -1e-9 ? 'dn' : '';
 export const signE = (n, d = 2) => (n > 0 ? '+' : n < 0 ? '−' : '') + E.fmt(Math.abs(n), d) + ' €';
+// Ab 1 Mio. € Kurzform („76,80 Mrd. €“); der genaue Betrag steht im Titel und erscheint beim Antippen.
+// mny ist eine eigene Tippfläche – in Zeilen, die selbst Knöpfe sind, stattdessen shortE nehmen.
+export const shortE = (n, d = 2) => E.fmtMoney(n, d, 1e6);
+export const shortS = (n, d = 2) => (n > 0 ? '+' : n < 0 ? '−' : '') + shortE(Math.abs(n), d);
+export const mny = (n, d = 2, sign = false) => { const t = sign ? shortS(n, d) : shortE(n, d); return Math.abs(n) >= 1e6 ? `<span class="mny" data-a="mny" title="${sign ? signE(n) : E.fmtE(n)}">${t}</span>` : t; };
+actions.mny = el => S.toast(el.title, '');
 export const pctS = (n, d = 2) => isFinite(n) ? (n > 0 ? '+' : n < 0 ? '−' : '') + E.fmt(Math.abs(n) * 100, d) + ' %' : '–';
 export const initials = s => String(s).replace(/[^A-Za-zÄÖÜäöü ]/g, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '·';
 // Zahleneingabe lesen (deutsch): „1.000“, „1.234,56“, „1,5 Mio.“, „2 Mrd“, „1 Bio.“, „3 Billionen“, „250k“, „−5“, „1e9“.

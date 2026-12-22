@@ -14,7 +14,7 @@ export function render() {
   return `<div class="stack" style="gap:0">
     <section class="sec" style="border-top:0;padding-top:0"><h1 class="h1" style="margin-bottom:6px">Spieler</h1>
       <p class="note" style="margin:0 0 12px">Öffentliche Kennzahlen aller Mitspieler. Depotinhalte, Kasse und Zahlen privater Startups bleiben privat.</p>
-      <div class="plbar"><input class="inp" id="pl-q" placeholder="Spieler oder Startup suchen …" value="${esc(S.UI.plQ || '')}" autocomplete="off">
+      <div class="plbar"><input class="inp" id="pl-q" type="search" aria-label="Spieler oder Startup suchen" placeholder="Spieler oder Startup suchen …" value="${esc(S.UI.plQ || '')}" autocomplete="off">
         <div class="seg" role="group" aria-label="Darstellung"><button data-a="plview" data-v="cards" class="${S.UI.plV === 'table' ? '' : 'on'}">Karten</button><button data-a="plview" data-v="table" class="${S.UI.plV === 'table' ? 'on' : ''}">Tabelle</button></div><div class="seg" role="group" aria-label="Sortierung">${SORT.map(([k, l]) => `<button data-a="plsort" data-v="${k}" class="${(S.UI.plS || 'total') === k ? 'on' : ''}" aria-pressed="${(S.UI.plS || 'total') === k}">${l}</button>`).join('')}</div></div>
       <div id="pl-sum" class="plsum"></div>
       <div class="pldu"><h2 style="margin:14px 0 6px">Duelle ${info('duel')}</h2><div id="pl-du"></div>

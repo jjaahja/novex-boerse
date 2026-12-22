@@ -51,7 +51,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 - **Quartalszahlen:** Jedes Unternehmen berichtet vierteljährlich (Umsatz, Gewinn je Aktie, Marge, Ausblick) gegen die Erwartung der Analysten. Übertroffen, getroffen oder verfehlt bewegt Kurs und Umsatz. Mit Terminkalender und Balkendiagramm Erwartung gegen Ergebnis.
 - **Nachrichten** filterbar nach Mein Portfolio, Quartalszahlen, Makro & Zentralbank, Sektoren, Gerüchten (unbestätigt, mit späterer Auflösung).
 - **Wirtschaftszyklen:** Bullenmarkt, Seitwärtsphase, Inflation, Zinswende, Rezession, Erholung. Die Zentralbank entscheidet alle sechs Wochen über den Leitzins, monatlich kommen Inflationsdaten.
-- **Geld-System:** Verrechnungskonto mit Zinsen zum Leitzins (täglich berechnet, monatlich gutgeschrieben, bis 100.000 €), Festgeld, Fremdwährungskonten (USD, CHF, GBP) mit schwankenden Kursen, Sparpläne, automatische Dividenden-Wiederanlage, Wertpapierkredit mit Risikoanzeige und Zwangsverkauf bei Unterdeckung. Jede Buchung steht im Geldfluss.
+- **Geld-System:** Verrechnungskonto mit Zinsen zum Leitzins (täglich berechnet, monatlich gutgeschrieben, bis 10 Mio. €), Festgeld, Fremdwährungskonten (USD, CHF, GBP) mit schwankenden Kursen, Sparpläne, automatische Dividenden-Wiederanlage, Wertpapierkredit mit Risikoanzeige und Zwangsverkauf bei Unterdeckung. Jede Buchung steht im Geldfluss.
 - **Stufen:** Kleinanleger → Aktiver Trader → Fondsmanager → Investor → Finanz-Tycoon. Jede Stufe schaltet Werkzeuge, Festgeld-Laufzeiten, Kreditrahmen und niedrigere Gebühren frei.
 - **Großaktionär:** Ab 1 %, 5 % und 25 % eines Unternehmens gibt es Vorteile (Analystentendenz, Dividendenbonus).
 - **Makro-Dashboard:** BIP, Arbeitslosigkeit, Konsumklima, Geldmenge, Ölpreis, Inflationstrend, Staatsschulden. Alles hängt kausal zusammen und wirkt über Branchen-Sensitivitäten (Zins, Inflation, Konjunktur, Zölle) auf die Kurse. Die Zentralbank folgt der Taylor-Regel, Devisen reagieren auf Zinsdifferenzen und Zölle.
@@ -77,9 +77,9 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
 - **Holdings** (Endgame, Ansicht „Holdings“):
   - Eigene Gesellschaft mit eigenem Depot. Sie kauft und verkauft Wertpapiere in ihrem Namen und kassiert Dividenden, Kupons und Zinsen. Gehandelt wird im normalen Order-Sheet, dort wählst du oben das Depot („Privat“ oder die Holding).
   - Gründung nur mit Stufe Börsenlegende, mindestens einer übernommenen Firma und einem börsennotierten Startup oder einer eigenen Bank.
-  - Mindestkapital 100 Mio. € liquides Kapital. Als liquide zählt nur freies Euro-Guthaben, also keine Wertpapiere, kein Kredit, kein Festgeld, keine Fremdwährung, keine Firmen- oder Startupwerte.
-  - Gründungsgebühr 2,5 Mio. €, für jede weitere Holding doppelt so viel. Höchstens 3 Holdings, 4 Wochen Abstand zwischen zwei Gründungen.
-  - Laufende Kosten: 0,1 % des Eigenkapitals je Monat. Entnahmen und Auflösung kosten 2 % Ausschüttungsgebühr. Unter 50 Mio. € Eigenkapital darf die Holding nur noch verkaufen.
+  - Mindestkapital 10 Mrd. € liquides Kapital. Als liquide zählt nur freies Euro-Guthaben, also keine Wertpapiere, kein Kredit, kein Festgeld, keine Fremdwährung, keine Firmen- oder Startupwerte.
+  - Gründungsgebühr 250 Mio. €, für jede weitere Holding doppelt so viel. Höchstens 3 Holdings, 4 Wochen Abstand zwischen zwei Gründungen.
+  - Laufende Kosten: 0,1 % des Eigenkapitals je Monat. Entnahmen und Auflösung kosten 2 % Ausschüttungsgebühr. Unter 5 Mrd. € Eigenkapital darf die Holding nur noch verkaufen.
   - Holdings zählen nicht als Spieler (keine Rangliste, Liga, Stufen oder Erfolge). Dein Anteil zählt mit dem Eigenkapitalwert zu deinem Vermögen; Einlagen und Entnahmen verändern die Rendite nicht, nur die Gebühren.
   - Einbringen: Wertpapiere (auch Teilmengen, Einstand und Lock-up wandern mit), übernommene Firmen, dein privates Startup und deine Bank – ohne Gebühr und ohne Kursbewegung. Zurückholen kostet 2 % vom aktuellen Wert, bezahlt aus dem Guthaben der Holding.
   - Startup und Bank steuerst du weiter selbst. Gründergehalt, Secondary- und Exit-Erlöse, Einlagen und Bankdividenden laufen über die Holding; ein Börsengang legt die Gründeraktien in ihr Depot.
@@ -178,7 +178,7 @@ Ein gemeinsamer, in Echtzeit laufender Markt mit erfundenen Unternehmen (Mvidia,
   - Bankauswahl im Hebel-Rechner: Bei Turbo, Faktor und Option auf Aktien und den Index wählst du immer die Bank (Emittent). Die Karten zeigen Rating, Spread, Finanzierung und den Preis für deinen Betrag. Alle lebenden Spielerbanken erscheinen automatisch.
   - Die Banken hedgen per Delta. Viel einseitige Kundennachfrage erzeugt gedeckelten Gamma-Druck auf den Basiswert.
   - Knock-outs werden je Tick über einen Schwellen-Index geprüft (O(1) je Basiswert).
-- **Meine Bank (Endgame):** Lizenz ab 5 Mio. € Nettovermögen und eigenem Börsengang oder 10.000 Pulse-Followern. Gegründet wird mit mindestens 2 Mio. € Kernkapital.
+- **Meine Bank (Endgame):** Lizenz ab 500 Mio. € Nettovermögen und eigenem Börsengang oder 10.000 Pulse-Followern. Gegründet wird mit mindestens 200 Mio. € Kernkapital.
   - *Bilanz & Zinsen:*
     - T-Konto: Zentralbank-Reserve, Staatsanleihen, IG/HY-Kredite, Margin, Eigenbestand gegenüber Einlagen, Repo, Anleihen und Kernkapital.
     - Giralgeldschöpfung begrenzt durch 8,5 % CET1 und 2 % Mindestreserve.
@@ -272,7 +272,7 @@ Einladungscode festlegen (nur wer ihn kennt, kann sich registrieren):
 npx wrangler secret put INVITE_CODE
 ```
 
-Optional: In `wrangler.jsonc` bei `ADMIN_USER` deinen künftigen Spielernamen eintragen. Damit bekommst du den Tab „Admin“ mit der Admin-Konsole (siehe oben).
+Optional: In `wrangler.jsonc` bei `ADMIN_USER` deinen künftigen Spielernamen eintragen. Damit bekommst du den Tab „Admin“ mit der Admin-Konsole (siehe oben). Registriere dieses Konto als allererstes. Gibt es schon Spieler, lege zuerst einen eigenen Code fest (`npx wrangler secret put ADMIN_CODE`) und gib ihn bei der Registrierung als Einladungscode ein.
 
 ```bash
 npx wrangler deploy
@@ -287,6 +287,12 @@ Wrangler zeigt am Ende die Adresse, z. B. `https://novex-boerse.<dein-name>.work
 3. Geheimnisse (`INVITE_CODE`, optional `ADMIN_USER`) bleiben wie bisher unter **Settings → Variables and Secrets**.
 
 ## Nach Code-Änderungen
+
+Prüfe zuerst die Spielregeln (dauert etwa eine halbe Minute, ohne Installation):
+
+```bash
+npm test
+```
 
 Erhöhe in `public/version.js` die Kennung `BUILD`. Offene Browser-Tabs merken so nach dem Deploy, dass es eine neue Version gibt, und laden einmal neu – sonst würde alter Browser-Code mit neuem Server weiterrechnen.
 
@@ -306,13 +312,14 @@ Dann http://localhost:8787 öffnen. Der Einladungscode steht in `.dev.vars`.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
-| `START_CAPITAL` | 10000 | Startkapital je neuem Konto |
-| `BANK_RESERVE` | 1000000 | Feste Reserve der Zentralbank, aus der alle Prämien kommen |
-| `DAILY_BONUS` | 250 | Tagesbonus bei voller Reserve |
-| `RELIEF_AMOUNT` | 2000 | Insolvenzhilfe |
+| `START_CAPITAL` | 1000000 | Startkapital je neuem Konto |
+| `BANK_RESERVE` | 100000000 | Feste Reserve der Zentralbank, aus der alle Prämien kommen |
+| `DAILY_BONUS` | 25000 | Tagesbonus bei voller Reserve |
+| `RELIEF_AMOUNT` | 200000 | Insolvenzhilfe |
 | `MAX_USERS` | 30 | Maximale Spielerzahl |
 | `LEAGUE_SHARE` | 0.01 | Anteil der Reserve als wöchentliches Preisgeld |
-| `ADMIN_USER` | leer | Spielername mit Verwaltungsrechten |
+| `ADMIN_USER` | JJC | Spielername mit Verwaltungsrechten. Der Name ist reserviert: Registrieren kann ihn nur das allererste Konto oder wer `ADMIN_CODE` kennt |
+| `ADMIN_CODE` | – | **Secret**, optional. Eigener Einladungscode nur für den Namen aus `ADMIN_USER` |
 | `INVITE_CODE` | – | **Secret**, nicht in die Datei schreiben |
 
 `BANK_RESERVE` wirkt nur beim allerersten Start. Danach lebt die Reserve im Spielstand.
@@ -328,7 +335,7 @@ Erfolge sind in Kategorien mit Stufen organisiert (Bronze, Silber, Gold, Platin,
 **Prestige-Punkte und Prämien:**
 - Jede Stufe bringt Prestige-Punkte (10 / 25 / 60 / 150 / 400) und einen Rang: Neuling, Trader, Profi, Legende, Ikone.
 - Die Rangliste zeigt die Punkte.
-- Geldprämien gibt es nur bis Gold (250 € / 1.000 € / 2.500 €) und nur, solange die Reserve der Zentralbank reicht.
+- Geldprämien gibt es nur bis Gold (25.000 € / 100.000 € / 250.000 €) und nur, solange die Reserve der Zentralbank reicht.
 - Bisherige Erfolge behalten ihre Prämien; schon erreichte Stufen werden ohne doppelte Auszahlung übernommen.
 
 ## Wie man an Spielgeld kommt
@@ -337,9 +344,9 @@ Geld ist knapp. Neues Geld entsteht nur auf diesen Wegen:
 
 1. **Startkapital** beim Eröffnen des Kontos. Die Anzahl der Konten ist begrenzt (`MAX_USERS`), und man braucht den Einladungscode.
 2. **Tagesbonus**: einmal pro Kalendertag abholen. Eine Serie an Folgetagen steigert ihn bis zum 1,9-Fachen ab Tag 7. Ein verpasster Tag setzt die Serie zurück.
-3. **Erfolge**: 19 einmalige Prämien von 500 € bis 10.000 €, z. B. erste Kuponzahlung, Hebelgewinn über 50 %, Millionär.
+3. **Erfolge**: einmalige Prämien von 50.000 € bis 5 Mio. €, z. B. erste Kuponzahlung, Hebelgewinn über 50 %, Millionär.
 4. **Wochenliga**: Jeden Montag um 0:00 Uhr bekommen die drei besten Wochenrenditen 50/30/20 % des Topfs. Teilnahme ab 3 Trades, Preisgeld nur bei positiver Rendite. Boni und Ausgaben zählen nicht zur Rendite.
-5. **Insolvenzhilfe**: unter 1.000 € Vermögen und ohne offene Hebelpositionen, höchstens einmal pro Woche.
+5. **Insolvenzhilfe**: unter 100.000 € Vermögen (Festgeld und Gildeneinlage zählen mit) und ohne offene Hebelpositionen, höchstens einmal pro Woche.
 6. **Handeln**: Gewinne am Markt. Das ist der einzige unbegrenzte Weg, aber er braucht Können und birgt Risiko.
 
 Die Wege 2 bis 5 zahlen aus der **festen Reserve der Zentralbank**:
@@ -349,8 +356,8 @@ Die Wege 2 bis 5 zahlen aus der **festen Reserve der Zentralbank**:
 
 **Wofür sich Geld lohnt:**
 - **Handelslizenzen:**
-  - Derivate-Lizenz (2.500 €): Turbos bis Hebel 50, Faktor bis 10, Optionsscheine, CFDs bis 1:30.
-  - Profi-Lizenz (25.000 €): Turbos bis Hebel 500, Faktor bis 20, CFDs bis 1:200.
+  - Derivate-Lizenz (250.000 €): Turbos bis Hebel 50, Faktor bis 10, Optionsscheine, CFDs bis 1:30.
+  - Profi-Lizenz (2,5 Mio. €): Turbos bis Hebel 500, Faktor bis 20, CFDs bis 1:200.
   - Ohne Lizenz gelten Turbo-Hebel 10, Faktor 3 und CFDs bis 1:5.
 - **Limitierte Luxusgüter**: Uhr, Börsenglocke, Sportwagen, Penthouse, die einzige Yacht, die einzige Privatinsel. Jedes gibt es nur in fester Stückzahl. Sie stehen in der Rangliste neben deinem Namen und lassen sich für 80 % an die Bank zurückverkaufen; erst dann kann jemand anderes zugreifen.
 - **Rangliste** nach Gesamtvermögen und Wochenrendite.

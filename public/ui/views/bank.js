@@ -45,11 +45,11 @@ function tHTML(b) {
 }
 function sliderHTML(b) {
   const s = U().set || (U().set = Object.assign({}, b.set)), r = E.rates(Object.assign({}, b, { set: s }));
-  const val = k => k === 'dr' ? `${pct(r.dep, 2)} Einlagenzins` : k === 'ls' ? `${pct(r.ig, 2)} / HY ${pct(r.hy, 2)}` : k === 'risk' ? `${pct(s.risk, 0)} High Yield` : `${pct(s.bq, 0)} der Einlagen`;
+  const val = k => k === 'dr' ? `${pct(r.dep, 2)}` : k === 'ls' ? `IG ${pct(r.ig, 2)} · HY ${pct(r.hy, 2)}` : k === 'risk' ? `${pct(s.risk, 0)} High Yield` : `${pct(s.bq, 0)} der Einlagen`;
   return Object.entries(E.SLIDERS).map(([k, D]) => `<label class="vsl"><span>${D.name} ${info('bk' + k)}</span><input type="range" id="bks-${k}" min="${D.min}" max="${D.max}" step="${D.step}" value="${s[k]}" aria-label="${D.name}"><b id="bks-${k}-v">${val(k)}</b></label>`).join('')
     + `<div class="btns"><button class="btn sm" data-a="bkset">Übernehmen</button><button class="btn sm ghost" data-a="bkstress">Stresstest starten</button></div><div id="bk-st"></div>`;
 }
-for (const k of ['dr', 'ls', 'risk', 'bq']) inputs['bks-' + k] = el => { const u = U(); u.set = u.set || Object.assign({}, S.A.bk.set); u.set[k] = +el.value; const r = E.rates(Object.assign({}, S.A.bk, { set: u.set })); const v = $('#bks-' + k + '-v'); if (v) v.textContent = k === 'dr' ? `${pct(r.dep, 2)} Einlagenzins` : k === 'ls' ? `${pct(r.ig, 2)} / HY ${pct(r.hy, 2)}` : k === 'risk' ? `${pct(u.set.risk, 0)} High Yield` : `${pct(u.set.bq, 0)} der Einlagen`; };
+for (const k of ['dr', 'ls', 'risk', 'bq']) inputs['bks-' + k] = el => { const u = U(); u.set = u.set || Object.assign({}, S.A.bk.set); u.set[k] = +el.value; const r = E.rates(Object.assign({}, S.A.bk, { set: u.set })); const v = $('#bks-' + k + '-v'); if (v) v.textContent = k === 'dr' ? `${pct(r.dep, 2)}` : k === 'ls' ? `IG ${pct(r.ig, 2)} · HY ${pct(r.hy, 2)}` : k === 'risk' ? `${pct(u.set.risk, 0)} High Yield` : `${pct(u.set.bq, 0)} der Einlagen`; };
 actions.bkset = () => act({ type: 'bset', ...U().set });
 actions.bkstress = () => { const b = S.A.bk, a = E.stress(b, { dz: 0.02, rec: true, run: 0.2 }), c = E.stress(b, { dz: 0.03, rec: true, run: 0.3 });
   put('bk-st', `<div class="lines" style="margin-top:10px"><div><span>Szenario A: Leitzins +2 %-Punkte, Rezession, 20 % Einlagenabzug</span><b class="${a.pass ? 'up' : 'dn'}">CET1 ${pct(a.ratio)} · ${a.pass ? 'bestanden' : 'durchgefallen'}</b></div>

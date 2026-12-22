@@ -1,5 +1,5 @@
 // Übersicht: Vermögen, Verlauf, Depot, Termine, Analyse
-import { S, E, esc, sc, pctS, signE, actions, $, act, lsGet, lsSet } from '../store.js';
+import { S, E, esc, sc, pctS, signE, shortE, shortS, mny, actions, $, act, lsGet, lsSet } from '../store.js';
 import { info } from '../glossary.js';
 import { drawChart } from '../chart.js';
 import { row, upcoming, av } from '../parts.js';
@@ -63,8 +63,10 @@ export function render() {
     ${W.wd('mkt', `<section class="sec"><h2>Markt heute</h2><div id="h-mkt"></div></section>`)}
   </aside></div>`;
 }
-const fm = (v, d = 2) => E.fmtMoney(v, d, 1e9);
+const fm = mny;
 /* ---------- Nächste Aktion: die wichtigste Sache jetzt, danach zwei weitere ---------- */
+// Vermögen reicht, aber ein Meilenstein fehlt – womöglich der einer Stufe dazwischen (tierOf prüft alle ab Stufe 5)
+const missReq = (A, nt) => { const i = TIERS.indexOf(nt); return nt.req && !E.tierReq(A, i) ? `Vermögen erreicht – es fehlt noch: ${nt.req}` : 'Schwelle erreicht – der Aufstieg folgt in Kürze'; };
 function nextActions(A, T) {
   const out = [], M = E.M;
   if (A.mc) out.push({ k: 'bad', t: 'Margin Call: Kredit prüfen', s: `Noch ${fmt(Math.max(0, A.mc.left) / 60, 1)} Handelsstunden`, a: 'gocredit', b: 'Zum Kredit-Monitor' });
@@ -75,7 +77,7 @@ function nextActions(A, T) {
   const nw = Math.max(1, T.total);
   if (!ids.length && T.cash > 0) out.push({ k: 'info', t: 'Erste Position aufbauen', s: 'Dein Geld liegt im Verrechnungskonto – ein ETF auf den WELTIX ist ein solider Start.', go: 'markt', b: 'Zum Markt' });
   else if (T.cash / nw > 0.7 && nw > 1000) out.push({ k: 'info', t: `${fmt(T.cash / nw * 100, 0)} % deines Vermögens liegen als Bargeld`, s: 'Anlegen oder als Festgeld verzinsen', go: 'konto', b: 'Konto öffnen' });
-  const nt = TIERS[(A.tier || 0) + 1]; if (nt && !out.length) out.push({ k: 'info', t: `Nächste Stufe: ${nt.name}`, s: `Noch ${E.fmtE(Math.max(0, nt.min - T.total), 0)} bis zur Freischaltung`, go: 'fortschritt', b: 'Fortschritt' });
+  const nt = TIERS[(A.tier || 0) + 1]; if (nt && !out.length) out.push({ k: 'info', t: `Nächste Stufe: ${nt.name}`, s: T.total < nt.min ? `Noch ${E.fmtMoney(nt.min - T.total, 0, 1e6)} bis zur Freischaltung${nt.req ? `, dazu nötig: ${nt.req}` : ''}` : missReq(A, nt), go: 'fortschritt', b: 'Fortschritt' });
   if (!out.length) out.push({ k: 'info', t: 'Alles im grünen Bereich', s: 'Schau dir die Termine der nächsten Tage an oder stöbere im Markt.', go: 'markt', b: 'Zum Markt' });
   return out.slice(0, 3);
 }
@@ -87,7 +89,7 @@ function nextHTML(A, T) {
 }
 /* ---------- Vermögen nach Quelle ---------- */
 function sourcesOf(T) {
-  const L = [['Wertpapiere & Hebel', T.sec + T.der + (T.pend || 0), 'src0'], ['Verrechnungskonto', Math.max(0, T.cash), 'src1'], ['Festgeld & Währung', T.dep + T.fxv, 'src2'], ['Beteiligungen', T.pe, 'src3'], ['Startup', T.vent, 'src4'], ['Bank', T.bank, 'src5'], ['Holdings', T.hold, 'src6'], ['Luxusgüter', T.lux, 'src7']];
+  const L = [['Wertpapiere & Hebel', T.sec + T.der + (T.pend || 0), 'src0'], ['Verrechnungskonto', Math.max(0, T.cash), 'src1'], ['Festgeld & Währung', T.dep + T.fxv, 'src2'], ['Beteiligungen', T.pe, 'src3'], ['Startup', T.vent, 'src4'], ['Bank', T.bank, 'src5'], ['Holdings', T.hold, 'src6'], ['Luxus, Immobilien & Gilde', T.lux + (T.prop || 0) + (T.gd || 0), 'src7']];
   return L.filter(x => x[1] > 0.5).map(([label, v, c]) => ({ label, v, c }));
 }
 // Verlauf der Quellen: lokal im Browser alle 10 Minuten festgehalten (der Server speichert nur den Gesamtverlauf)
@@ -132,8 +134,8 @@ export function update() {
   const co = coHTML(A), hco = $('#h-co'); if (hco.dataset.k !== co) { hco.dataset.k = co; hco.innerHTML = co; }
   const sh = shHTML(A), hsh = $('#h-sh'); if (hsh.dataset.k !== sh) { hsh.dataset.k = sh; hsh.innerHTML = sh; }
   const td = todayDelta(A), nav = unitNav(A, T), cd = core ? coreToday(A) : null;
-  if (core) $('#h-delta').innerHTML = cd ? `<span class="${sc(cd.abs)}">${signE(cd.abs)} (${pctS(cd.rel)})</span> <span class="fg2">heute</span> &nbsp;·&nbsp; <span class="${sc(cd.since)}">${pctS(cd.since)}</span> <span class="fg2">${A.tw2 && A.tw2.t0 ? 'seit ' + fDate(A.tw2.t0).slice(0, 6) : 'seit Start'} ${info('twr')}</span>` : '<span class="fg2">Die Messung startet mit dem nächsten Verlaufspunkt (spätestens in 15 Minuten).</span>';
-  else $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${signE(td.abs)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
+  if (core) $('#h-delta').innerHTML = cd ? `<span class="${sc(cd.abs)}">${mny(cd.abs, 2, true)} (${pctS(cd.rel)})</span> <span class="fg2">heute</span> &nbsp;·&nbsp; <span class="${sc(cd.since)}">${pctS(cd.since)}</span> <span class="fg2">${A.tw2 && A.tw2.t0 ? 'seit ' + fDate(A.tw2.t0).slice(0, 6) : 'seit Start'} ${info('twr')}</span>` : '<span class="fg2">Die Messung startet mit dem nächsten Verlaufspunkt (spätestens in 15 Minuten).</span>';
+  else $('#h-delta').innerHTML = `<span class="${sc(td.abs)}">${mny(td.abs, 2, true)} (${pctS(td.rel)})</span> <span class="fg2">heute ${info('today')}</span> &nbsp;·&nbsp; <span class="${sc(nav / 100 - 1)}">${pctS(nav / 100 - 1)}</span> <span class="fg2">seit Start ${info('twr')}</span>`;
   const s = eqSeries(U.pRange);
   $('#h-empty').hidden = s.length >= 4;
   if (core) { const c = s.filter(p => p[4] > 0); if (c.length) drawChart($('#pchart'), c.map(p => [p[0], p[4], 0, 0, p[4]]), { cmp: U.cmp ? c.filter(p => p[3]).map(p => [p[0], p[3]]) : null, pct: true, daily: U.pRange === 'Max' || U.pRange === '1M' }); }
@@ -148,11 +150,11 @@ export function update() {
   $('#h-pos').innerHTML = ids.length ? ids.map(id => {
     const x = E.I(id), p = A.pos[id], v = posValue(id, p), g = v - p.cost;
     const ao = (A.auto || []).filter(o => o.tg === 'pos' && o.ref === id).length, open = S.qa === id;
-    return `<div class="rq">${row(x, { tint: true, sub: `${fmtQty(x, p.qty)} · ${fmt(chg(x) * 100, 2).replace(/^(?!-)/, '+')} % heute${ao ? ` · ${ao} Auto-Order${ao > 1 ? 's' : ''}` : ''}`, right: `<b>${fmtE(v)}</b><small class="${sc(g)}">${signE(g)} (${pctS(p.cost ? g / p.cost : 0)})</small>` })}<button class="qa" data-a="qa" data-v="${id}" aria-expanded="${open}" aria-label="Schnellaktionen für ${esc(x.name)}">⋯</button></div>`
+    return `<div class="rq">${row(x, { tint: true, sub: `${fmtQty(x, p.qty)} · ${fmt(chg(x) * 100, 2).replace(/^(?!-)/, '+')} % heute${ao ? ` · ${ao} Auto-Order${ao > 1 ? 's' : ''}` : ''}`, right: `<b title="${fmtE(v)}">${shortE(v)}</b><small class="${sc(g)}" title="${signE(g)}">${shortS(g)} <span style="white-space:nowrap">(${pctS(p.cost ? g / p.cost : 0)})</span></small>` })}<button class="qa" data-a="qa" data-v="${id}" aria-expanded="${open}" aria-label="Schnellaktionen für ${esc(x.name)}">⋯</button></div>`
       + (open ? `<div class="qmenu"><button class="btn sm" data-a="dbuy" data-v="${id}">Kaufen</button><button class="btn sm ghost" data-a="dsell" data-v="${id}">Verkaufen</button>${E.autoBlocked(x) ? '' : `<button class="btn sm ghost" data-a="dauto" data-v="${id}">Stop-Loss / Take-Profit</button>`}<button class="btn sm ghost" data-go="i-${id}">Details</button></div>` : '');
   }).join('') : Onb.emptyHTML('Noch keine Wertpapiere', 'Unter Markt findest du Aktien, ETFs und mehr – ein Sparplan auf den WELTIX-ETF ist ein guter Start.', 'Zum Markt', 'markt');
   $('#h-der-sec').hidden = !A.derivs.length;
-  $('#h-der').innerHTML = A.derivs.map(p => { const u = E.I(p.und), v = E.derivExit(p), g = v - p.cost; return `<button class="r" data-go="p-${p.pid}">${av(u)}<span style="min-width:0"><span class="nm" style="display:block">${esc(derivName(p))}</span><span class="sub" style="display:block">Einsatz ${fmtE(p.cost)}</span></span><span></span><span class="val"><b>${fmtE(v)}</b><small class="${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</small></span></button>`; }).join('');
+  $('#h-der').innerHTML = A.derivs.map(p => { const u = E.I(p.und), v = E.derivExit(p), g = v - p.cost; return `<button class="r" data-go="p-${p.pid}">${av(u)}<span style="min-width:0"><span class="nm" style="display:block">${esc(derivName(p))}</span><span class="sub" style="display:block">Einsatz ${shortE(p.cost)}</span></span><span></span><span class="val"><b title="${fmtE(v)}">${shortE(v)}</b><small class="${sc(g)}">${pctS(p.cost ? g / p.cost : 0)}</small></span></button>`; }).join('');
   // Tagesbonus
   const claim = A.bonus.day !== dayStart(S.berlin());
   $('#h-bonus').hidden = !claim;
@@ -163,7 +165,7 @@ export function update() {
   $('#h-up').innerHTML = up.length ? up.map(e => `<div class="cal-item" style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="k">${dayStart(e.t) === dayStart(M.t) ? 'Heute ' + fTime(e.t) : fDate(e.t, true).slice(0, 9)}</span><span style="flex:1;min-width:0">${e.id ? `<button class="link" data-go="i-${e.id}">${esc(e.txt)}</button>` : esc(e.txt)}${e.sub ? `<br><span class="small fg2">${esc(e.sub)}</span>` : ''}</span>${e.mine && e.id ? '<span class="tag">im Depot</span>' : ''}</div>`).join('') : '<p class="empty">Keine Termine in den nächsten zwei Wochen.</p>';
   const an = E.analyze(A), adv = (A.tierMax || 0) >= 1;
   $('#h-an').innerHTML = allocBar(an.alloc.slice(0, 7)) + `<div class="lines" style="margin-top:12px">${an.verdicts.map(v => `<div><span style="color:var(--fg)">${esc(v)}</span></div>`).join('')}</div>` +
-    (adv ? `<div class="lines"><div><span>Effektive Positionen ${info('divers')}</span><b>${fmt(an.effN, 1)}</b></div><div><span>Beta ${info('beta')}</span><b>${fmt(an.beta, 2)}</b></div><div><span>Erwartete Schwankung ${info('vola')}</span><b>±${fmt(an.vol * 100, 0)} % p. a.</b></div></div>` : `<p class="note" style="margin-top:8px">Beta und Schwankungsrechnung schaltest du als „Aktiver Trader“ frei (ab 25.000 €).</p>`);
+    (adv ? `<div class="lines"><div><span>Effektive Positionen ${info('divers')}</span><b>${fmt(an.effN, 1)}</b></div><div><span>Beta ${info('beta')}</span><b>${fmt(an.beta, 2)}</b></div><div><span>Erwartete Schwankung ${info('vola')}</span><b>±${fmt(an.vol * 100, 0)} % p. a.</b></div></div>` : `<p class="note" style="margin-top:8px">Beta und Schwankungsrechnung schaltest du als „Aktiver Trader“ frei (ab ${E.fmtMoney(TIERS[1].min, 0, 1e6)}).</p>`);
   const ix = M.inst.WELTIX, R = REGIMES[M.reg.k];
   $('#h-mkt').innerHTML = `<div class="rows">${row(ix, { sub: 'Leitindex' })}</div><div class="lines" style="margin-top:6px">
     <div><span>Marktphase ${info('phase')}</span><b><span class="pill ${phaseTone(M.reg.k)}">${esc(R.name)}</span></b></div>
