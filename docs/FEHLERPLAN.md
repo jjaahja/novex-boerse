@@ -9,13 +9,13 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
-| 1.1 | P1 | **Startups vervielfachen Geld ohne Zutun.** Gründen, nichts tun: 500.000 € (SaaS) standen nach 90 Tagen mit dem 16,6-Fachen im Vermögen, 100 Mio. € mit dem 19- bis 23-Fachen. 10 Mio. € wurden in 180 Tagen zu 1,06 Mrd. €. Auch B2C, Fintech und Biotech liegen beim 5- bis 29-Fachen; nur Deeptech bleibt bei etwa 1. `venture.js:85` | 🔬 (1–2 Läufe je Fall) | Wachstum ohne Aktivität stark dämpfen, Bewertungsfaktoren senken, Anrechnung im Vermögen je Phase kürzen. Ziel: passiv etwa 1×, gut gespielt 3–10× im Jahr |
-| 1.2 | P1 | **Übernahmeangebot als Kurspumpe.** Angebot mit 80 % Prämie hebt den Kurs sofort um 75 %. Der Bieter darf direkt verkaufen und bekam 166–169 % des alten Werts (12 von 12 Versuchen). Kosten: nur 0,3 % des Angebots. Nötig sind 5 % Anteil und die Finanzierung zum Zeitpunkt des Angebots. `ma.js:78` | 🔬 | Verkaufssperre für den Bieter samt Holdings bis nach dem Ergebnis, Geld im Voraus binden, höhere Strafe bei geplatzter Finanzierung |
-| 1.3 | P1 | **Eigene Bankratings vorab ausnutzen.** Turbo kaufen, dann eigenes Kauf-Rating veröffentlichen: im Schnitt +34 % in 40 Minuten bei Hebel 20 (günstigster Fall: Research-Ruf 100, vorher Verkauf-Rating). `bank.js:188` | 🔬 | Handelssperre für die bewertete Aktie inklusive Derivaten, kleinere Kurswirkung |
+| 1.1 | – | **Startups vervielfachen Geld ohne Zutun.** Gründen, nichts tun: 500.000 € (SaaS) standen nach 90 Tagen mit dem 16,6-Fachen im Vermögen, 100 Mio. € mit dem 19- bis 23-Fachen. 10 Mio. € wurden in 180 Tagen zu 1,06 Mrd. €. Auch B2C, Fintech und Biotech liegen beim 5- bis 29-Fachen; nur Deeptech bleibt bei etwa 1. `venture.js:85` | 🔬 (1–2 Läufe je Fall) | **Bleibt so** (Vorgabe: mit Startups darf man reich werden) |
+| 1.2 | P1 | **Übernahmeangebot als Kurspumpe.** Angebot mit 80 % Prämie hebt den Kurs sofort um 75 %. Der Bieter darf direkt verkaufen und bekam 166–169 % des alten Werts (12 von 12 Versuchen). Kosten: nur 0,3 % des Angebots. Nötig sind 5 % Anteil und die Finanzierung zum Zeitpunkt des Angebots. `ma.js:78` | 🔬 | Übernahmen und Kurssprung bleiben. Nur der risikolose Sofortverkauf fällt weg: Bieter samt Holdings verkaufen erst nach dem Ergebnis; geplatzte Finanzierung kostet mehr |
+| 1.3 | P1 | **Eigene Bankratings vorab ausnutzen.** Turbo kaufen, dann eigenes Kauf-Rating veröffentlichen: im Schnitt +34 % in 40 Minuten bei Hebel 20 (günstigster Fall: Research-Ruf 100, vorher Verkauf-Rating). `bank.js:188` | 🔬 | Bleibt als Manipulation möglich, aber mit Risiko: kleinere Kurswirkung, und die Aufsicht erkennt auch Hebelprodukte (Bußgeld, Rufverlust) |
 | 1.4 | P1 | **Schuldenerlass durch Bankpleite.** Mit 200 Mio. € Kapital gab die eigene Bank 1,76 Mrd. € Organkredit zu 0 %. Geht sie pleite, entfällt der Kredit und das Geld bleibt. Die Pleite war im Test erzwungen. Startup-Kredite haben dieselbe Regel. `ploan.js:105`, `:249`, `vloan.js:99` | 🔬 / 📖 | Forderung geht an den Insolvenzverwalter; Organkredit höchstens 25 % des Kernkapitals und mindestens Leitzins |
 | 1.5 | P1 | **Würfelspiel zahlt im Schnitt Gewinn.** Bei 50.000 € Einsatz +12,75 % je Wurf (bei 10.000 €: −4,4 %). Der Jackpot füllt sich immer wieder auf 1 Mio. € auf. `casino2.js:10`, `:53` | 🔬 | Jackpot nur aus Einsätzen speisen, kein kostenloser Sockel |
 | 1.6 | P2 | Emissionsgebühren der Bank bis 25 % des Kernkapitals je Deal; Bankwert bis zum 2,8-Fachen des Kapitals. `bank.js:321` | 📖 | Quote und Bewertungsspanne senken |
-| 1.7 | P2 | Aktivistenkampagne hat positiven Erwartungswert (rund +1,3 % auf die Position bei 20 % Anteil), der Start hebt den Kurs sofort. `activism.js` | 🔬 | Haltefrist, höhere Kosten, Kurswirkung erst mit Ergebnis |
+| 1.7 | P3 | Aktivistenkampagne hat positiven Erwartungswert (rund +1,3 % auf die Position bei 20 % Anteil), der Start hebt den Kurs sofort. `activism.js` | 🔬 | Bleibt möglich; Kosten und Risiko leicht erhöhen |
 | 1.8 | P2 | Vermögenssteuer nur auf das Verrechnungskonto. Festgeld und Gildenkasse umgehen sie; Geld in der Gildenkasse zählt gar nicht zum Vermögen, auch nicht für die Insolvenzhilfe (200.000 € je Woche). | 📖 | Gildeneinlage zum Vermögen zählen, Festgeld einbeziehen |
 | 1.9 | P3 | 12-Monats-Festgeld (2,6 %) bringt auf höchster Stufe mehr, als Wertpapierkredit kostet (2,3 %). | 🔬 | Kreditzins immer über dem besten Festgeldzins |
 | 1.10 | P3 | Immobilien: „Hochpreisig“ ist immer am besten (Wohnen 2,87 % gegen 2,38 % und 1,85 %); der angekündigte Leerstand fehlt. `prop.js:19` | 🔬 | Leerstand einbauen, Werte ausbalancieren |
@@ -24,12 +24,12 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 
 | Nr. | Prio | Fehler | Nachweis | Lösungsvorschlag |
 |---|---|---|---|---|
-| 2.1 | P1 | **35-%-Grenze gilt je Konto, nicht je Konzern.** Spieler plus 3 Holdings hielten nach 40 Tagen 100 % einer Aktie, Kurs ×4,7. `engine.js:751–771` | 🔬 | Bestand und Tageslimit über Spieler und Holdings zusammenrechnen; Grenze z. B. 10 % (Entscheidung A) |
-| 2.2 | P1 | **Rohstoffe, Krypto, ETFs und Anleihen haben keine Grenze.** In 20 Minuten ließen sich je 5 Bio. € kaufen: Dogefant +23.500 %, Cardion +17.500 %, Gold +2,7 %. `engine.js:763` | 🔬 | Positions- und Tageslimit für alle Klassen, gemessen am Tagesumsatz |
+| 2.1 | P1 | **35-%-Grenze gilt je Konto, nicht je Konzern.** Spieler plus 3 Holdings hielten nach 40 Tagen 100 % einer Aktie, Kurs ×4,7. `engine.js:751–771` | 🔬 | Tageslimit streichen. 35 % an der Börse bleiben, zählen aber für Spieler und Holdings zusammen; darüber per Paket oder Übernahme |
+| 2.2 | P2 | **Rohstoffe, Krypto, ETFs und Anleihen haben keine Grenze.** In 20 Minuten ließen sich je 5 Bio. € kaufen: Dogefant +23.500 %, Cardion +17.500 %, Gold +2,7 %. `engine.js:763` | 🔬 | Kein Kauflimit. Bremse ist der Preis: Je größer der Kauf, desto teurer; Kursausschläge auf ein glaubwürdiges Maß begrenzen, übertriebene Kurse laufen langsam zurück |
 | 2.3 | P1 | **Auktionen umgehen Grenze und Überweisungslimit.** 35 % einer Aktie gingen für 100 € an ein anderes Konto, das danach 70 % hielt. `auction.js:32`, `:56` | 🔬 | Preisband 80–120 %, Positionsgrenze beim Zuschlag, Handelsstopp beachten |
 | 2.4 | P2 | Paketverkäufe erlauben das 0,3- bis 5-Fache des Kurses und prüfen keinen Handelsstopp. `ma.js:338`, `:384` | 📖 | Gleiches Preisband, Stopp prüfen |
-| 2.5 | P2 | Block-Desk ignoriert das Tageslimit. `broker.js` | 📖 | Limit mitprüfen |
-| 2.6 | P2 | Übernahme voll auf Wertpapierkredit möglich; im Test stand das Konto danach bei −11,4 Mrd. €. | 🔬 | Eigenkapitalanteil verlangen, Kredit in eine Akquisitionsfinanzierung umwandeln |
+| 2.5 | – | Block-Desk ignoriert das Tageslimit. `broker.js` | 📖 | Entfällt, weil das Tageslimit gestrichen wird |
+| 2.6 | P2 | Übernahme voll auf Wertpapierkredit möglich; im Test stand das Konto danach bei −11,4 Mrd. €. | 🔬 | Übernahmen auf Kredit bleiben; Kredit in eine Akquisitionsfinanzierung umwandeln, damit das Konto nicht sofort überzogen ist |
 | 2.7 | P2 | Kartellamt prüft nur Markt- und Sektoranteil, nicht den Anteil an einem Unternehmen. `regulator.js` | 📖 | Meldeschwellen und Auflagen je Unternehmen |
 
 ## Paket 3 – Falsche Berechnungen und unfaire Regeln
@@ -41,9 +41,9 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 | 3.3 | P2 | Gilden-Wochenziel „Einzahlen“ zählt dasselbe Geld bei jedem Ein- und Auszahlen neu. | 🔬 | Nur Nettoeinzahlungen zählen |
 | 3.4 | P2 | Bankrang „Systembank“ ab 10 Mrd. € liegt unter „Großbank“ (150 Mrd. €) und wird übersprungen. `bank.js:37` | 📖 | Schwelle auf 1 Bio. € |
 | 3.5 | P2 | Depot-Analyse: 77 Mrd. € Bitcoin gelten als „geringes Risiko, ±2 %“; Bank, Startup, Holding und Immobilien fehlen; Dollarwerte zählen als Euro. `wealth.js:152` | 🔬 👁 | Risikowerte je Klasse, alle Vermögensarten aufnehmen |
-| 3.6 | P2 | Falsche Meldungen: Tageslimit erscheint als „Guthaben reichte nicht“, Blocktrade nennt 100 % statt 35 %. `engine.js:879` | 🔬 / 📖 | Echten Grund nennen |
+| 3.6 | P2 | Falsche Meldungen: Tageslimit erscheint als „Guthaben reichte nicht“, Blocktrade nennt 100 % statt 35 %. `engine.js:879` | 🔬 / 📖 | Echten Grund nennen (35-%-Grenze, Markttiefe oder Guthaben) |
 | 3.7 | P2 | Realisierter Gewinn aus normalen Teilverkäufen fehlt in der Aktienansicht. | 🔬 | In `fillOrder` mitschreiben |
-| 3.8 | P2 | Beträge auf altem Geldniveau: Startup ab 2.500 €, Startup-Kosten, „10-Bagger“ und „Passives Einkommen“ ab 10.000 €. | 📖 👁 | Einheitlich ×100 |
+| 3.8 | P2 | Beträge auf altem Geldniveau: Startup ab 2.500 €, Startup-Kosten, „10-Bagger“ und „Passives Einkommen“ ab 10.000 €. | 📖 👁 | 10-Bagger und Passives Einkommen ×100; Startup-Beträge bleiben unverändert |
 | 3.9 | P2 | Selten geht die Standard-Hausbank pleite und kostet gut die Hälfte des ungesicherten Guthabens (im Test sehr wahrscheinlich Ursache von −1,47 Mrd. €). Neue Spieler werden davor nicht gewarnt. `deposit.js:124` | 🔬 / 📖 | Deutliche Warnung, Vorlaufzeit |
 | 3.10 | P3 | „Schlage den WELTIX“ schafft man bei fallenden Kursen mit reinem Bargeld. `season.js` | 🔬 | Mindestens 50 % investiert verlangen |
 | 3.11 | P3 | Lagerkosten ziehen das Konto ins Minus, statt wie beschrieben Bestand zu verkaufen. `cmdx.js` | 📖 | Wie beschrieben umsetzen |
@@ -86,14 +86,21 @@ Am Spiel selbst wurde noch nichts geändert. Behoben wird erst nach Freigabe, Pa
 - Nicht vollständig gelesen: Teile von `venture.js`, `holding.js`, `perks.js`, `pulse.js` und `issuers.js`, außerdem Ereignisse, Krisen, Makro, Politik, Ratings, Minispiel und ein Großteil des Oberflächencodes.
 - Kauf- und Verkaufsdialoge wurden nicht durchgeklickt (Börse war geschlossen); Safari, Firefox und die Laufzeit bei Cloudflare sind ungetestet.
 
-## Entscheidungen vor dem Start
+## Vorgaben des Auftraggebers (22.12.2026)
 
-- **A – Höchstanteil je Unternehmen an der Börse:** Empfehlung 10 % je Konzern, mehr nur per Paket oder Übernahme. Alternative: 35 % behalten, aber je Konzern.
-- **B – Bestehende Vermögen:** Empfehlung: nicht zurücksetzen (frühere Entscheidung). Positionen über der Grenze bleiben, dürfen aber nicht wachsen. Startup-Werte sinken durch die neue Bewertung automatisch.
+- Mit Startups reich zu werden ist in Ordnung.
+- Übernahmen sollen möglich sein.
+- Kein Tageslimit für Aktienkäufe. Etwas Marktmanipulation gehört zum Spaß.
+- Alles soll einigermaßen ausbalanciert sein. Leitlinie: Manipulation darf sich lohnen, muss aber Risiko haben. Geschlossen wird, was sicheren Gewinn ohne Risiko bringt.
+
+## Annahmen (gelten, wenn nichts anderes gesagt wird)
+
+- 35 % je Unternehmen an der Börse, Holdings mitgezählt; mehr per Paket oder Übernahme.
+- Bestehende Vermögen und Positionen bleiben unangetastet.
 
 ## Reihenfolge
 
-1. Ausnutzbare Lücken schließen: 1.2–1.5, 2.1–2.3, 3.1, 3.2
-2. Startup-Balance: 1.1 und 3.8, mit Vorher-nachher-Simulation
+1. Sichere Gewinne ohne Risiko und unfaire Regeln: 1.2–1.5, 2.1, 2.3, 3.1, 3.2
+2. Markt ohne Tageslimit ausbalancieren: 2.2, mit Vorher-nachher-Simulation
 3. Oberfläche: 4.1–4.9
 4. Übrige P2, danach P3
